@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Ensure tag is on release
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/release
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Decode keystore
+        run: echo "${{ secrets.BANYAN_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+      - name: Build signed artifacts
+        env:
+          BANYAN_STORE_FILE: ${{ runner.temp }}/release.jks
+          BANYAN_STORE_PASSWORD: ${{ secrets.BANYAN_STORE_PASSWORD }}
+          BANYAN_KEY_ALIAS: ${{ secrets.BANYAN_KEY_ALIAS }}
+          BANYAN_KEY_PASSWORD: ${{ secrets.BANYAN_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleFossRelease bundlePlayRelease
+          mv app/build/outputs/apk/foss/release/app-foss-release.apk "banyan-${GITHUB_REF_NAME}.apk"
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: banyan-${{ github.ref_name }}.apk
+          generate_release_notes: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: play-bundle
+          path: app/build/outputs/bundle/playRelease/*.aab
