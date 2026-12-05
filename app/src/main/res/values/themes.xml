@@ -1,3 +1,13 @@
 <resources>
-    <style name="Theme.Banyan" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Banyan" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+
+    <style name="Theme.Banyan.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Banyan</item>
+    </style>
 </resources>

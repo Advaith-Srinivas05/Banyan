@@ -1,3 +1,5 @@
+<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="Banyan icon">
+
 # Banyan
 
 An offline-first, privacy-first Android app for mapping your family tree, friend groups and contacts as a pannable graph, with birthdays, reminders and "last contacted" tracking.
