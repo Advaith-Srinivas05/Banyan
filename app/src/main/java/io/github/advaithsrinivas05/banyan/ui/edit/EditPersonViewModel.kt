@@ -1,0 +1,151 @@
+package io.github.advaithsrinivas05.banyan.ui.edit
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.advaithsrinivas05.banyan.data.PhotoStore
+import io.github.advaithsrinivas05.banyan.data.db.DateType
+import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
+import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
+import io.github.advaithsrinivas05.banyan.data.db.PersonTag
+import io.github.advaithsrinivas05.banyan.data.db.Tag
+import io.github.advaithsrinivas05.banyan.data.db.TagDao
+import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.domain.isValidDate
+import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@HiltViewModel(assistedFactory = EditPersonViewModel.Factory::class)
+class EditPersonViewModel
+@AssistedInject
+constructor(
+    @Assisted private val route: EditPersonRoute,
+    private val people: PersonRepository,
+    private val tagDao: TagDao,
+    private val photos: PhotoStore
+) : ViewModel() {
+    @AssistedFactory
+    interface Factory {
+        fun create(route: EditPersonRoute): EditPersonViewModel
+    }
+
+    val isNew = route.id == null
+
+    /** Null until an existing person has loaded. */
+    var form by mutableStateOf<PersonDetails?>(null)
+        private set
+    var nameError by mutableStateOf(false)
+        private set
+    var dateError by mutableStateOf(false)
+        private set
+
+    /** A cropped photo not yet written to disk; it is saved with the person so cancelling leaves no files behind. */
+    var newPhoto by mutableStateOf<Bitmap?>(null)
+        private set
+    var photoRemoved by mutableStateOf(false)
+        private set
+
+    val cameraFile get() = photos.cameraFile
+
+    /** Decodes a picked or captured image, or null if it can't be read. */
+    suspend fun loadPhoto(uri: Uri): Bitmap? = withContext(Dispatchers.IO) { runCatching { photos.load(uri) }.getOrNull() }
+
+    fun setPhoto(square: Bitmap?) {
+        newPhoto = square
+        photoRemoved = square == null
+    }
+
+    val tags = tagDao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        if (route.id == null) {
+            val p = Person(isMe = route.asMe)
+            form =
+                PersonDetails(
+                    p,
+                    tags = listOfNotNull(route.tagId?.let { PersonTag(p.id, it) }),
+                    dates = if (route.asMe) {
+                        listOf(
+                            ImportantDate(personId = p.id, type = DateType.BIRTHDAY, day = 0, month = 0)
+                        )
+                    } else {
+                        emptyList()
+                    }
+                )
+        } else {
+            viewModelScope.launch { form = people.details(route.id).first() }
+        }
+    }
+
+    fun update(change: (PersonDetails) -> PersonDetails) {
+        form = form?.let(change)
+        nameError = false
+        dateError = false
+    }
+
+    fun updatePerson(change: (Person) -> Person) = update { it.copy(person = change(it.person)) }
+
+    fun toggleTag(tagId: String) = update { f ->
+        val has = f.tags.any { it.tagId == tagId }
+        f.copy(tags = if (has) f.tags.filterNot { it.tagId == tagId } else f.tags + PersonTag(f.person.id, tagId))
+    }
+
+    fun createTag(name: String, color: Int, parentId: String?) {
+        val tag = Tag(name = name.trim(), color = color, parentTagId = parentId)
+        viewModelScope.launch {
+            tagDao.upsert(tag)
+            toggleTag(tag.id)
+        }
+    }
+
+    /** Saves and returns the person's id, or null when the form needs fixing first. */
+    suspend fun save(): String? {
+        val f = form ?: return null
+        val p = f.person
+        val cleaned =
+            f.copy(
+                person = p.copy(
+                    firstName = p.firstName.clean(),
+                    lastName = p.lastName.clean(),
+                    nicknames = p.nicknames.clean(),
+                    notes = p.notes.clean()
+                ),
+                phones = f.phones.filter {
+                    it.number.isNotBlank()
+                }.map { it.copy(number = it.number.trim(), label = it.label.clean()) },
+                emails = f.emails.filter {
+                    it.address.isNotBlank()
+                }.map { it.copy(address = it.address.trim(), label = it.label.clean()) },
+                addresses = f.addresses.filter {
+                    it.value.isNotBlank()
+                }.map { it.copy(value = it.value.trim(), label = it.label.clean()) },
+                handles = f.handles.filter { it.handle.isNotBlank() }.map { it.copy(handle = it.handle.trim(), url = it.url.clean()) },
+                customFields = f.customFields.filter { it.label.isNotBlank() || it.value.isNotBlank() },
+                dates = f.dates.filterNot { it.day == 0 && it.month == 0 && it.year == null }
+            )
+        nameError = listOf(cleaned.person.firstName, cleaned.person.lastName, cleaned.person.nicknames).all { it == null }
+        dateError = cleaned.dates.any { !isValidDate(it.day, it.month, it.year) }
+        if (nameError || dateError) return null
+        val oldPhoto = p.photoPath
+        val photoPath = newPhoto?.let { withContext(Dispatchers.IO) { photos.save(it) } } ?: oldPhoto.takeUnless { photoRemoved }
+        people.save(cleaned.copy(person = cleaned.person.copy(photoPath = photoPath)))
+        if (photoPath != oldPhoto) photos.delete(oldPhoto)
+        return p.id
+    }
+
+    private fun String?.clean() = this?.trim()?.ifBlank { null }
+}
