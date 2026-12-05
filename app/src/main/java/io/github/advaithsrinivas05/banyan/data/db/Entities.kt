@@ -4,8 +4,10 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
+import io.github.advaithsrinivas05.banyan.domain.Sex
 import java.util.UUID
 
 fun newId(): String = UUID.randomUUID().toString()
@@ -24,7 +26,8 @@ data class Person(
     val isMe: Boolean = false,
     val isDeceased: Boolean = false,
     val createdAt: Long = 0,
-    val updatedAt: Long = 0
+    val updatedAt: Long = 0,
+    val sex: Sex? = null
 )
 
 private const val PERSON_FK = "personId"
@@ -112,6 +115,8 @@ data class Relationship(
     val startDate: String? = null,
     val endDate: String? = null
 )
+
+fun Relationship.asFamilyLink() = FamilyLink(personA, personB, type, ex = status == RelationStatus.EX || status == RelationStatus.DIVORCED)
 
 /** Colour is ARGB. Deleting a tag deletes its sub-tags. */
 @Entity(

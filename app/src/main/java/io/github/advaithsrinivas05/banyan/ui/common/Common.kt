@@ -2,22 +2,35 @@ package io.github.advaithsrinivas05.banyan.ui.common
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -26,6 +39,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.domain.Sex
+import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import java.io.File
 
 /** First and last name, falling back to the nickname. */
@@ -81,5 +96,65 @@ fun ComingLater(text: String) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+    }
+}
+
+private fun strokeIcon(name: String, path: String) = ImageVector
+    .Builder(name, 24.dp, 24.dp, 24f, 24f)
+    .addPath(
+        addPathNodes(path),
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round
+    ).build()
+
+val FemaleIcon = strokeIcon("Female", "M17 9a5 5 0 1 1-10 0a5 5 0 1 1 10 0M12 14v7M9 18h6")
+val MaleIcon = strokeIcon("Male", "M15 14a5 5 0 1 1-10 0a5 5 0 1 1 10 0M13.5 10.5L19 5M14 5h5v5")
+private val SexUnsetIcon = strokeIcon("Sex", "M15.5 12a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0M14.2 8.8L19 4M15 4h4v4M11 16.5V22M8.5 19.5h5")
+
+/** One button that cycles blank → female → male → blank; the caption under it names the state. */
+@Composable
+fun SexPicker(sex: Sex?, onChange: (Sex?) -> Unit, modifier: Modifier = Modifier) {
+    val (icon, label, next) =
+        when (sex) {
+            null -> Triple(SexUnsetIcon, "Sex", Sex.FEMALE)
+            Sex.FEMALE -> Triple(FemaleIcon, "Female", Sex.MALE)
+            Sex.MALE -> Triple(MaleIcon, "Male", null)
+        }
+    val c = LocalContrast.current
+    val outline = MaterialTheme.colorScheme.outline
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = "Change", role = Role.Button) { onChange(next) }
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .then(
+                    if (sex != null) {
+                        Modifier.background(c.accentFill)
+                    } else {
+                        // Dashed until set, so it reads as something still to fill in.
+                        Modifier.drawBehind {
+                            val w = 1.5.dp.toPx()
+                            drawCircle(
+                                outline,
+                                size.minDimension / 2 - w,
+                                style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+                            )
+                        }
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, null, Modifier.size(22.dp), tint = if (sex != null) c.onAccentFill else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

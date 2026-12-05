@@ -78,11 +78,15 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
+import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.FamilyLink
+import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.LinkProblem
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
+import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.socialUrl
 import io.github.advaithsrinivas05.banyan.domain.whatsAppUrl
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
@@ -103,8 +107,14 @@ import kotlinx.coroutines.launch
 /** Another person linked to this one, with their role from this person's side ("Mom · Parent"). */
 data class Connection(val other: Person, val role: String, val choice: RelationChoice, val link: Relationship)
 
-/** [people] is everyone, for the add-connection picker. */
-data class ProfileState(val details: PersonDetails, val tags: List<Tag>, val connections: List<Connection>, val people: List<Person>)
+/** [people] is everyone and [links] every stored link, for the add-connection picker and its follow-on suggestions. */
+data class ProfileState(
+    val details: PersonDetails,
+    val tags: List<Tag>,
+    val connections: List<Connection>,
+    val people: List<Person>,
+    val links: List<FamilyLink>
+)
 
 @HiltViewModel(assistedFactory = PersonViewModel.Factory::class)
 class PersonViewModel
@@ -122,10 +132,10 @@ constructor(
     }
 
     val state =
-        combine(people.details(route.id), tagDao.observeAll(), relationships.forPerson(route.id), people.people()) {
+        combine(people.details(route.id), tagDao.observeAll(), relationships.all(), people.people()) {
                 d,
                 tags,
-                links,
+                allLinks,
                 all
             ->
             d ?: return@combine null
@@ -134,24 +144,36 @@ constructor(
             ProfileState(
                 d,
                 d.tags.mapNotNull { tagById[it.tagId] },
-                links.mapNotNull { r ->
+                allLinks.filter { it.personA == route.id || it.personB == route.id }.mapNotNull { r ->
                     val otherId = if (r.personA == route.id) r.personB else r.personA
                     // Stored as "personA is <type> of personB", so personA's role is the type itself.
                     val type = if (r.personA == otherId) r.type else r.type.inverse
                     byId[otherId]?.let {
-                        Connection(it, roleLabel(type, r.status, r.customLabel, d.person), RelationChoice(type, r.status, r.customLabel), r)
+                        Connection(
+                            it,
+                            roleLabel(type, r.status, r.customLabel, d.person, it.sex),
+                            RelationChoice(type, r.status, r.customLabel),
+                            r
+                        )
                     }
                 },
-                all
+                all,
+                allLinks.map { it.asFamilyLink() }
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Links [other] to this person, replacing [existing] when editing. Returns an error message, or null when saved. */
-    suspend fun saveLink(other: Person, choice: RelationChoice, existing: Relationship?): String? {
+    /**
+     * Links [other] to this person, replacing [existing] when editing, then adds the ticked follow-on links [also].
+     * Returns an error message, or null when saved.
+     */
+    suspend fun saveLink(other: Person, choice: RelationChoice, existing: Relationship?, also: List<Link> = emptyList()): String? {
         val me = state.value?.details?.person ?: return null
         val r = (existing ?: Relationship(personA = other.id, personB = me.id, type = choice.type))
             .copy(personA = other.id, personB = me.id, type = choice.type, status = choice.status, customLabel = choice.label)
-        return when (relationships.save(r)) {
+        val problem = relationships.save(r)
+        // Follow-ons were checked against existing links when offered; a clash now just skips that one.
+        if (problem == null) also.forEach { relationships.save(Relationship(personA = it.from, personB = it.to, type = it.type)) }
+        return when (problem) {
             null -> null
             LinkProblem.DUPLICATE -> "They're already linked this way."
             LinkProblem.CONTRADICTION -> "They're already linked the other way round."
@@ -174,29 +196,35 @@ constructor(
     }
 }
 
-internal fun roleLabel(type: RelationType, status: RelationStatus?, custom: String?, profile: Person): String {
+/** What someone is to [profile], in the words for their [sex] ("Mother"), or neutral ("Parent") when it isn't set. */
+internal fun roleLabel(type: RelationType, status: RelationStatus?, custom: String?, profile: Person, sex: Sex? = null): String {
+    fun word(male: String, female: String, either: String) = when (sex) {
+        Sex.MALE -> male
+        Sex.FEMALE -> female
+        null -> either
+    }
     val first = profile.displayName.substringBefore(' ')
     return when (type) {
-        RelationType.PARENT -> "Parent"
-        RelationType.CHILD -> "Child"
-        RelationType.STEP_PARENT -> "Step-parent"
-        RelationType.STEP_CHILD -> "Step-child"
-        RelationType.ADOPTIVE_PARENT -> "Adoptive parent"
-        RelationType.ADOPTED_CHILD -> "Adopted child"
-        RelationType.PARENT_IN_LAW -> "Parent-in-law"
-        RelationType.CHILD_IN_LAW -> "Child-in-law"
+        RelationType.PARENT -> word("Father", "Mother", "Parent")
+        RelationType.CHILD -> word("Son", "Daughter", "Child")
+        RelationType.STEP_PARENT -> word("Stepfather", "Stepmother", "Step-parent")
+        RelationType.STEP_CHILD -> word("Stepson", "Stepdaughter", "Step-child")
+        RelationType.ADOPTIVE_PARENT -> word("Adoptive father", "Adoptive mother", "Adoptive parent")
+        RelationType.ADOPTED_CHILD -> word("Adopted son", "Adopted daughter", "Adopted child")
+        RelationType.PARENT_IN_LAW -> word("Father-in-law", "Mother-in-law", "Parent-in-law")
+        RelationType.CHILD_IN_LAW -> word("Son-in-law", "Daughter-in-law", "Child-in-law")
         RelationType.INTRODUCER -> "Introduced $first"
         RelationType.INTRODUCED_BY -> "Introduced by $first"
         RelationType.SPOUSE ->
             when (status) {
                 RelationStatus.EX -> "Ex-partner"
-                RelationStatus.DIVORCED -> "Ex-spouse"
-                else -> "Spouse"
+                RelationStatus.DIVORCED -> word("Ex-husband", "Ex-wife", "Ex-spouse")
+                else -> word("Husband", "Wife", "Spouse")
             }
-        RelationType.SIBLING -> "Sibling"
-        RelationType.HALF_SIBLING -> "Half-sibling"
-        RelationType.STEP_SIBLING -> "Step-sibling"
-        RelationType.SIBLING_IN_LAW -> "Sibling-in-law"
+        RelationType.SIBLING -> word("Brother", "Sister", "Sibling")
+        RelationType.HALF_SIBLING -> word("Half-brother", "Half-sister", "Half-sibling")
+        RelationType.STEP_SIBLING -> word("Stepbrother", "Stepsister", "Step-sibling")
+        RelationType.SIBLING_IN_LAW -> word("Brother-in-law", "Sister-in-law", "Sibling-in-law")
         RelationType.FRIEND -> "Friend"
         RelationType.COLLEAGUE -> "Colleague"
         RelationType.CLASSMATE -> "Classmate"
@@ -404,13 +432,14 @@ fun PersonScreen(
         ConnectionSheet(
             s.details.person,
             s.people,
+            s.links,
             editing,
-            onSave = { other, choice ->
+            onSave = { other, choice, sex, also ->
                 if (other == null) {
-                    onAddPerson(NewLink(s.details.person.id, choice.type, choice.status, choice.label))
+                    onAddPerson(NewLink(s.details.person.id, choice.type, choice.status, choice.label, sex, also))
                     null
                 } else {
-                    viewModel.saveLink(other, choice, editing?.link)
+                    viewModel.saveLink(other, choice, editing?.link, also)
                 }
             },
             onDismiss = { sheetFor = null }

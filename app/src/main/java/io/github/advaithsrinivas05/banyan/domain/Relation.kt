@@ -1,5 +1,7 @@
 package io.github.advaithsrinivas05.banyan.domain
 
+import kotlinx.serialization.Serializable
+
 /**
  * A link reads "from is [type] of to", e.g. `Link(mom, me, PARENT)`.
  *
@@ -46,9 +48,13 @@ enum class RelationType(val symmetric: Boolean = false) {
     val isFamily: Boolean get() = this !in setOf(INTRODUCER, INTRODUCED_BY, FRIEND, COLLEAGUE, CLASSMATE, CUSTOM)
 }
 
+/** Names are persisted; never rename an entry. */
+enum class Sex { MALE, FEMALE }
+
 /** Ex-partners are a SPOUSE link with status EX or DIVORCED. */
 enum class RelationStatus { CURRENT, EX, DIVORCED }
 
+@Serializable
 data class Link(val from: String, val to: String, val type: RelationType) {
     fun canonical(): Link = when {
         type.symmetric -> if (from <= to) this else Link(to, from, type)

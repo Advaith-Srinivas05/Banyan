@@ -13,7 +13,10 @@ import io.github.advaithsrinivas05.banyan.data.db.Phone
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.Link
+import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.RelationType
+import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
@@ -64,6 +67,20 @@ class EditPersonViewModelTest {
         val r = RelationshipRepository(db).forPerson(id).first().single()
         // Stored canonically: Mom PARENT Kid.
         assertEquals(Triple(mom.id, id, RelationType.PARENT), Triple(r.personA, r.personB, r.type))
+    }
+
+    @Test
+    fun followOnLinksAndSexComeAlongWithANewPerson() = runBlocking {
+        val mom = Person(firstName = "Mom")
+        val me = Person(firstName = "Me")
+        listOf(mom, me).forEach { people.save(PersonDetails(it)) }
+        val links = RelationshipRepository(db)
+        val also = listOf(Link(mom.id, NEW_PERSON, RelationType.PARENT))
+        val vm = viewModel(EditPersonRoute(link = NewLink(me.id, RelationType.SIBLING, sex = Sex.FEMALE, also = also)))
+        vm.updatePerson { it.copy(firstName = "Sis") }
+        val id = vm.save()!!
+        assertEquals(Sex.FEMALE, people.details(id).first()!!.person.sex)
+        assertTrue(links.forPerson(id).first().any { it.personA == mom.id && it.type == RelationType.PARENT })
     }
 
     @Test

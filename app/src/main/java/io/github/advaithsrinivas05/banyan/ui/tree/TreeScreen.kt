@@ -39,7 +39,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +64,9 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
 import io.github.advaithsrinivas05.banyan.domain.LineKind
+import io.github.advaithsrinivas05.banyan.domain.Sex
+import io.github.advaithsrinivas05.banyan.ui.common.FemaleIcon
+import io.github.advaithsrinivas05.banyan.ui.common.MaleIcon
 import io.github.advaithsrinivas05.banyan.ui.common.initials
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -140,6 +145,8 @@ private fun TreeCanvas(state: TreeState, onOpenPerson: (String) -> Unit) {
     val page = MaterialTheme.colorScheme.background
     val bubbleDefault = MaterialTheme.colorScheme.secondary
     val meRing = LocalContrast.current.accentFill
+    val sexMarks = mapOf(Sex.FEMALE to rememberVectorPainter(FemaleIcon), Sex.MALE to rememberVectorPainter(MaleIcon))
+    val markTint = remember(textColor) { ColorFilter.tint(textColor) }
     val grey = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
     val pillPad = with(density) { 6.dp.toPx() }
     val pillGap = with(density) { 4.dp.toPx() }
@@ -244,7 +251,16 @@ private fun TreeCanvas(state: TreeState, onOpenPerson: (String) -> Unit) {
                     }
                 } else {
                     drawCircle(n.color?.let { Color(it) } ?: bubbleDefault, r, c, alpha = alpha)
-                    if (s >= INITIALS_MIN_SCALE) centred(initials.getValue(id), c, alpha)
+                    if (s >= INITIALS_MIN_SCALE) {
+                        centred(initials.getValue(id), c, alpha)
+                        sexMarks[n.person.sex]?.let { mark ->
+                            // Small symbol on a page-coloured dot at the bubble's top right.
+                            val m = c + Offset(r * 0.72f, -r * 0.72f)
+                            val mr = r * 0.42f
+                            drawCircle(page, mr, m, alpha = alpha)
+                            translate(m.x - mr * 0.8f, m.y - mr * 0.8f) { with(mark) { draw(Size(mr * 1.6f, mr * 1.6f), alpha, markTint) } }
+                        }
+                    }
                 }
                 if (s >= LABEL_MIN_SCALE) pill(labels.getValue(id), Offset(c.x, c.y + r + pillGap), page, pillPad, alpha)
             }

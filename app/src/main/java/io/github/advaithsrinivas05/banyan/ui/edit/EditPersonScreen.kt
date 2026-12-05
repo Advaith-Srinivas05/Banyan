@@ -95,6 +95,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Phone
 import io.github.advaithsrinivas05.banyan.data.db.SocialHandle
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
+import io.github.advaithsrinivas05.banyan.ui.common.SexPicker
 import io.github.advaithsrinivas05.banyan.ui.photo.CropDialog
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBarColors
@@ -186,6 +187,7 @@ fun EditPersonScreen(viewModel: EditPersonViewModel, onBack: () -> Unit, onSaved
                             PhotoField(form, viewModel)
                             Spacer(Modifier.width(16.dp))
                             TagPicker(form, tags, viewModel::toggleTag, viewModel::createTag, Modifier.weight(1f))
+                            SexField(form, viewModel)
                         }
                         NameCard(form, viewModel)
                         DatesCard(form, viewModel::update, viewModel.dateError)
@@ -239,7 +241,10 @@ private fun Onboarding(form: PersonDetails, viewModel: EditPersonViewModel, save
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { PhotoField(form, viewModel) }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            PhotoField(form, viewModel)
+            SexField(form, viewModel, Modifier.align(Alignment.TopEnd))
+        }
         NameCard(form, viewModel)
         DatesCard(form, viewModel::update, viewModel.dateError, birthdayOnly = true)
         Spacer(Modifier.height(8.dp))
@@ -273,6 +278,10 @@ private fun NameCard(form: PersonDetails, viewModel: EditPersonViewModel) {
         )
     }
 }
+
+@Composable
+private fun SexField(form: PersonDetails, viewModel: EditPersonViewModel, modifier: Modifier = Modifier) =
+    SexPicker(form.person.sex, { v -> viewModel.updatePerson { it.copy(sex = v) } }, modifier)
 
 @Composable
 private fun PassedAwayCard(checked: Boolean, onChange: (Boolean) -> Unit) {

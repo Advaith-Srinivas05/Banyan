@@ -1,5 +1,6 @@
 package io.github.advaithsrinivas05.banyan.data.db
 
+import androidx.room3.AutoMigration
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.sqlite.SQLiteConnection
@@ -11,7 +12,8 @@ import androidx.sqlite.execSQL
         ImportantDate::class, CustomField::class, Relationship::class, Tag::class, PersonTag::class,
         Interaction::class, NudgeRule::class, ContactLink::class, LayoutPosition::class
     ],
-    version = 1
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)]
 )
 abstract class BanyanDatabase : RoomDatabase() {
     abstract fun personDao(): PersonDao

@@ -22,6 +22,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.isValidDate
 import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +77,7 @@ constructor(
 
     init {
         if (route.id == null) {
-            val p = Person(isMe = route.asMe)
+            val p = Person(isMe = route.asMe, sex = route.link?.sex)
             form =
                 PersonDetails(
                     p,
@@ -147,12 +148,20 @@ constructor(
         val photoPath = newPhoto?.let { withContext(Dispatchers.IO) { photos.save(it) } } ?: oldPhoto.takeUnless { photoRemoved }
         people.save(cleaned.copy(person = cleaned.person.copy(photoPath = photoPath)))
         // A brand-new person has no other links, so this can't clash.
-        route.link?.let {
-            relationships.save(Relationship(personA = p.id, personB = it.to, type = it.type, status = it.status, customLabel = it.label))
+        route.link?.let { link ->
+            relationships.save(
+                Relationship(personA = p.id, personB = link.to, type = link.type, status = link.status, customLabel = link.label)
+            )
+            // Follow-on links were checked against existing ones when offered; a clash now just skips that link.
+            link.also.forEach { l ->
+                relationships.save(Relationship(personA = l.from.orNew(p.id), personB = l.to.orNew(p.id), type = l.type))
+            }
         }
         if (photoPath != oldPhoto) photos.delete(oldPhoto)
         return p.id
     }
+
+    private fun String.orNew(id: String) = if (this == NEW_PERSON) id else this
 
     private fun String?.clean() = this?.trim()?.ifBlank { null }
 }

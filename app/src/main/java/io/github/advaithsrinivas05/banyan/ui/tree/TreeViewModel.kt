@@ -5,11 +5,10 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
+import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.FamilyLayout
-import io.github.advaithsrinivas05.banyan.domain.FamilyLink
-import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.layoutFamily
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -49,9 +48,8 @@ constructor(people: PersonRepository, relationships: RelationshipRepository, tag
                 layoutFamily(
                     me.id,
                     ordered.map { it.id },
-                    links.map { r ->
-                        FamilyLink(r.personA, r.personB, r.type, ex = r.status == RelationStatus.EX || r.status == RelationStatus.DIVORCED)
-                    }
+                    links.map { it.asFamilyLink() },
+                    all.mapNotNull { p -> p.sex?.let { p.id to it } }.toMap()
                 )
             val colorOf = tags.associate { it.id to it.color }
             val firstTag = personTags.groupBy({ it.personId }, { colorOf[it.tagId] })

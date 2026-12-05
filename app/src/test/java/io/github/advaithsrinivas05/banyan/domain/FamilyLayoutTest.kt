@@ -66,6 +66,26 @@ class FamilyLayoutTest {
     }
 
     @Test
+    fun womenSitLeftSoTheMaternalSideIsOnTheLeft() {
+        val links = parents("dad", "mom", "me") + parents("dadsDad", "dadsMom", "dad") + parents("momsDad", "momsMom", "mom")
+        val sex = mapOf("mom" to Sex.FEMALE, "dad" to Sex.MALE, "dadsMom" to Sex.FEMALE, "dadsDad" to Sex.MALE)
+        val l = layoutFamily("me", links.flatMap { listOf(it.from, it.to) }.distinct(), links, sex).also(::assertNoOverlaps)
+        val x = { id: String -> l.x.getValue(id) }
+        assertTrue(x("mom") < x("dad"))
+        assertTrue(x("dadsMom") < x("dadsDad"))
+        assertTrue("maternal grandparents on the left", x("momsDad") < x("dadsMom") && x("momsMom") < x("dadsMom"))
+    }
+
+    @Test
+    fun aCoupleWithTheWifeOnTheLeftMovesToTheLeftEndOfHisSiblings() {
+        val links = parents("mom", "dad", "sis", "me") + FamilyLink("me", "wife", SPOUSE)
+        val sex = mapOf("me" to Sex.MALE, "wife" to Sex.FEMALE)
+        val l = layoutFamily("me", listOf("mom", "dad", "sis", "me", "wife"), links, sex).also(::assertNoOverlaps)
+        val x = { id: String -> l.x.getValue(id) }
+        assertTrue(x("wife") < x("me") && x("me") < x("sis"))
+    }
+
+    @Test
     fun exPartnerSitsLeftAndCurrentRight() {
         val links = listOf(FamilyLink("ex", "dad", SPOUSE, ex = true), FamilyLink("dad", "wife", SPOUSE)) +
             listOf(FamilyLink("ex", "me", PARENT), FamilyLink("dad", "me", PARENT)) +
