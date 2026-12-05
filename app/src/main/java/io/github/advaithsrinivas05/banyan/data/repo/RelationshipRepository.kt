@@ -1,0 +1,37 @@
+package io.github.advaithsrinivas05.banyan.data.repo
+
+import androidx.room3.withWriteTransaction
+import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
+import io.github.advaithsrinivas05.banyan.data.db.Relationship
+import io.github.advaithsrinivas05.banyan.domain.Link
+import io.github.advaithsrinivas05.banyan.domain.LinkProblem
+import io.github.advaithsrinivas05.banyan.domain.checkLink
+import javax.inject.Inject
+
+class RelationshipRepository
+@Inject
+constructor(private val db: BanyanDatabase) {
+    private val dao = db.relationshipDao()
+
+    fun all() = dao.observeAll()
+
+    fun forPerson(id: String) = dao.observeFor(id)
+
+    suspend fun delete(id: String) = dao.delete(id)
+
+    /**
+     * Adds or edits a relationship, accepting either direction ("A CHILD B" is stored as
+     * "B PARENT A"). Returns the problem instead of saving if the link is invalid.
+     */
+    suspend fun save(r: Relationship): LinkProblem? = db.withWriteTransaction {
+        val link = Link(r.personA, r.personB, r.type).canonical()
+        val others =
+            dao
+                .between(r.personA, r.personB)
+                .filter { it.id != r.id }
+                .map { Link(it.personA, it.personB, it.type) }
+        val problem = checkLink(link, others)
+        if (problem == null) dao.upsert(r.copy(personA = link.from, personB = link.to, type = link.type))
+        problem
+    }
+}

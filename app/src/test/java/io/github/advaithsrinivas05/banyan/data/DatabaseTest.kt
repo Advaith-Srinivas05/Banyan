@@ -1,0 +1,138 @@
+package io.github.advaithsrinivas05.banyan.data
+
+import androidx.room3.Room
+import androidx.test.core.app.ApplicationProvider
+import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
+import io.github.advaithsrinivas05.banyan.data.db.DateType
+import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
+import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
+import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
+import io.github.advaithsrinivas05.banyan.data.db.PersonTag
+import io.github.advaithsrinivas05.banyan.data.db.Phone
+import io.github.advaithsrinivas05.banyan.data.db.Relationship
+import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
+import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.LinkProblem
+import io.github.advaithsrinivas05.banyan.domain.RelationType
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+// Unencrypted: SQLCipher's native library can't load on the JVM. Encryption is covered by an instrumented test.
+@RunWith(RobolectricTestRunner::class)
+class DatabaseTest {
+    private val db =
+        Room
+            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), BanyanDatabase::class.java)
+            .addCallback(SeedFamilyTag)
+            .build()
+    private val people = PersonRepository(db.personDao())
+    private val relationships = RelationshipRepository(db)
+
+    @After fun close() = db.close()
+
+    private fun person(name: String, isMe: Boolean = false) =
+        Person(firstName = name, isMe = isMe).also { runBlocking { people.save(PersonDetails(it)) } }
+
+    @Test
+    fun savesAndReplacesAllFields() = runBlocking {
+        val p = Person(firstName = "Asha")
+        people.save(
+            PersonDetails(
+                p,
+                phones = listOf(Phone(personId = p.id, number = "1"), Phone(personId = p.id, number = "2")),
+                dates = listOf(ImportantDate(personId = p.id, type = DateType.BIRTHDAY, day = 3, month = 4)),
+                tags = listOf(PersonTag(p.id, FAMILY_TAG_ID))
+            ),
+            now = 100
+        )
+        val saved = people.details(p.id).first()!!
+        assertEquals(2, saved.phones.size)
+        assertEquals(1, saved.dates.size)
+        assertEquals(100L, saved.person.createdAt)
+
+        people.save(saved.copy(phones = saved.phones.take(1), tags = emptyList()), now = 200)
+        val edited = people.details(p.id).first()!!
+        assertEquals(listOf("1"), edited.phones.map { it.number })
+        assertTrue(edited.tags.isEmpty())
+        assertEquals(100L, edited.person.createdAt)
+        assertEquals(200L, edited.person.updatedAt)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun requiresANameOrNickname() = runBlocking { people.save(PersonDetails(Person(firstName = " "))) }
+
+    @Test
+    fun onlyOnePersonIsMe() = runBlocking {
+        person("A", isMe = true)
+        val b = person("B", isMe = true)
+        assertEquals(b.id, people.me().first()!!.id)
+    }
+
+    @Test
+    fun editingAPersonKeepsTheirRelationships() = runBlocking {
+        val mom = person("Mom")
+        val me = person("Me")
+        assertNull(relationships.save(Relationship(personA = me.id, personB = mom.id, type = RelationType.CHILD)))
+        people.save(PersonDetails(mom.copy(lastName = "R")))
+        val stored = relationships.all().first().single()
+        assertEquals(listOf(mom.id, me.id, RelationType.PARENT), listOf(stored.personA, stored.personB, stored.type))
+    }
+
+    @Test
+    fun rejectsDuplicateAndContradictoryRelationships() = runBlocking {
+        val mom = person("Mom")
+        val me = person("Me")
+        val link = Relationship(personA = mom.id, personB = me.id, type = RelationType.PARENT)
+        assertNull(relationships.save(link))
+        assertEquals(
+            LinkProblem.DUPLICATE,
+            relationships.save(Relationship(personA = me.id, personB = mom.id, type = RelationType.CHILD))
+        )
+        assertEquals(
+            LinkProblem.CONTRADICTION,
+            relationships.save(Relationship(personA = me.id, personB = mom.id, type = RelationType.PARENT))
+        )
+        assertNull(relationships.save(link.copy(customLabel = "edited")))
+        assertEquals(1, relationships.all().first().size)
+    }
+
+    @Test
+    fun deletingAPersonCascades() = runBlocking {
+        val a = person("A")
+        val b = person("B")
+        relationships.save(Relationship(personA = a.id, personB = b.id, type = RelationType.FRIEND))
+        people.delete(a.id)
+        assertTrue(relationships.all().first().isEmpty())
+    }
+
+    @Test
+    fun familyTagIsSeededAndCannotBeDeleted() = runBlocking {
+        db.tagDao().delete(FAMILY_TAG_ID)
+        assertEquals(listOf("Family"), db.tagDao().observeAll().first().map { it.name })
+    }
+
+    @Test
+    fun handlesTwoThousandPeople() = runBlocking {
+        repeat(2_000) { i ->
+            val p = Person(firstName = "Person $i")
+            people.save(
+                PersonDetails(p, phones = listOf(Phone(personId = p.id, number = "$i")), tags = listOf(PersonTag(p.id, FAMILY_TAG_ID)))
+            )
+        }
+        val start = System.nanoTime()
+        val all = people.people().first()
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertEquals(2_000, all.size)
+        // Generous bound for slow CI machines; this guards against accidental N+1 queries, not tuning.
+        assertTrue("Loading 2,000 people took $ms ms", ms < 1_000)
+    }
+}

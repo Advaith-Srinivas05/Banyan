@@ -1,0 +1,189 @@
+package io.github.advaithsrinivas05.banyan.data.db
+
+import androidx.room3.Entity
+import androidx.room3.ForeignKey
+import androidx.room3.Index
+import androidx.room3.PrimaryKey
+import io.github.advaithsrinivas05.banyan.domain.RelationStatus
+import io.github.advaithsrinivas05.banyan.domain.RelationType
+import java.util.UUID
+
+fun newId(): String = UUID.randomUUID().toString()
+
+/** The fixed id of the one built-in tag, so it matches across devices and backups. */
+const val FAMILY_TAG_ID = "family"
+
+@Entity(tableName = "person")
+data class Person(
+    @PrimaryKey val id: String = newId(),
+    val firstName: String? = null,
+    val lastName: String? = null,
+    val nicknames: String? = null,
+    val photoPath: String? = null,
+    val notes: String? = null,
+    val isMe: Boolean = false,
+    val isDeceased: Boolean = false,
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0
+)
+
+private const val PERSON_FK = "personId"
+
+@Entity(
+    tableName = "phone",
+    foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(PERSON_FK)]
+)
+data class Phone(@PrimaryKey val id: String = newId(), val personId: String, val number: String, val label: String? = null)
+
+@Entity(
+    tableName = "email",
+    foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(PERSON_FK)]
+)
+data class Email(@PrimaryKey val id: String = newId(), val personId: String, val address: String, val label: String? = null)
+
+@Entity(
+    tableName = "address",
+    foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(PERSON_FK)]
+)
+data class Address(@PrimaryKey val id: String = newId(), val personId: String, val value: String, val label: String? = null)
+
+@Entity(
+    tableName = "social_handle",
+    foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(PERSON_FK)]
+)
+data class SocialHandle(
+    @PrimaryKey val id: String = newId(),
+    val personId: String,
+    val platform: String,
+    val handle: String,
+    val url: String? = null
+)
+
+enum class DateType { BIRTHDAY, ANNIVERSARY, DEATH, CUSTOM }
+
+/**
+ * A yearly date; [year] is optional. [reminderEnabled] and [reminderOffsets]
+ * (comma-separated days before) are null when the global default applies.
+ */
+@Entity(
+    tableName = "important_date",
+    foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(PERSON_FK)]
+)
+data class ImportantDate(
+    @PrimaryKey val id: String = newId(),
+    val personId: String,
+    val type: DateType,
+    val label: String? = null,
+    val day: Int,
+    val month: Int,
+    val year: Int? = null,
+    val reminderEnabled: Boolean? = null,
+    val reminderOffsets: String? = null
+)
+
+@Entity(
+    tableName = "custom_field",
+    foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(PERSON_FK)]
+)
+data class CustomField(@PrimaryKey val id: String = newId(), val personId: String, val label: String, val value: String)
+
+/** "personA is [type] of personB", stored in canonical form (see [io.github.advaithsrinivas05.banyan.domain.Link]). Dates are ISO-8601, possibly partial ("2001", "2001-05"). */
+@Entity(
+    tableName = "relationship",
+    foreignKeys = [
+        ForeignKey(Person::class, ["id"], ["personA"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(Person::class, ["id"], ["personB"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index("personA"), Index("personB")]
+)
+data class Relationship(
+    @PrimaryKey val id: String = newId(),
+    val personA: String,
+    val personB: String,
+    val type: RelationType,
+    val customLabel: String? = null,
+    val status: RelationStatus? = null,
+    val startDate: String? = null,
+    val endDate: String? = null
+)
+
+/** Colour is ARGB. Deleting a tag deletes its sub-tags. */
+@Entity(
+    tableName = "tag",
+    foreignKeys = [ForeignKey(Tag::class, ["id"], ["parentTagId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("parentTagId")]
+)
+data class Tag(
+    @PrimaryKey val id: String = newId(),
+    val name: String,
+    val color: Int,
+    val parentTagId: String? = null,
+    val isSystem: Boolean = false
+)
+
+@Entity(
+    tableName = "person_tag",
+    primaryKeys = [PERSON_FK, "tagId"],
+    foreignKeys = [
+        ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE),
+        ForeignKey(Tag::class, ["id"], ["tagId"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index("tagId")]
+)
+data class PersonTag(val personId: String, val tagId: String, val detail: String? = null)
+
+enum class InteractionType { CALL, SMS, MEET, MESSAGE, OTHER, NOTE }
+
+enum class InteractionSource { MANUAL, CALL_LOG, SMS_LOG }
+
+@Entity(
+    tableName = "interaction",
+    foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(PERSON_FK, "timestamp")]
+)
+data class Interaction(
+    @PrimaryKey val id: String = newId(),
+    val personId: String,
+    val type: InteractionType,
+    val timestamp: Long,
+    val source: InteractionSource = InteractionSource.MANUAL,
+    val note: String? = null
+)
+
+/** Targets exactly one of [personId] or [tagId]; a person rule overrides tag rules. */
+@Entity(
+    tableName = "nudge_rule",
+    foreignKeys = [
+        ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE),
+        ForeignKey(Tag::class, ["id"], ["tagId"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index(PERSON_FK, unique = true), Index("tagId", unique = true)]
+)
+data class NudgeRule(
+    @PrimaryKey val id: String = newId(),
+    val personId: String? = null,
+    val tagId: String? = null,
+    val intervalDays: Int,
+    val enabled: Boolean = true
+)
+
+@Entity(
+    tableName = "contact_link",
+    primaryKeys = [PERSON_FK, "lookupKey"],
+    foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)]
+)
+data class ContactLink(val personId: String, val lookupKey: String)
+
+/** A manually dragged position of a person in one view (tree mode or groups canvas). */
+@Entity(
+    tableName = "layout_position",
+    primaryKeys = [PERSON_FK, "viewId"],
+    foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)]
+)
+data class LayoutPosition(val personId: String, val viewId: String, val x: Float, val y: Float)

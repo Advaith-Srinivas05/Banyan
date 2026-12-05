@@ -1,0 +1,32 @@
+package io.github.advaithsrinivas05.banyan.data.repo
+
+import io.github.advaithsrinivas05.banyan.data.db.PersonDao
+import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
+import javax.inject.Inject
+
+class PersonRepository
+@Inject
+constructor(private val dao: PersonDao) {
+    fun people() = dao.observeAll()
+
+    fun me() = dao.observeMe()
+
+    /** People matching [query] in names, nicknames, notes, other details or social handles, optionally within a tag. */
+    fun search(query: String, tagId: String? = null) =
+        dao.search("%" + query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", tagId)
+
+    fun personTags() = dao.observePersonTags()
+
+    fun details(id: String) = dao.observeDetails(id)
+
+    suspend fun delete(id: String) = dao.delete(id)
+
+    /** Saves a new or edited person. A first name, last name or nickname is required. */
+    suspend fun save(details: PersonDetails, now: Long = System.currentTimeMillis()) {
+        val p = details.person
+        require(listOf(p.firstName, p.lastName, p.nicknames).any { !it.isNullOrBlank() }) {
+            "A person needs a name or nickname"
+        }
+        dao.save(details.copy(person = p.copy(createdAt = p.createdAt.takeIf { it > 0 } ?: now, updatedAt = now)))
+    }
+}
