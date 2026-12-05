@@ -62,6 +62,7 @@ import io.github.advaithsrinivas05.banyan.ui.person.PersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
+import io.github.advaithsrinivas05.banyan.ui.tree.TreeScreen
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -138,7 +139,7 @@ private fun Tabs() {
                         onAddPerson = { open(EditPersonRoute()) }
                     )
                 }
-                entry<TreeRoute> { ComingLater("The family tree arrives in Stage 3.") }
+                entry<TreeRoute> { TreeScreen(onOpenPerson = { open(PersonRoute(it)) }) }
                 entry<GroupsRoute> { ComingLater("Groups arrive in Stage 4.") }
                 entry<PeopleRoute> { PeopleScreen(onOpen = { open(PersonRoute(it)) }, onAdd = { open(EditPersonRoute(tagId = it)) }) }
                 entry<SearchRoute> { PeopleScreen(onOpen = { open(PersonRoute(it)) }, onAdd = {}, onBack = back) }
