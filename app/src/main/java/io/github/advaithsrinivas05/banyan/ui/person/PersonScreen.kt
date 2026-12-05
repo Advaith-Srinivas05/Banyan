@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -239,14 +240,23 @@ fun PersonScreen(
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
     onOpenPerson: (String) -> Unit,
-    onAddPerson: (NewLink) -> Unit
+    onAddPerson: (NewLink) -> Unit,
+    startAdding: Boolean = false
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
     // The sheet is open when this is non-null; Unit means adding, a Connection means editing it.
     var sheetFor by remember { mutableStateOf<Any?>(null) }
     var removing by remember { mutableStateOf<Connection?>(null) }
-    var showConnections by rememberSaveable { mutableStateOf(false) }
+    var showConnections by rememberSaveable { mutableStateOf(startAdding) }
+    // Opened to add a connection (from the tree): show the sheet once, not again on coming back.
+    var startHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (startAdding && !startHandled) {
+            sheetFor = Unit
+            startHandled = true
+        }
+    }
     val s = state
     Scaffold(
         topBar = {
@@ -470,7 +480,7 @@ fun PersonScreen(
     }
 }
 
-private fun Context.open(intent: Intent) {
+internal fun Context.open(intent: Intent) {
     try {
         startActivity(intent)
     } catch (_: ActivityNotFoundException) {

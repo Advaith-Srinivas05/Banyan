@@ -65,6 +65,10 @@ constructor(people: PersonRepository, private val sample: SampleFamily, private 
     fun loadSample() {
         viewModelScope.launch { sample.load() }
     }
+
+    fun growFamily() {
+        viewModelScope.launch { sample.grow() }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,6 +118,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel
                     headlineContent = { Text("Replace data with sample family") },
                     supportingContent = { Text("Debug builds only") },
                     modifier = Modifier.clickable { confirmSample = true }
+                )
+                ListItem(
+                    headlineContent = { Text("Add test relatives") },
+                    supportingContent = { Text("Adds about 34 relatives around your family. Debug builds only") },
+                    modifier = Modifier.clickable { viewModel.growFamily() }
                 )
             }
         }

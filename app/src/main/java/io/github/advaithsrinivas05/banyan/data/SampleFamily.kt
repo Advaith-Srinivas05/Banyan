@@ -13,14 +13,19 @@ import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
+import io.github.advaithsrinivas05.banyan.domain.RelationType.ADOPTIVE_PARENT
 import io.github.advaithsrinivas05.banyan.domain.RelationType.COLLEAGUE
 import io.github.advaithsrinivas05.banyan.domain.RelationType.FRIEND
 import io.github.advaithsrinivas05.banyan.domain.RelationType.INTRODUCER
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SIBLING
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SPOUSE
+import io.github.advaithsrinivas05.banyan.domain.RelationType.STEP_PARENT
+import io.github.advaithsrinivas05.banyan.domain.Sex
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 
 /** Debug builds only: replaces all data with a small made-up family for trying the app. */
 class SampleFamily
@@ -100,5 +105,141 @@ constructor(private val db: BanyanDatabase, private val photos: PhotoStore) {
             }
         }
         photos.deleteAll()
+    }
+
+    /**
+     * Debug builds only: adds about 34 relatives around the family you already have (found through your links),
+     * reaching two generations further up plus cousins, an ex-partner, a step-parent and an adopted child.
+     * Adds only; running it twice adds a second copy.
+     */
+    suspend fun grow() {
+        val people = PersonRepository(db.personDao())
+        val links = RelationshipRepository(db)
+        val all = db.personDao().observeAll().first()
+        val existing = db.relationshipDao().observeAll().first()
+        val me = all.firstOrNull { it.isMe } ?: return
+        db.withWriteTransaction {
+            val byId = all.associateBy { it.id }
+            fun linked(type: RelationType, from: String? = null, to: String? = null) =
+                existing.filter { it.type == type && (from == null || it.personA == from) && (to == null || it.personB == to) }
+            fun partnerOf(id: String) = linked(SPOUSE).firstNotNullOfOrNull { r ->
+                when (id) {
+                    r.personA -> r.personB
+                    r.personB -> r.personA
+                    else -> null
+                }?.takeIf { r.status == null }
+            }
+
+            suspend fun add(first: String, sex: Sex, year: Int, dead: Boolean = false, phone: String? = null): String {
+                val p = Person(firstName = first, sex = sex, isDeceased = dead)
+                people.save(
+                    PersonDetails(
+                        person = p,
+                        phones = listOfNotNull(phone?.let { Phone(personId = p.id, number = it, label = "Mobile") }),
+                        dates = listOf(
+                            ImportantDate(
+                                personId = p.id,
+                                type = DateType.BIRTHDAY,
+                                day = 1 + year % 28,
+                                month = 1 + year % 12,
+                                year = year
+                            )
+                        ),
+                        tags = listOf(PersonTag(p.id, FAMILY_TAG_ID))
+                    )
+                )
+                return p.id
+            }
+            suspend fun link(a: String, b: String, type: RelationType, status: RelationStatus? = null) {
+                check(links.save(Relationship(personA = a, personB = b, type = type, status = status)) == null) {
+                    "Bad test link $a $type $b"
+                }
+            }
+            suspend fun couple(a: String, b: String, vararg kids: String) {
+                link(a, b, SPOUSE)
+                kids.forEach { k ->
+                    link(a, k, PARENT)
+                    link(b, k, PARENT)
+                }
+            }
+
+            val parents = linked(PARENT, to = me.id).map { it.personA }
+            val mum = parents.firstOrNull { byId[it]?.sex == Sex.FEMALE } ?: parents.getOrNull(0) ?: add("Lakshmi", Sex.FEMALE, 1966)
+            val dad = (parents - mum).firstOrNull() ?: add("Ravi", Sex.MALE, 1962)
+            if (mum !in parents) link(mum, me.id, PARENT)
+            if (dad !in parents) link(dad, me.id, PARENT)
+            if (partnerOf(mum) != dad) link(mum, dad, SPOUSE)
+            val partner = partnerOf(me.id) ?: add("Priya", Sex.FEMALE, 1995).also { link(me.id, it, SPOUSE) }
+            val sibling = linked(PARENT, from = mum).map { it.personB }.firstOrNull { it != me.id }
+                ?: linked(SIBLING).firstNotNullOfOrNull {
+                    if (it.personA ==
+                        me.id
+                    ) {
+                        it.personB
+                    } else if (it.personB == me.id) {
+                        it.personA
+                    } else {
+                        null
+                    }
+                }
+
+            // Dad's side, two generations up, with a great-uncle's line beside it.
+            val krishna = add("Krishna", Sex.MALE, 1936, dead = true)
+            val kamala = add("Kamala", Sex.FEMALE, 1939)
+            val venkat = add("Venkat", Sex.MALE, 1912, dead = true)
+            val saroja = add("Saroja", Sex.FEMALE, 1916, dead = true)
+            couple(saroja, venkat, krishna)
+            val sunil = add("Sunil", Sex.MALE, 1965, phone = "+91 98450 10001")
+            val geeta = add("Geeta", Sex.FEMALE, 1970, phone = "+91 98450 10002")
+            couple(kamala, krishna, dad, sunil, geeta)
+            val shankar = add("Shankar", Sex.MALE, 1915, dead = true)
+            link(shankar, venkat, SIBLING)
+            val kausalya = add("Kausalya", Sex.FEMALE, 1919, dead = true)
+            val prakash = add("Prakash", Sex.MALE, 1940)
+            couple(kausalya, shankar, prakash)
+            val sarala = add("Sarala", Sex.FEMALE, 1944)
+            val latha = add("Latha", Sex.FEMALE, 1965)
+            couple(sarala, prakash, latha)
+            val ajay = add("Ajay", Sex.MALE, 1962)
+            val varun = add("Varun", Sex.MALE, 1990)
+            couple(latha, ajay, varun)
+            val rekha = add("Rekha", Sex.FEMALE, 1967)
+            val rohit = add("Rohit", Sex.MALE, 1990, phone = "+91 98450 10003")
+            val diya = add("Diya", Sex.FEMALE, 1996)
+            couple(rekha, sunil, rohit, diya)
+            val sneha = add("Sneha", Sex.FEMALE, 1991)
+            couple(sneha, rohit, add("Myra", Sex.FEMALE, 2018), add("Aarav", Sex.MALE, 2021))
+            val harish = add("Harish", Sex.MALE, 1968)
+            link(geeta, harish, SPOUSE)
+            val dev = add("Dev", Sex.MALE, 2001)
+            link(geeta, dev, ADOPTIVE_PARENT)
+            link(harish, dev, ADOPTIVE_PARENT)
+
+            // Mum's side: an uncle with an ex-partner, a half-sister and a step-mother.
+            val gopal = add("Gopal", Sex.MALE, 1940)
+            val janaki = add("Janaki", Sex.FEMALE, 1944, phone = "+91 98450 10004")
+            val anand = add("Anand", Sex.MALE, 1970)
+            couple(janaki, gopal, mum, anand)
+            val leela = add("Leela", Sex.FEMALE, 1972)
+            link(leela, anand, SPOUSE, RelationStatus.DIVORCED)
+            val kiran = add("Kiran", Sex.MALE, 1997)
+            link(leela, kiran, PARENT)
+            link(anand, kiran, PARENT)
+            val asha = add("Asha", Sex.FEMALE, 1975)
+            couple(asha, anand, add("Tara", Sex.FEMALE, 2005))
+            link(asha, kiran, STEP_PARENT)
+
+            // Partner's family, a sibling's family and one more child.
+            val suresh = add("Suresh", Sex.MALE, 1960, phone = "+91 98450 10005")
+            val vani = add("Vani", Sex.FEMALE, 1963)
+            couple(vani, suresh, partner, add("Karthik", Sex.MALE, 1991))
+            if (sibling != null) {
+                val inLaw = if (byId[sibling]?.sex == Sex.MALE) add("Nisha", Sex.FEMALE, 1997) else add("Nikhil", Sex.MALE, 1996)
+                couple(sibling, inLaw, add("Ishaan", Sex.MALE, 2022))
+            }
+            val vihaan = add("Vihaan", Sex.MALE, 2025)
+            link(me.id, vihaan, PARENT)
+            link(partner, vihaan, PARENT)
+        }
     }
 }

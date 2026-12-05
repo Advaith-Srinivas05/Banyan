@@ -1,6 +1,9 @@
 package io.github.advaithsrinivas05.banyan.ui.nav
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,11 +29,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,15 +72,15 @@ import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeScreen
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-/** Tabs keep Home underneath so back from any tab returns home before leaving the app. */
+/** A tab replaces the history: back never switches tabs, only leaves the pages opened from one. */
 private fun NavBackStack<NavKey>.selectTab(tab: NavKey) {
     clear()
-    add(HomeRoute)
-    if (tab != HomeRoute) add(tab)
+    add(tab)
 }
 
 @HiltViewModel
@@ -103,7 +111,6 @@ fun AppShell(shell: ShellViewModel = hiltViewModel()) {
 private fun Tabs() {
     val backStack = rememberNavBackStack(HomeRoute)
     val current = backStack.last()
-    val onTab = current in tabRoutes
     // The edit page's espresso top bar needs light status bar icons; elsewhere they follow the theme.
     val espressoTop = current is EditPersonRoute
     val lightPage = MaterialTheme.colorScheme.background.luminance() > 0.5f
@@ -113,59 +120,104 @@ private fun Tabs() {
         activity?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = lightPage && !espressoTop }
     }
     val open: (NavKey) -> Unit = { backStack.add(it) }
+    // Someone picked in the Tree tab's search, for the tree to jump to.
+    var jump by rememberSaveable { mutableStateOf<String?>(null) }
     val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
+    // On a tab the first back only warns, so an edge swipe while panning the tree can't close the app. A second back
+    // within two seconds goes to the system, which leaves with its usual animation.
+    var exitArmed by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    BackHandler(enabled = backStack.size == 1 && !exitArmed) {
+        exitArmed = true
+        Toast.makeText(context, "Go back again to exit", Toast.LENGTH_SHORT).show()
+    }
+    LaunchedEffect(exitArmed) {
+        if (exitArmed) {
+            delay(2_000)
+            exitArmed = false
+        }
+    }
 
-    Scaffold(
-        topBar = { if (onTab) TopBar(onSearch = { open(SearchRoute) }, onSettings = { open(SettingsRoute) }) },
-        bottomBar = { if (onTab) BottomBar(current) { backStack.selectTab(it) } },
-        // Screens outside the tabs draw their own app bars and insets.
+    // Each tab brings its own bars, so a back-swipe preview of a tab shows them too. Other screens draw their own.
+    @Composable
+    fun TabFrame(tab: NavKey, content: @Composable () -> Unit) = Scaffold(
+        topBar = { TopBar(onSearch = { open(SearchRoute(pick = tab == TreeRoute)) }, onSettings = { open(SettingsRoute) }) },
+        bottomBar = { BottomBar(tab) { backStack.selectTab(it) } },
         contentWindowInsets = WindowInsets(0)
-    ) { padding ->
-        NavDisplay(
-            backStack = backStack,
-            onBack = back,
-            modifier = Modifier.padding(padding),
-            entryDecorators =
-            listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator()
-            ),
-            entryProvider =
-            entryProvider {
-                entry<HomeRoute> {
+    ) { padding -> Box(Modifier.padding(padding)) { content() } }
+
+    NavDisplay(
+        backStack = backStack,
+        onBack = back,
+        entryDecorators =
+        listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator()
+        ),
+        entryProvider =
+        entryProvider {
+            entry<HomeRoute> {
+                TabFrame(HomeRoute) {
                     HomeScreen(
                         onOpenTree = { backStack.selectTab(TreeRoute) },
                         onOpenGroups = { backStack.selectTab(GroupsRoute) },
                         onAddPerson = { open(EditPersonRoute()) }
                     )
                 }
-                entry<TreeRoute> { TreeScreen(onOpenPerson = { open(PersonRoute(it)) }) }
-                entry<GroupsRoute> { ComingLater("Groups arrive in Stage 4.") }
-                entry<PeopleRoute> { PeopleScreen(onOpen = { open(PersonRoute(it)) }, onAdd = { open(EditPersonRoute(tagId = it)) }) }
-                entry<SearchRoute> { PeopleScreen(onOpen = { open(PersonRoute(it)) }, onAdd = {}, onBack = back) }
-                entry<SettingsRoute> { SettingsScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
-                entry<PersonRoute> { key ->
-                    PersonScreen(
-                        hiltViewModel<PersonViewModel, PersonViewModel.Factory>(creationCallback = { it.create(key) }),
-                        onBack = back,
-                        onEdit = { open(EditPersonRoute(it)) },
+            }
+            entry<TreeRoute> {
+                TabFrame(TreeRoute) {
+                    TreeScreen(
                         onOpenPerson = { open(PersonRoute(it)) },
-                        onAddPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) }
-                    )
-                }
-                entry<EditPersonRoute> { key ->
-                    EditPersonScreen(
-                        hiltViewModel<EditPersonViewModel, EditPersonViewModel.Factory>(creationCallback = { it.create(key) }),
-                        onBack = back,
-                        onSaved = { id ->
-                            back()
-                            if (key.id == null) open(PersonRoute(id))
-                        }
+                        onAddRelative = { open(PersonRoute(it, addConnection = true)) },
+                        jumpTo = jump,
+                        onJumpHandled = { jump = null }
                     )
                 }
             }
-        )
-    }
+            entry<GroupsRoute> { TabFrame(GroupsRoute) { ComingLater("Groups arrive in Stage 4.") } }
+            entry<PeopleRoute> {
+                TabFrame(PeopleRoute) {
+                    PeopleScreen(onOpen = { open(PersonRoute(it)) }, onAdd = { open(EditPersonRoute(tagId = it)) })
+                }
+            }
+            entry<SearchRoute> { key ->
+                PeopleScreen(
+                    onOpen = { id ->
+                        if (key.pick) {
+                            jump = id
+                            back()
+                        } else {
+                            open(PersonRoute(id))
+                        }
+                    },
+                    onAdd = {},
+                    onBack = back
+                )
+            }
+            entry<SettingsRoute> { SettingsScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
+            entry<PersonRoute> { key ->
+                PersonScreen(
+                    hiltViewModel<PersonViewModel, PersonViewModel.Factory>(creationCallback = { it.create(key) }),
+                    onBack = back,
+                    onEdit = { open(EditPersonRoute(it)) },
+                    onOpenPerson = { open(PersonRoute(it)) },
+                    onAddPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) },
+                    startAdding = key.addConnection
+                )
+            }
+            entry<EditPersonRoute> { key ->
+                EditPersonScreen(
+                    hiltViewModel<EditPersonViewModel, EditPersonViewModel.Factory>(creationCallback = { it.create(key) }),
+                    onBack = back,
+                    onSaved = { id ->
+                        back()
+                        if (key.id == null) open(PersonRoute(id))
+                    }
+                )
+            }
+        }
+    )
 }
 
 @Composable

@@ -15,11 +15,13 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object PeopleRoute : NavKey
 
-@Serializable data object SearchRoute : NavKey
+/** [pick] returns the chosen person to the tree instead of opening their profile. */
+@Serializable data class SearchRoute(val pick: Boolean = false) : NavKey
 
 @Serializable data object SettingsRoute : NavKey
 
-@Serializable data class PersonRoute(val id: String) : NavKey
+/** [addConnection] opens the add-connection sheet straight away. */
+@Serializable data class PersonRoute(val id: String, val addConnection: Boolean = false) : NavKey
 
 /**
  * Adds a person when [id] is null. [tagId] pre-selects a tag on a new person; [asMe] is the first-run "about you" form.
@@ -41,5 +43,3 @@ data class NewLink(
     val sex: Sex? = null,
     val also: List<Link> = emptyList()
 )
-
-val tabRoutes = listOf(HomeRoute, TreeRoute, GroupsRoute, PeopleRoute)

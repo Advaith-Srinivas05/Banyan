@@ -99,7 +99,7 @@ fun ComingLater(text: String) {
     }
 }
 
-private fun strokeIcon(name: String, path: String) = ImageVector
+internal fun strokeIcon(name: String, path: String) = ImageVector
     .Builder(name, 24.dp, 24.dp, 24f, 24f)
     .addPath(
         addPathNodes(path),

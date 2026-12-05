@@ -11,8 +11,10 @@ import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.Fold
 import io.github.advaithsrinivas05.banyan.domain.RelationType.FRIEND
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT
+import io.github.advaithsrinivas05.banyan.ui.tree.TreeMode
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeViewModel
 import io.github.advaithsrinivas05.banyan.ui.tree.treeLabel
 import kotlinx.coroutines.flow.filterNotNull
@@ -70,9 +72,30 @@ class TreeViewModelTest {
             Relationship(personA = me.id, personB = pal.id, type = FRIEND)
         ).forEach { links.save(it) }
 
-        val state = TreeViewModel(people, links, db.tagDao()).state.filterNotNull().first()
+        val state = TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao()).state.filterNotNull().first()
         assertEquals(setOf(me.id, mom.id, older.id), state.nodes.keys)
         assertTrue(state.layout.x.getValue(older.id) < state.layout.x.getValue(me.id))
         assertEquals(me.id, state.meId)
+    }
+
+    @Test
+    fun descendantsModeAndFoldsChangeWhoIsShown() = runBlocking {
+        val me = add(Person(firstName = "Arjun", isMe = true))
+        val mom = add(Person(firstName = "Lakshmi"))
+        val gran = add(Person(firstName = "Kamala"))
+        val kid = add(Person(firstName = "Anika"))
+        listOf(gran to mom, mom to me, me to kid).forEach { (a, b) ->
+            links.save(Relationship(personA = a.id, personB = b.id, type = PARENT))
+        }
+        val vm = TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao())
+
+        vm.show(TreeMode.DESCENDANTS, mom.id)
+        assertEquals(setOf(mom.id, me.id, kid.id), vm.state.filterNotNull().first { it.root == mom.id }.nodes.keys)
+
+        vm.show(TreeMode.ME)
+        vm.fold(me.id, Fold.UP)
+        val folded = vm.state.filterNotNull().first { it.view.folds.isNotEmpty() && it.root == me.id }
+        assertEquals(setOf(me.id, kid.id), folded.nodes.keys)
+        assertEquals(mapOf(me.id to 2), folded.hidden)
     }
 }

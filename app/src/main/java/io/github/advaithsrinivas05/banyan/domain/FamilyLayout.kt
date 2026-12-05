@@ -171,6 +171,10 @@ fun layoutFamily(root: String, people: List<String>, links: List<FamilyLink>, se
     )
 }
 
+/** Who [layoutFamily] would include: everyone in [people] reachable from [root] through family links. */
+fun familyMembers(root: String, people: Set<String>, links: List<FamilyLink>): Set<String> =
+    generations(root, links.filter { it.type in familyTypes && it.from != it.to && it.from in people && it.to in people }).keys
+
 /** People joined by partner links, kept side by side in one row. */
 /** [fixed] couples keep their order (woman left, man right). */
 private class Block(var members: List<String>, val fixed: Boolean = false) {
