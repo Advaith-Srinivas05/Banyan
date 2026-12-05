@@ -13,6 +13,7 @@ import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonScreen
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
@@ -44,6 +45,7 @@ class EditPersonScreenTest {
             EditPersonViewModel(
                 EditPersonRoute(),
                 PersonRepository(db.personDao()),
+                RelationshipRepository(db),
                 db.tagDao(),
                 PhotoStore(ApplicationProvider.getApplicationContext())
             )

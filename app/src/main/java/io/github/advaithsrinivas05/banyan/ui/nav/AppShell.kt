@@ -49,6 +49,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.R
+import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.ui.common.BanyanLogo
 import io.github.advaithsrinivas05.banyan.ui.common.ComingLater
@@ -147,7 +148,8 @@ private fun Tabs() {
                         hiltViewModel<PersonViewModel, PersonViewModel.Factory>(creationCallback = { it.create(key) }),
                         onBack = back,
                         onEdit = { open(EditPersonRoute(it)) },
-                        onOpenPerson = { open(PersonRoute(it)) }
+                        onOpenPerson = { open(PersonRoute(it)) },
+                        onAddPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) }
                     )
                 }
                 entry<EditPersonRoute> { key ->

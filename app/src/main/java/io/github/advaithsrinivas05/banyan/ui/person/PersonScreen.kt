@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,21 +15,26 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -69,16 +75,19 @@ import io.github.advaithsrinivas05.banyan.data.db.DateType
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
+import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.LinkProblem
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.socialUrl
 import io.github.advaithsrinivas05.banyan.domain.whatsAppUrl
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
@@ -92,9 +101,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Another person linked to this one, with their role from this person's side ("Mom · Parent"). */
-data class Connection(val other: Person, val role: String)
+data class Connection(val other: Person, val role: String, val choice: RelationChoice, val link: Relationship)
 
-data class ProfileState(val details: PersonDetails, val tags: List<Tag>, val connections: List<Connection>)
+/** [people] is everyone, for the add-connection picker. */
+data class ProfileState(val details: PersonDetails, val tags: List<Tag>, val connections: List<Connection>, val people: List<Person>)
 
 @HiltViewModel(assistedFactory = PersonViewModel.Factory::class)
 class PersonViewModel
@@ -102,7 +112,7 @@ class PersonViewModel
 constructor(
     @Assisted route: PersonRoute,
     private val people: PersonRepository,
-    relationships: RelationshipRepository,
+    private val relationships: RelationshipRepository,
     tagDao: TagDao,
     private val photos: PhotoStore
 ) : ViewModel() {
@@ -128,10 +138,30 @@ constructor(
                     val otherId = if (r.personA == route.id) r.personB else r.personA
                     // Stored as "personA is <type> of personB", so personA's role is the type itself.
                     val type = if (r.personA == otherId) r.type else r.type.inverse
-                    byId[otherId]?.let { Connection(it, roleLabel(type, r.status, r.customLabel, d.person)) }
-                }
+                    byId[otherId]?.let {
+                        Connection(it, roleLabel(type, r.status, r.customLabel, d.person), RelationChoice(type, r.status, r.customLabel), r)
+                    }
+                },
+                all
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Links [other] to this person, replacing [existing] when editing. Returns an error message, or null when saved. */
+    suspend fun saveLink(other: Person, choice: RelationChoice, existing: Relationship?): String? {
+        val me = state.value?.details?.person ?: return null
+        val r = (existing ?: Relationship(personA = other.id, personB = me.id, type = choice.type))
+            .copy(personA = other.id, personB = me.id, type = choice.type, status = choice.status, customLabel = choice.label)
+        return when (relationships.save(r)) {
+            null -> null
+            LinkProblem.DUPLICATE -> "They're already linked this way."
+            LinkProblem.CONTRADICTION -> "They're already linked the other way round."
+            LinkProblem.SELF_LINK -> "A person can't be linked to themselves."
+        }
+    }
+
+    fun removeLink(id: String) {
+        viewModelScope.launch { relationships.delete(id) }
+    }
 
     fun delete(onDone: () -> Unit) {
         viewModelScope.launch {
@@ -144,7 +174,7 @@ constructor(
     }
 }
 
-private fun roleLabel(type: RelationType, status: RelationStatus?, custom: String?, profile: Person): String {
+internal fun roleLabel(type: RelationType, status: RelationStatus?, custom: String?, profile: Person): String {
     val first = profile.displayName.substringBefore(' ')
     return when (type) {
         RelationType.PARENT -> "Parent"
@@ -176,9 +206,18 @@ private fun roleLabel(type: RelationType, status: RelationStatus?, custom: Strin
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun PersonScreen(viewModel: PersonViewModel, onBack: () -> Unit, onEdit: (String) -> Unit, onOpenPerson: (String) -> Unit) {
+fun PersonScreen(
+    viewModel: PersonViewModel,
+    onBack: () -> Unit,
+    onEdit: (String) -> Unit,
+    onOpenPerson: (String) -> Unit,
+    onAddPerson: (NewLink) -> Unit
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
+    // The sheet is open when this is non-null; Unit means adding, a Connection means editing it.
+    var sheetFor by remember { mutableStateOf<Any?>(null) }
+    var removing by remember { mutableStateOf<Connection?>(null) }
     var showConnections by rememberSaveable { mutableStateOf(false) }
     val s = state
     Scaffold(
@@ -259,20 +298,39 @@ fun PersonScreen(viewModel: PersonViewModel, onBack: () -> Unit, onEdit: (String
                 })
             }
             if (showConnections) {
-                if (s.connections.isEmpty()) {
-                    Empty("No connections yet.")
-                } else {
-                    Section(null) {
-                        s.connections.forEach { c ->
-                            ListItem(
-                                headlineContent = { Text(c.other.displayName) },
-                                supportingContent = { Text(c.role) },
-                                leadingContent = { Avatar(c.other, 40.dp) },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clickable { onOpenPerson(c.other.id) }
-                            )
-                        }
+                if (s.connections.isEmpty()) Empty("No connections yet.")
+                Section(null) {
+                    s.connections.forEach { c ->
+                        var menu by remember { mutableStateOf(false) }
+                        ListItem(
+                            headlineContent = { Text(c.other.displayName) },
+                            supportingContent = { Text(c.role) },
+                            leadingContent = { Avatar(c.other, 40.dp) },
+                            trailingContent = {
+                                Box {
+                                    IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Options for ${c.other.displayName}") }
+                                    DropdownMenu(menu, { menu = false }) {
+                                        DropdownMenuItem({ Text("Change relation") }, {
+                                            menu = false
+                                            sheetFor = c
+                                        })
+                                        DropdownMenuItem({ Text("Remove link") }, {
+                                            menu = false
+                                            removing = c
+                                        })
+                                    }
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable { onOpenPerson(c.other.id) }
+                        )
                     }
+                    ListItem(
+                        headlineContent = { Text("Add connection") },
+                        leadingContent = { Icon(Icons.Default.Add, null, Modifier.size(40.dp).padding(8.dp)) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { sheetFor = Unit }
+                    )
                 }
                 Spacer(Modifier.height(24.dp))
                 return@Column
@@ -340,6 +398,37 @@ fun PersonScreen(viewModel: PersonViewModel, onBack: () -> Unit, onEdit: (String
             p.notes?.let { Section("Notes") { Text(it) } }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    if (sheetFor != null && s != null) {
+        val editing = sheetFor as? Connection
+        ConnectionSheet(
+            s.details.person,
+            s.people,
+            editing,
+            onSave = { other, choice ->
+                if (other == null) {
+                    onAddPerson(NewLink(s.details.person.id, choice.type, choice.status, choice.label))
+                    null
+                } else {
+                    viewModel.saveLink(other, choice, editing?.link)
+                }
+            },
+            onDismiss = { sheetFor = null }
+        )
+    }
+    removing?.let { c ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove link to ${c.other.displayName}?") },
+            text = { Text("Only the link goes. ${c.other.displayName} stays in People.") },
+            confirmButton = {
+                TextButton({
+                    viewModel.removeLink(c.link.id)
+                    removing = null
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton({ removing = null }) { Text("Cancel") } }
+        )
     }
     if (confirmDelete && s != null) {
         AlertDialog(

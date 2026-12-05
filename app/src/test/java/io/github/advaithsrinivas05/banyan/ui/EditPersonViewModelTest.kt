@@ -7,11 +7,16 @@ import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.DateType
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
+import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Phone
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -39,7 +44,7 @@ class EditPersonViewModelTest {
     private val people = PersonRepository(db.personDao())
 
     private fun viewModel(route: EditPersonRoute = EditPersonRoute()) =
-        EditPersonViewModel(route, people, db.tagDao(), PhotoStore(ApplicationProvider.getApplicationContext()))
+        EditPersonViewModel(route, people, RelationshipRepository(db), db.tagDao(), PhotoStore(ApplicationProvider.getApplicationContext()))
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
@@ -47,6 +52,18 @@ class EditPersonViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
         db.close()
+    }
+
+    @Test
+    fun newPersonIsLinkedOnSave() = runBlocking {
+        val mom = Person(firstName = "Mom")
+        people.save(PersonDetails(mom))
+        val vm = viewModel(EditPersonRoute(link = NewLink(mom.id, RelationType.CHILD)))
+        vm.updatePerson { it.copy(firstName = "Kid") }
+        val id = vm.save()!!
+        val r = RelationshipRepository(db).forPerson(id).first().single()
+        // Stored canonically: Mom PARENT Kid.
+        assertEquals(Triple(mom.id, id, RelationType.PARENT), Triple(r.personA, r.personB, r.type))
     }
 
     @Test

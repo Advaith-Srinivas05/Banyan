@@ -17,9 +17,11 @@ import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
+import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.isValidDate
 import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,7 @@ class EditPersonViewModel
 constructor(
     @Assisted private val route: EditPersonRoute,
     private val people: PersonRepository,
+    private val relationships: RelationshipRepository,
     private val tagDao: TagDao,
     private val photos: PhotoStore
 ) : ViewModel() {
@@ -143,6 +146,10 @@ constructor(
         val oldPhoto = p.photoPath
         val photoPath = newPhoto?.let { withContext(Dispatchers.IO) { photos.save(it) } } ?: oldPhoto.takeUnless { photoRemoved }
         people.save(cleaned.copy(person = cleaned.person.copy(photoPath = photoPath)))
+        // A brand-new person has no other links, so this can't clash.
+        route.link?.let {
+            relationships.save(Relationship(personA = p.id, personB = it.to, type = it.type, status = it.status, customLabel = it.label))
+        }
         if (photoPath != oldPhoto) photos.delete(oldPhoto)
         return p.id
     }

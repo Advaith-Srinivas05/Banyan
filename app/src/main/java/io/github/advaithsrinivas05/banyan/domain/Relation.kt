@@ -41,6 +41,9 @@ enum class RelationType(val symmetric: Boolean = false) {
             }
 
     val isCanonical: Boolean get() = symmetric || ordinal % 2 == 0
+
+    /** Family links pre-select the Family tag on a person added through them. */
+    val isFamily: Boolean get() = this !in setOf(INTRODUCER, INTRODUCED_BY, FRIEND, COLLEAGUE, CLASSMATE, CUSTOM)
 }
 
 /** Ex-partners are a SPOUSE link with status EX or DIVORCED. */
