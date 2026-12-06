@@ -6,6 +6,8 @@ import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.DateType
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
+import io.github.advaithsrinivas05.banyan.data.db.Interaction
+import io.github.advaithsrinivas05.banyan.data.db.InteractionType
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
@@ -14,10 +16,13 @@ import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.GroupRepository
+import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.DAY_MS
 import io.github.advaithsrinivas05.banyan.domain.LinkProblem
 import io.github.advaithsrinivas05.banyan.domain.RelationType
+import io.github.advaithsrinivas05.banyan.domain.SNOOZE_FOREVER
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -170,5 +175,51 @@ class DatabaseTest {
     fun familyCantBeDeleted() = runBlocking {
         groups.delete(FAMILY_TAG_ID, keepSubGroups = false)
         assertTrue(groups.all().first().any { it.id == FAMILY_TAG_ID })
+    }
+
+    @Test
+    fun keepInTouchFollowsGroupsUntilOverriddenOrTurnedOff() = runBlocking {
+        val keep = KeepInTouchRepository(db)
+        val friends = Tag(name = "Friends", color = 1)
+        val college = Tag(name = "College", color = 2, parentTagId = friends.id)
+        groups.save(friends)
+        groups.save(college)
+        val a = person("Asha")
+        val b = person("Bala")
+        groups.addMembers(college.id, listOf(a.id, b.id))
+        keep.setGroup(friends.id, 30)
+        // Sub-group members count as being in the parent.
+        assertEquals(30, keep.state.first().intervals[a.id]?.days)
+        keep.setPerson(a.id, 7)
+        assertEquals(7, keep.state.first().intervals[a.id]?.days)
+        val old = keep.turnOff(b.id)
+        assertNull(keep.state.first().intervals[b.id])
+        keep.restore(b.id, old)
+        assertEquals(30, keep.state.first().intervals[b.id]?.days)
+        keep.setGroup(friends.id, null)
+        assertNull(keep.state.first().intervals[b.id])
+    }
+
+    @Test
+    fun snoozingKeepsSomeoneListedAndEndingItLeavesNoRule() = runBlocking {
+        val keep = KeepInTouchRepository(db)
+        val a = person("Asha")
+        groups.addMembers(FAMILY_TAG_ID, listOf(a.id))
+        keep.setGroup(FAMILY_TAG_ID, 7)
+        val later = System.currentTimeMillis() + 30 * DAY_MS
+        keep.snooze(a.id, SNOOZE_FOREVER)
+        assertTrue(keep.state.first().overdue(later).single().snoozed)
+        keep.snooze(a.id, null)
+        assertTrue(keep.state.first().personRules.isEmpty())
+        assertEquals(false, keep.state.first().overdue(later).single().snoozed)
+    }
+
+    @Test
+    fun notesDontCountAsTalking() = runBlocking {
+        val keep = KeepInTouchRepository(db)
+        val a = person("Asha")
+        keep.log(Interaction(personId = a.id, type = InteractionType.CALL, timestamp = 100))
+        keep.log(Interaction(personId = a.id, type = InteractionType.NOTE, timestamp = 200))
+        assertEquals(mapOf(a.id to 100L), keep.lastContacts.first())
     }
 }

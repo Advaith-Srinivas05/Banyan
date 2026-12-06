@@ -1,5 +1,6 @@
 package io.github.advaithsrinivas05.banyan.data.db
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
@@ -147,6 +148,7 @@ enum class InteractionType { CALL, SMS, MEET, MESSAGE, OTHER, NOTE }
 
 enum class InteractionSource { MANUAL, CALL_LOG, SMS_LOG }
 
+/** [timeKnown] is false for a catch-up logged with a date only; its timestamp is then noon that day. */
 @Entity(
     tableName = "interaction",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
@@ -158,10 +160,15 @@ data class Interaction(
     val type: InteractionType,
     val timestamp: Long,
     val source: InteractionSource = InteractionSource.MANUAL,
-    val note: String? = null
+    val note: String? = null,
+    @ColumnInfo(defaultValue = "1") val timeKnown: Boolean = true
 )
 
-/** Targets exactly one of [personId] or [tagId]; a person rule overrides tag rules. */
+/**
+ * Targets exactly one of [personId] or [tagId]; a person rule overrides tag rules. A person rule with a null
+ * [intervalDays] follows their groups (it only holds a snooze); [enabled] false on a person means never. [since] is when
+ * the rule was set, and [snoozedUntil] keeps a person on the overdue list but out of reminders until then.
+ */
 @Entity(
     tableName = "nudge_rule",
     foreignKeys = [
@@ -174,8 +181,10 @@ data class NudgeRule(
     @PrimaryKey val id: String = newId(),
     val personId: String? = null,
     val tagId: String? = null,
-    val intervalDays: Int,
-    val enabled: Boolean = true
+    val intervalDays: Int?,
+    val enabled: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val since: Long = 0,
+    val snoozedUntil: Long? = null
 )
 
 @Entity(

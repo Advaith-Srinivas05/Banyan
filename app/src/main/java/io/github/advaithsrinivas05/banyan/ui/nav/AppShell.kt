@@ -74,6 +74,7 @@ import io.github.advaithsrinivas05.banyan.ui.person.PersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
+import io.github.advaithsrinivas05.banyan.ui.touch.OverdueScreen
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeScreen
 import javax.inject.Inject
 import kotlinx.coroutines.delay
@@ -93,8 +94,9 @@ class ShellViewModel @Inject constructor(people: PersonRepository) : ViewModel()
     val needsMe = people.me().map { it == null }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
 
+/** [openOverdue] opens the catch-up list (from the reminder notification); [onOverdueOpened] clears it. */
 @Composable
-fun AppShell(shell: ShellViewModel = hiltViewModel()) {
+fun AppShell(openOverdue: Boolean = false, onOverdueOpened: () -> Unit = {}, shell: ShellViewModel = hiltViewModel()) {
     when (shell.needsMe.collectAsStateWithLifecycle().value) {
         null -> Unit
         true ->
@@ -107,13 +109,20 @@ fun AppShell(shell: ShellViewModel = hiltViewModel()) {
                 onSaved = {},
                 onboarding = true
             )
-        false -> Tabs()
+        false -> Tabs(openOverdue, onOverdueOpened)
     }
 }
 
 @Composable
-private fun Tabs() {
+private fun Tabs(openOverdue: Boolean, onOverdueOpened: () -> Unit) {
     val backStack = rememberNavBackStack(HomeRoute)
+    LaunchedEffect(openOverdue) {
+        if (openOverdue) {
+            backStack.selectTab(HomeRoute)
+            backStack.add(OverdueRoute)
+            onOverdueOpened()
+        }
+    }
     val current = backStack.last()
     // The edit page's espresso top bar needs light status bar icons; elsewhere they follow the theme.
     val espressoTop = current is EditPersonRoute
@@ -165,7 +174,9 @@ private fun Tabs() {
                     HomeScreen(
                         onOpenTree = { backStack.selectTab(TreeRoute) },
                         onOpenGroups = { backStack.selectTab(GroupsRoute) },
-                        onAddPerson = { open(EditPersonRoute()) }
+                        onAddPerson = { open(EditPersonRoute()) },
+                        onOpenPerson = { open(PersonRoute(it)) },
+                        onSeeOverdue = { open(OverdueRoute) }
                     )
                 }
             }
@@ -217,6 +228,7 @@ private fun Tabs() {
                     onBack = back
                 )
             }
+            entry<OverdueRoute> { OverdueScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<SettingsRoute> { SettingsScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<PersonRoute> { key ->
                 PersonScreen(

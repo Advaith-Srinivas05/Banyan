@@ -20,6 +20,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object SettingsRoute : NavKey
 
+@Serializable data object OverdueRoute : NavKey
+
 @Serializable data class GroupRoute(val id: String) : NavKey
 
 @Serializable data class AddMembersRoute(val tagId: String) : NavKey

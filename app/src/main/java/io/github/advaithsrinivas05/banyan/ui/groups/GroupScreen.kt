@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -67,7 +68,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.GroupRepository
+import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.domain.everyLabel
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.edit.NewTagDialog
@@ -76,6 +79,8 @@ import io.github.advaithsrinivas05.banyan.ui.nav.GroupRoute
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
+import io.github.advaithsrinivas05.banyan.ui.touch.IntervalSheet
+import io.github.advaithsrinivas05.banyan.ui.touch.Often
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -84,8 +89,18 @@ import kotlinx.coroutines.launch
 
 data class MemberRow(val person: Person, val subs: List<Tag>)
 
-/** A group page; [selected] is the sub-group picked in the chips, which the page's actions then apply to. */
-data class GroupPage(val group: Tag, val subs: List<Tag>, val selected: Tag?, val rows: List<MemberRow>) {
+/**
+ * A group page; [selected] is the sub-group picked in the chips, which the page's actions then apply to. [keepDays] is
+ * how often to keep in touch with it (null when off), and [overdue] how many of [rows] it's time to catch up with.
+ */
+data class GroupPage(
+    val group: Tag,
+    val subs: List<Tag>,
+    val selected: Tag?,
+    val rows: List<MemberRow>,
+    val keepDays: Int? = null,
+    val overdue: Int = 0
+) {
     val current get() = selected ?: group
 }
 
@@ -95,7 +110,8 @@ class GroupViewModel
 constructor(
     @Assisted private val route: GroupRoute,
     people: PersonRepository,
-    private val groups: GroupRepository
+    private val groups: GroupRepository,
+    private val keepInTouch: KeepInTouchRepository
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -106,7 +122,7 @@ constructor(
 
     /** Null while loading, [Gone] once the group has been deleted. */
     val state =
-        combine(groups.all(), people.people(), people.personTags(), sub) { tags, all, links, picked ->
+        combine(groups.all(), people.people(), people.personTags(), sub, keepInTouch.state) { tags, all, links, picked, keep ->
             val group = tags.firstOrNull { it.id == route.id } ?: return@combine Gone
             val subs = tags.filter { it.parentTagId == group.id }.sortedBy { it.name.lowercase() }
             val selected = subs.firstOrNull { it.id == picked }
@@ -117,7 +133,10 @@ constructor(
                 val inside = if (selected != null) selected.id in mine else group.id in mine || mine.any { it in subById }
                 if (inside) MemberRow(p, mine.mapNotNull { subById[it] }) else null
             }
-            Loaded(GroupPage(group, subs, selected, rows))
+            val current = selected ?: group
+            val ids = rows.map { it.person.id }.toSet()
+            val overdue = keep.overdue(System.currentTimeMillis()).count { it.personId in ids && !it.snoozed }
+            Loaded(GroupPage(group, subs, selected, rows, keep.tagRules[current.id]?.intervalDays, overdue))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     sealed interface Result
@@ -127,6 +146,11 @@ constructor(
     data class Loaded(val page: GroupPage) : Result
 
     private val page get() = (state.value as? Loaded)?.page
+
+    fun setKeep(often: Often) {
+        val t = page?.current ?: return
+        viewModelScope.launch { keepInTouch.setGroup(t.id, (often as? Often.Every)?.days) }
+    }
 
     fun pick(subId: String?) {
         sub.value = subId
@@ -171,6 +195,7 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
     var creatingSub by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var pickKeep by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             Column {
@@ -243,6 +268,25 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
                     )
                 }
             }
+            item {
+                ListItem(
+                    headlineContent = { Text("Keep in touch") },
+                    supportingContent = {
+                        val d = page.keepDays
+                        Text(
+                            if (d == null) {
+                                "Off"
+                            } else {
+                                everyLabel(d).replaceFirstChar { it.uppercase() } +
+                                    if (page.overdue > 0) " · ${page.overdue} to catch up with" else ""
+                            }
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Default.Notifications, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable { pickKeep = true }
+                )
+            }
             if (page.subs.isNotEmpty()) {
                 item {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -299,6 +343,16 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
         }
     }
     if (page == null) return
+    if (pickKeep && page != null) {
+        IntervalSheet(
+            "Keep in touch with ${page.current.name}",
+            page.keepDays?.let { Often.Every(it) } ?: Often.Off,
+            followLabel = null,
+            offLabel = "Off",
+            onPick = viewModel::setKeep,
+            onDismiss = { pickKeep = false }
+        )
+    }
     if (editing) {
         NewTagDialog(emptyList(), onDismiss = {
             editing = false
@@ -324,7 +378,13 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
                     if (subCount == 0) {
                         "People stay in Banyan. Only the group goes."
                     } else {
-                        val which = if (subCount == 1) "1 sub-group. Keep it as a group of its own" else "$subCount sub-groups. Keep them as groups of their own"
+                        val which = if (subCount ==
+                            1
+                        ) {
+                            "1 sub-group. Keep it as a group of its own"
+                        } else {
+                            "$subCount sub-groups. Keep them as groups of their own"
+                        }
                         "${t.name} has $which, or delete ${if (subCount == 1) "it" else "them"} too? People stay in Banyan either way."
                     }
                 )
@@ -354,7 +414,8 @@ class AddMembersViewModel
 constructor(
     @Assisted private val route: AddMembersRoute,
     people: PersonRepository,
-    private val groups: GroupRepository
+    private val groups: GroupRepository,
+    private val keepInTouch: KeepInTouchRepository
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {

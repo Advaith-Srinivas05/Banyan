@@ -34,6 +34,7 @@ import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
+import io.github.advaithsrinivas05.banyan.ui.touch.KeepInTouchCard
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -54,9 +55,16 @@ constructor(people: PersonRepository, tags: TagDao) : ViewModel() {
 }
 
 @Composable
-fun HomeScreen(onOpenTree: () -> Unit, onOpenGroups: () -> Unit, onAddPerson: () -> Unit, viewModel: HomeViewModel = hiltViewModel()) {
+fun HomeScreen(
+    onOpenTree: () -> Unit,
+    onOpenGroups: () -> Unit,
+    onAddPerson: () -> Unit,
+    onOpenPerson: (String) -> Unit,
+    onSeeOverdue: () -> Unit,
+    viewModel: HomeViewModel = hiltViewModel()
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HomeContent(state, onOpenTree, onOpenGroups, onAddPerson)
+    HomeContent(state, onOpenTree, onOpenGroups, onAddPerson) { KeepInTouchCard(onOpenPerson, onSeeOverdue) }
 }
 
 @Composable
@@ -65,7 +73,8 @@ fun HomeContent(
     onOpenTree: () -> Unit,
     onOpenGroups: () -> Unit,
     onAddPerson: () -> Unit,
-    now: LocalDateTime = LocalDateTime.now()
+    now: LocalDateTime = LocalDateTime.now(),
+    keepInTouch: @Composable () -> Unit = {}
 ) {
     val greeting =
         when (now.hour) {
@@ -90,6 +99,7 @@ fun HomeContent(
                 color = MaterialTheme.colorScheme.primary
             )
         }
+        keepInTouch()
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Shortcut("Family tree", peopleLabel(state.people), onOpenTree, Modifier.weight(1f))
             Shortcut("Groups", if (state.groups == 1) "1 group" else "${state.groups} groups", onOpenGroups, Modifier.weight(1f))

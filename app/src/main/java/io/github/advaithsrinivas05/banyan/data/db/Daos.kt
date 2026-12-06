@@ -172,10 +172,17 @@ interface TagDao {
     suspend fun removeMember(personId: String, tagId: String)
 }
 
+/** When someone was last talked to. */
+data class LastContact(val personId: String, val at: Long)
+
 @Dao
 interface InteractionDao {
     @Query("SELECT * FROM interaction WHERE personId = :personId ORDER BY timestamp DESC")
     fun observeFor(personId: String): Flow<List<Interaction>>
+
+    /** Notes aren't catch-ups, so they don't count. */
+    @Query("SELECT personId, MAX(timestamp) AS at FROM interaction WHERE type != 'NOTE' GROUP BY personId")
+    fun observeLastContacts(): Flow<List<LastContact>>
 
     @Upsert
     suspend fun upsert(interaction: Interaction)
@@ -188,6 +195,12 @@ interface InteractionDao {
 interface NudgeRuleDao {
     @Query("SELECT * FROM nudge_rule")
     fun observeAll(): Flow<List<NudgeRule>>
+
+    @Query("SELECT * FROM nudge_rule WHERE personId = :id")
+    suspend fun forPerson(id: String): NudgeRule?
+
+    @Query("SELECT * FROM nudge_rule WHERE tagId = :id")
+    suspend fun forTag(id: String): NudgeRule?
 
     @Upsert
     suspend fun upsert(rule: NudgeRule)

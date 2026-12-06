@@ -36,6 +36,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -52,6 +53,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -74,6 +77,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.DateType
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
+import io.github.advaithsrinivas05.banyan.data.db.Interaction
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
@@ -97,6 +101,10 @@ import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
+import io.github.advaithsrinivas05.banyan.ui.touch.ActivityTab
+import io.github.advaithsrinivas05.banyan.ui.touch.ActivityViewModel
+import io.github.advaithsrinivas05.banyan.ui.touch.LogIcon
+import io.github.advaithsrinivas05.banyan.ui.touch.LogSheet
 import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
@@ -248,7 +256,10 @@ fun PersonScreen(
     // The sheet is open when this is non-null; Unit means adding, a Connection means editing it.
     var sheetFor by remember { mutableStateOf<Any?>(null) }
     var removing by remember { mutableStateOf<Connection?>(null) }
-    var showConnections by rememberSaveable { mutableStateOf(startAdding) }
+    // 0 About, 1 Connections, 2 Activity.
+    var tab by rememberSaveable { mutableIntStateOf(if (startAdding) 1 else 0) }
+    var logging by remember { mutableStateOf(false) }
+    var editingLog by remember { mutableStateOf<Interaction?>(null) }
     // Opened to add a connection (from the tree): show the sheet once, not again on coming back.
     var startHandled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -273,6 +284,17 @@ fun PersonScreen(
                     colors = pageTopAppBarColors()
                 )
                 BarEdge()
+            }
+        },
+        floatingActionButton = {
+            if (tab == 2) {
+                ExtendedFloatingActionButton(
+                    onClick = { logging = true },
+                    icon = { Icon(LogIcon, null) },
+                    text = { Text("Log") },
+                    containerColor = LocalContrast.current.accentFill,
+                    contentColor = LocalContrast.current.onAccentFill
+                )
             }
         }
     ) { padding ->
@@ -319,23 +341,30 @@ fun PersonScreen(
                     }
                 }
             }
-            val tabIndex = if (showConnections) 1 else 0
             SecondaryTabRow(
-                tabIndex,
+                tab,
                 containerColor = Color.Transparent,
                 indicator = {
                     TabRowDefaults.SecondaryIndicator(
-                        Modifier.tabIndicatorOffset(tabIndex, matchContentSize = false),
+                        Modifier.tabIndicatorOffset(tab, matchContentSize = false),
                         color = LocalContrast.current.accentFill
                     )
                 }
             ) {
-                Tab(!showConnections, { showConnections = false }, text = { Text("About") })
-                Tab(showConnections, { showConnections = true }, text = {
-                    Text(if (s.connections.isEmpty()) "Connections" else "Connections (${s.connections.size})")
-                })
+                Tab(tab == 0, { tab = 0 }, text = { Text("About") })
+                Tab(tab == 1, { tab = 1 }, text = { Text("Connections", maxLines = 1) })
+                if (!p.isMe) Tab(tab == 2, { tab = 2 }, text = { Text("Activity") })
             }
-            if (showConnections) {
+            if (tab == 2) {
+                ActivityTab(
+                    p,
+                    hiltViewModel<ActivityViewModel, ActivityViewModel.Factory>(creationCallback = { it.create(p.id) }),
+                    onEdit = { editingLog = it }
+                )
+                Spacer(Modifier.height(88.dp))
+                return@Column
+            }
+            if (tab == 1) {
                 if (s.connections.isEmpty()) Empty("No connections yet.")
                 Section(null) {
                     s.connections.forEach { c ->
@@ -454,6 +483,12 @@ fun PersonScreen(
             },
             onDismiss = { sheetFor = null }
         )
+    }
+    if (s != null && (logging || editingLog != null)) {
+        LogSheet(s.details.person, {
+            logging = false
+            editingLog = null
+        }, editingLog)
     }
     removing?.let { c ->
         AlertDialog(
