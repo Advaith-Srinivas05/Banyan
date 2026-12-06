@@ -20,6 +20,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object SettingsRoute : NavKey
 
+@Serializable data class GroupRoute(val id: String) : NavKey
+
+@Serializable data class AddMembersRoute(val tagId: String) : NavKey
+
 /** [addConnection] opens the add-connection sheet straight away. */
 @Serializable data class PersonRoute(val id: String, val addConnection: Boolean = false) : NavKey
 

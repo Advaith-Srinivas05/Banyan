@@ -12,6 +12,8 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Phone
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
+import io.github.advaithsrinivas05.banyan.data.db.Tag
+import io.github.advaithsrinivas05.banyan.data.repo.GroupRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.LinkProblem
@@ -36,6 +38,7 @@ class DatabaseTest {
             .build()
     private val people = PersonRepository(db.personDao())
     private val relationships = RelationshipRepository(db)
+    private val groups = GroupRepository(db)
 
     @After fun close() = db.close()
 
@@ -134,5 +137,38 @@ class DatabaseTest {
         assertEquals(2_000, all.size)
         // Generous bound for slow CI machines; this guards against accidental N+1 queries, not tuning.
         assertTrue("Loading 2,000 people took $ms ms", ms < 1_000)
+    }
+
+    @Test
+    fun addingMembersTwiceKeepsOneRowAndRemovingTakesItOut() = runBlocking {
+        val a = person("Asha")
+        val b = person("Ben")
+        val friends = Tag(name = "Friends", color = 1)
+        groups.save(friends)
+        groups.addMembers(friends.id, listOf(a.id, b.id))
+        groups.addMembers(friends.id, listOf(a.id))
+        assertEquals(2, people.personTags().first().count { it.tagId == friends.id })
+        groups.removeMember(friends.id, a.id)
+        assertEquals(listOf(b.id), people.personTags().first().filter { it.tagId == friends.id }.map { it.personId })
+    }
+
+    @Test
+    fun deletingAGroupCanKeepItsSubGroupsAsGroups() = runBlocking {
+        val friends = Tag(name = "Friends", color = 1)
+        val college = Tag(name = "College", color = 2, parentTagId = friends.id)
+        val work = Tag(name = "Work", color = 3)
+        val lunch = Tag(name = "Lunch", color = 4, parentTagId = work.id)
+        listOf(friends, college, work, lunch).forEach { groups.save(it) }
+        groups.delete(friends.id, keepSubGroups = true)
+        groups.delete(work.id, keepSubGroups = false)
+        val left = groups.all().first()
+        assertEquals(setOf("Family", "College"), left.map { it.name }.toSet())
+        assertNull(left.first { it.name == "College" }.parentTagId)
+    }
+
+    @Test
+    fun familyCantBeDeleted() = runBlocking {
+        groups.delete(FAMILY_TAG_ID, keepSubGroups = false)
+        assertTrue(groups.all().first().any { it.id == FAMILY_TAG_ID })
     }
 }

@@ -3,6 +3,7 @@ package io.github.advaithsrinivas05.banyan.data.db
 import androidx.room3.Dao
 import androidx.room3.Embedded
 import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Relation
 import androidx.room3.Transaction
@@ -159,6 +160,16 @@ interface TagDao {
 
     @Query("DELETE FROM tag WHERE isSystem = 0")
     suspend fun deleteCustom()
+
+    /** Makes [id]'s sub-tags top-level tags. */
+    @Query("UPDATE tag SET parentTagId = NULL WHERE parentTagId = :id")
+    suspend fun promoteChildren(id: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMembers(rows: List<PersonTag>)
+
+    @Query("DELETE FROM person_tag WHERE personId = :personId AND tagId = :tagId")
+    suspend fun removeMember(personId: String, tagId: String)
 }
 
 @Dao

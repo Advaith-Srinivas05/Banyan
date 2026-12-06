@@ -25,7 +25,29 @@ constructor(@ApplicationContext context: Context) {
         theme.value = mode
     }
 
+    private val map = MutableStateFlow(prefs.getBoolean(GROUPS_MAP, false))
+
+    /** Whether the Groups tab shows the map rather than the cards. */
+    val groupsMap: StateFlow<Boolean> = map
+
+    fun setGroupsMap(on: Boolean) {
+        prefs.edit { putBoolean(GROUPS_MAP, on) }
+        map.value = on
+    }
+
+    private val hidden = MutableStateFlow(prefs.getStringSet(HIDDEN_GROUPS, null).orEmpty().toSet())
+
+    /** Groups turned off on the groups map. */
+    val hiddenGroups: StateFlow<Set<String>> = hidden
+
+    fun setHiddenGroups(ids: Set<String>) {
+        prefs.edit { putStringSet(HIDDEN_GROUPS, ids) }
+        hidden.value = ids
+    }
+
     private companion object {
         const val THEME = "theme"
+        const val GROUPS_MAP = "groups_map"
+        const val HIDDEN_GROUPS = "hidden_groups"
     }
 }

@@ -60,9 +60,13 @@ import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.ui.common.BanyanLogo
-import io.github.advaithsrinivas05.banyan.ui.common.ComingLater
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonScreen
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
+import io.github.advaithsrinivas05.banyan.ui.groups.AddMembersScreen
+import io.github.advaithsrinivas05.banyan.ui.groups.AddMembersViewModel
+import io.github.advaithsrinivas05.banyan.ui.groups.GroupScreen
+import io.github.advaithsrinivas05.banyan.ui.groups.GroupViewModel
+import io.github.advaithsrinivas05.banyan.ui.groups.GroupsScreen
 import io.github.advaithsrinivas05.banyan.ui.home.HomeScreen
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonScreen
@@ -175,7 +179,25 @@ private fun Tabs() {
                     )
                 }
             }
-            entry<GroupsRoute> { TabFrame(GroupsRoute) { ComingLater("Groups arrive in Stage 4.") } }
+            entry<GroupsRoute> {
+                TabFrame(GroupsRoute) { GroupsScreen(onOpenGroup = { open(GroupRoute(it)) }, onOpenPerson = { open(PersonRoute(it)) }) }
+            }
+            entry<GroupRoute> { key ->
+                GroupScreen(
+                    hiltViewModel<GroupViewModel, GroupViewModel.Factory>(creationCallback = { it.create(key) }),
+                    onBack = back,
+                    onOpenPerson = { open(PersonRoute(it)) },
+                    onAddPeople = { open(AddMembersRoute(it)) }
+                )
+            }
+            entry<AddMembersRoute> { key ->
+                AddMembersScreen(
+                    hiltViewModel<AddMembersViewModel, AddMembersViewModel.Factory>(creationCallback = {
+                        it.create(key)
+                    }),
+                    onBack = back
+                )
+            }
             entry<PeopleRoute> {
                 TabFrame(PeopleRoute) {
                     PeopleScreen(onOpen = { open(PersonRoute(it)) }, onAdd = { open(EditPersonRoute(tagId = it)) })

@@ -1,53 +1,38 @@
 package io.github.advaithsrinivas05.banyan.ui.tree
 
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -64,7 +49,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -73,10 +57,8 @@ import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -85,9 +67,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -102,30 +82,25 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.createBitmap
-import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
 import io.github.advaithsrinivas05.banyan.domain.FamilyLayout
 import io.github.advaithsrinivas05.banyan.domain.Fold
 import io.github.advaithsrinivas05.banyan.domain.LineKind
 import io.github.advaithsrinivas05.banyan.domain.Sex
-import io.github.advaithsrinivas05.banyan.domain.whatsAppUrl
-import io.github.advaithsrinivas05.banyan.ui.common.Avatar
+import io.github.advaithsrinivas05.banyan.ui.common.Camera
 import io.github.advaithsrinivas05.banyan.ui.common.FemaleIcon
 import io.github.advaithsrinivas05.banyan.ui.common.MaleIcon
-import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
+import io.github.advaithsrinivas05.banyan.ui.common.centred
 import io.github.advaithsrinivas05.banyan.ui.common.initials
+import io.github.advaithsrinivas05.banyan.ui.common.pill
+import io.github.advaithsrinivas05.banyan.ui.common.rememberCirclePhotos
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
-import io.github.advaithsrinivas05.banyan.ui.person.open
+import io.github.advaithsrinivas05.banyan.ui.person.PeekAction
+import io.github.advaithsrinivas05.banyan.ui.person.PersonPeek
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
-import java.io.File
 import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.launch
@@ -140,7 +115,7 @@ private const val INITIALS_MIN_SCALE = 0.45f
 private const val MIN_SCALE = 0.08f
 private const val MAX_SCALE = 2.5f
 
-private val FitIcon = strokeIcon("Fit all", "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5")
+val FitIcon = strokeIcon("Fit all", "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5")
 private val MeIcon = strokeIcon("Me", "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M15 10a3 3 0 1 1-6 0a3 3 0 1 1 6 0M6.5 18.5c2-3.5 9-3.5 11 0")
 private val OldestIcon = strokeIcon("Oldest", "M4 4h16M12 20V8M7 13l5-5 5 5")
 private val DescendantsIcon = strokeIcon(
@@ -150,28 +125,9 @@ private val DescendantsIcon = strokeIcon(
 
 private val UpIcon = strokeIcon("Above", "M12 19V5M6 11l6-6 6 6")
 private val DownIcon = strokeIcon("Below", "M12 5v14M6 13l6 6 6-6")
-private val ChatIcon = strokeIcon("WhatsApp", "M20 12a8 8 0 0 1-11.5 7.2L4 20l1-4.2A8 8 0 1 1 20 12z")
 
 // Room the floating toolbar takes at the bottom, kept clear when fitting the tree.
 private val ToolbarSpace = 88.dp
-
-/** Where the tree is looked at from: [ox], [oy] is the screen position of the layout's origin. */
-private class Camera {
-    var scale by mutableFloatStateOf(1f)
-    var ox by mutableFloatStateOf(Float.NaN)
-    var oy by mutableFloatStateOf(0f)
-
-    fun set(s: Float, x: Float, y: Float) {
-        scale = s
-        ox = x
-        oy = y
-    }
-
-    suspend fun glide(s: Float, x: Float, y: Float) {
-        val (s0, x0, y0) = Triple(scale, ox, oy)
-        animate(0f, 1f, animationSpec = tween(450)) { t, _ -> set(s0 + (s - s0) * t, x0 + (x - x0) * t, y0 + (y - y0) * t) }
-    }
-}
 
 /** Layout positions in pixels, with dragged spots taking over from the computed ones, shifted by [origin]. */
 private class Geometry(val state: TreeState, val pitch: Float, val row: Float, val origin: Offset) {
@@ -392,11 +348,11 @@ private fun Toolbar(
             // While one person's line is shown, their name takes Me's place; tapping it goes back to everyone.
             val focus = state.nodes[state.root]?.label?.takeIf { mode == TreeMode.DESCENDANTS }
             if (focus != null) {
-                ToolItem(true, DescendantsIcon, focus, closable = true, onClick = leaveLine)
+                ToolItem(true, DescendantsIcon, focus, closable = true, clickLabel = "Show everyone", onClick = leaveLine)
             } else {
-                ToolItem(mode == TreeMode.ME, MeIcon, "Me") { pick(TreeMode.ME) }
+                ToolItem(mode == TreeMode.ME, MeIcon, "Me", clickLabel = "Recenter") { pick(TreeMode.ME) }
             }
-            ToolItem(mode == TreeMode.OLDEST, OldestIcon, "Oldest") { pick(TreeMode.OLDEST) }
+            ToolItem(mode == TreeMode.OLDEST, OldestIcon, "Oldest", clickLabel = "Recenter") { pick(TreeMode.OLDEST) }
             VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
             IconButton(fitAll) { Icon(FitIcon, "Fit all") }
             Box {
@@ -416,31 +372,6 @@ private fun Toolbar(
     }
 }
 
-/** The selected view shows its name beside the icon; the others are icon only. */
-@Composable
-private fun ToolItem(selected: Boolean, icon: ImageVector, label: String, closable: Boolean = false, onClick: () -> Unit) {
-    if (!selected) return IconButton(onClick) { Icon(icon, label) }
-    Row(
-        Modifier.height(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
-            .clickable(onClickLabel = if (closable) "Show everyone" else "Recenter", role = Role.Button, onClick = onClick)
-            .semantics { this.selected = true }
-            .padding(start = 12.dp, end = if (closable) 12.dp else 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-        Text(
-            label,
-            Modifier.widthIn(max = 120.dp),
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (closable) Icon(Icons.Default.Close, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
-    }
-}
-
 @Composable
 private fun PeekSheet(
     node: TreeNode,
@@ -454,39 +385,13 @@ private fun PeekSheet(
 ) {
     val p = node.person
     val phone = viewModel.details(p.id).collectAsStateWithLifecycle(null).value?.phones?.firstOrNull()?.number
-    val context = LocalContext.current
-    Column(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    PersonPeek(
+        p,
+        if (p.id == state.meId) "You" else state.relation[p.id],
+        phone,
+        onOpenProfile,
+        PeekAction(Icons.Default.Add, "Add relative", onAddRelative)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Avatar(p, 64.dp)
-            Column(Modifier.weight(1f)) {
-                Text(p.displayName, style = MaterialTheme.typography.titleLarge)
-                (if (p.id == state.meId) "You" else state.relation[p.id])?.let {
-                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val shape = Modifier.size(140.dp, 36.dp)
-                val pad = PaddingValues(horizontal = 12.dp)
-                Button(onOpenProfile, shape, colors = accentButtonColors(), contentPadding = pad) {
-                    Icon(Icons.Default.Person, null, Modifier.size(18.dp))
-                    Text("Profile", Modifier.padding(start = 6.dp))
-                }
-                OutlinedButton(onAddRelative, shape, contentPadding = pad) {
-                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                    Text("Add relative", Modifier.padding(start = 6.dp))
-                }
-            }
-        }
-        if (phone != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Contact(Icons.Default.Call, "Call") { context.open(Intent(Intent.ACTION_DIAL, "tel:$phone".toUri())) }
-                Contact(Icons.AutoMirrored.Filled.Send, "SMS") { context.open(Intent(Intent.ACTION_SENDTO, "smsto:$phone".toUri())) }
-                whatsAppUrl(phone)?.let { url -> Contact(ChatIcon, "WhatsApp") { context.open(Intent(Intent.ACTION_VIEW, url.toUri())) } }
-            }
-        }
         val inLine = state.view.mode == TreeMode.DESCENDANTS && state.root == p.id
         val tiles = buildList {
             if (inLine || p.id in state.withChildren) {
@@ -512,17 +417,6 @@ private fun PeekSheet(
             }
         }
     }
-}
-
-@Composable
-private fun RowScope.Contact(icon: ImageVector, label: String, onClick: () -> Unit) = FilledTonalButton(
-    onClick,
-    Modifier.weight(1f).height(44.dp),
-    shape = RoundedCornerShape(12.dp),
-    contentPadding = PaddingValues(horizontal = 8.dp)
-) {
-    Icon(icon, null, Modifier.size(18.dp))
-    Text(label, Modifier.padding(start = 6.dp), maxLines = 1)
 }
 
 /** A tree option in the peek sheet; [on] means it's in effect and tapping undoes it. */
@@ -580,17 +474,7 @@ private fun TreeCanvas(
     val badges = remember(state.hidden, labelStyle) {
         state.hidden.mapValues { (_, n) -> measurer.measure("+$n", labelStyle.copy(fontWeight = FontWeight.SemiBold)) }
     }
-    val photos = remember { mutableStateMapOf<String, ImageBitmap>() }
-    val context = LocalContext.current
-    LaunchedEffect(state.nodes) {
-        val loader = SingletonImageLoader.get(context)
-        // shortcut: loads every photo up front at 128 px; switch to loading only visible bubbles if large trees use too much memory.
-        state.nodes.values.filter { it.person.photoPath != null && it.person.id !in photos }.forEach { n ->
-            // Software bitmaps: circle() redraws the photo on a plain Canvas, which can't read hardware bitmaps.
-            val request = ImageRequest.Builder(context).data(File(n.person.photoPath!!)).size(128).allowHardware(false).build()
-            (loader.execute(request) as? SuccessResult)?.image?.toBitmap()?.let { photos[n.person.id] = it.circle() }
-        }
-    }
+    val photos = rememberCirclePhotos(remember(state.nodes) { state.nodes.values.map { it.person } })
 
     val line = MaterialTheme.colorScheme.onSurfaceVariant
     val page = MaterialTheme.colorScheme.background
@@ -798,27 +682,3 @@ private fun TreeCanvas(
         }
     }
 }
-
-/** Draws [text] centred horizontally under [top] on a page-coloured pill that hides the lines behind it. */
-private fun DrawScope.pill(text: TextLayoutResult, top: Offset, background: Color, pad: Float, alpha: Float) {
-    val w = text.size.width + pad * 2
-    val h = text.size.height.toFloat()
-    drawRoundRect(background, Offset(top.x - w / 2, top.y), Size(w, h), CornerRadius(h / 2), alpha = 0.92f)
-    drawText(text, topLeft = Offset(top.x - text.size.width / 2f, top.y), alpha = alpha)
-}
-
-/** A square copy of the photo cut to a circle, drawn as is in place of a clip on every frame. */
-private fun Bitmap.circle(): ImageBitmap {
-    val side = min(width, height)
-    val out = createBitmap(side, side)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    android.graphics.Canvas(out).apply {
-        drawCircle(side / 2f, side / 2f, side / 2f, paint)
-        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-        drawBitmap(this@circle, ((side - width) / 2).toFloat(), ((side - height) / 2).toFloat(), paint)
-    }
-    return out.asImageBitmap()
-}
-
-private fun DrawScope.centred(text: TextLayoutResult, at: Offset, alpha: Float) =
-    drawText(text, topLeft = at - Offset(text.size.width / 2f, text.size.height / 2f), alpha = alpha)
