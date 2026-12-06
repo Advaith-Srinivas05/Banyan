@@ -1,6 +1,5 @@
 package io.github.advaithsrinivas05.banyan.ui.groups
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,33 +18,37 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +75,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -124,6 +128,7 @@ fun GroupsScreen(onOpenGroup: (String) -> Unit, onOpenPerson: (String) -> Unit, 
     // Set by the map so the toolbar's Fit all can reach it.
     var fit by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var creating by remember { mutableStateOf(false) }
+    var filtering by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         if (showMap) {
             GroupsMapView(viewModel, camera, onOpenPerson) { fit = it }
@@ -144,6 +149,12 @@ fun GroupsScreen(onOpenGroup: (String) -> Unit, onOpenPerson: (String) -> Unit, 
                 }
                 if (showMap) {
                     VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
+                    val hidden = viewModel.map.collectAsStateWithLifecycle().value?.hidden.orEmpty().size
+                    IconButton({ filtering = true }) {
+                        BadgedBox({ if (hidden > 0) Badge { Text("$hidden") } }) {
+                            Icon(FilterIcon, if (hidden > 0) "Filter groups, $hidden hidden" else "Filter groups")
+                        }
+                    }
                     IconButton({ scope.launch { fit?.invoke() } }) { Icon(FitIcon, "Fit all") }
                     var menu by remember { mutableStateOf(false) }
                     Box {
@@ -159,6 +170,7 @@ fun GroupsScreen(onOpenGroup: (String) -> Unit, onOpenPerson: (String) -> Unit, 
             }
         }
     }
+    if (filtering) GroupFilterSheet(viewModel) { filtering = false }
     if (creating) {
         val tags = viewModel.cards.collectAsStateWithLifecycle().value.orEmpty().map { it.tag }
         NewTagDialog(tags, onDismiss = { creating = false }, noun = "group") { name, color, parent ->
@@ -264,6 +276,33 @@ private fun AvatarStack(people: List<Person>, color: Color) {
     }
 }
 
+private val FilterIcon = strokeIcon("Filter groups", "M4 6h16M7 12h10M10 18h4")
+
+/** Shows or hides top-level groups (and everyone only in them) on the map. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GroupFilterSheet(viewModel: GroupsViewModel, onDismiss: () -> Unit) {
+    val state = viewModel.map.collectAsStateWithLifecycle().value ?: return
+    ModalBottomSheet(onDismiss) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Show groups", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(viewModel::showAll, enabled = state.hidden.isNotEmpty()) { Text("Show all") }
+            }
+            state.groups.forEach { t ->
+                val on = t.id !in state.hidden
+                ListItem(
+                    headlineContent = { Text(t.name) },
+                    leadingContent = { Box(Modifier.size(14.dp).clip(CircleShape).background(Color(t.color))) },
+                    trailingContent = { Checkbox(on, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.toggleable(on, role = Role.Checkbox) { viewModel.toggle(t.id) }
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GroupsMapView(
@@ -277,16 +316,16 @@ private fun GroupsMapView(
     val unit = with(density) { Spacing.toPx() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val chipsSpace = with(density) { 56.dp.toPx() }
+    val topSpace = with(density) { 16.dp.toPx() }
     val toolbarSpace = with(density) { 88.dp.toPx() }
 
     fun fitAll(): Triple<Float, Float, Float> {
         val pts = state.positions.keys.map { state.at(it) }
         val pad = BLOB + 0.6f
         val box = Rect(pts.minOf { it.x } - pad, pts.minOf { it.y } - pad, pts.maxOf { it.x } + pad, pts.maxOf { it.y } + pad)
-        val h = size.height - chipsSpace - toolbarSpace
+        val h = size.height - topSpace - toolbarSpace
         val s = min(size.width / (box.width * unit), h / (box.height * unit)).coerceIn(MIN_SCALE, 1.5f)
-        return Triple(s, size.width / 2f - box.center.x * unit * s, chipsSpace + h / 2f - box.center.y * unit * s)
+        return Triple(s, size.width / 2f - box.center.x * unit * s, topSpace + h / 2f - box.center.y * unit * s)
     }
     LaunchedEffect(state, size) {
         setFit { fitAll().let { (s, x, y) -> camera.glide(s, x, y) } }
@@ -301,33 +340,6 @@ private fun GroupsMapView(
 
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         MapCanvas(state, camera, unit, onTap = { selected = it }, onMove = viewModel::move)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(state.groups, key = { it.id }) { t ->
-                val on = t.id !in state.hidden
-                FilterChip(
-                    on,
-                    { viewModel.toggle(t.id) },
-                    { Text(t.name) },
-                    leadingIcon = {
-                        if (on) {
-                            Icon(Icons.Default.Check, null, Modifier.size(16.dp))
-                        } else {
-                            Box(Modifier.size(10.dp).clip(CircleShape).background(Color(t.color)))
-                        }
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                        selectedContainerColor = Color(t.color),
-                        selectedLabelColor = Color.White,
-                        selectedLeadingIconColor = Color.White
-                    ),
-                    border = if (on) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                )
-            }
-        }
         if (state.positions.size == 1) {
             Text(
                 "Add people to groups to see them here.",

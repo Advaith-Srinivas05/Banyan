@@ -119,6 +119,8 @@ constructor(
         settings.setHiddenGroups(if (tagId in h) h - tagId else h + tagId)
     }
 
+    fun showAll() = settings.setHiddenGroups(emptySet())
+
     fun move(id: String, at: Point) {
         viewModelScope.launch { positionDao.upsert(LayoutPosition(id, GROUPS_VIEW, at.x, at.y)) }
     }
