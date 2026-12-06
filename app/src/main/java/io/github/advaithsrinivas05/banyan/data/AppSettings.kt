@@ -45,8 +45,19 @@ constructor(@ApplicationContext context: Context) {
         hidden.value = ids
     }
 
+    private val reminders = MutableStateFlow(prefs.getBoolean(KEEP_IN_TOUCH, false))
+
+    /** Whether a daily notification lists people it's time to catch up with. Off until turned on. */
+    val keepInTouchReminders: StateFlow<Boolean> = reminders
+
+    fun setKeepInTouchReminders(on: Boolean) {
+        prefs.edit { putBoolean(KEEP_IN_TOUCH, on) }
+        reminders.value = on
+    }
+
     private companion object {
         const val THEME = "theme"
+        const val KEEP_IN_TOUCH = "keep_in_touch_reminders"
         const val GROUPS_MAP = "groups_map"
         const val HIDDEN_GROUPS = "hidden_groups"
     }

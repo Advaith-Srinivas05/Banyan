@@ -1,5 +1,12 @@
 package io.github.advaithsrinivas05.banyan.ui.settings
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -30,22 +39,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.BuildConfig
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.SampleFamily
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
+import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
+import io.github.advaithsrinivas05.banyan.work.KeepInTouchWorker
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -54,9 +68,25 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class SettingsViewModel
 @Inject
-constructor(people: PersonRepository, private val sample: SampleFamily, private val settings: AppSettings) :
-    ViewModel() {
+constructor(
+    @ApplicationContext private val context: Context,
+    people: PersonRepository,
+    private val sample: SampleFamily,
+    private val settings: AppSettings,
+    private val keepInTouch: KeepInTouchRepository
+) : ViewModel() {
     val themeMode = settings.themeMode
+
+    val reminders = settings.keepInTouchReminders
+
+    fun setReminders(on: Boolean) {
+        settings.setKeepInTouchReminders(on)
+        if (on) KeepInTouchWorker.schedule(context, replace = true) else KeepInTouchWorker.cancel(context)
+    }
+
+    fun checkNow() {
+        viewModelScope.launch { KeepInTouchWorker.check(context, keepInTouch) }
+    }
 
     fun setThemeMode(mode: ThemeMode) = settings.setThemeMode(mode)
 
@@ -78,6 +108,20 @@ fun SettingsScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel
     var confirmSample by remember { mutableStateOf(false) }
     var pickTheme by remember { mutableStateOf(false) }
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            viewModel.setReminders(true)
+        } else {
+            Toast.makeText(context, "Allow notifications in system settings to get reminders.", Toast.LENGTH_LONG).show()
+        }
+    }
+    val toggleReminders: (Boolean) -> Unit = { on ->
+        val granted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (on && !granted) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else viewModel.setReminders(on)
+    }
     Scaffold(
         topBar = {
             Column {
@@ -109,6 +153,13 @@ fun SettingsScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel
             )
             HorizontalDivider()
             ListItem(
+                headlineContent = { Text("Keep-in-touch reminders") },
+                supportingContent = { Text("A notification around 10am when it's time to catch up with someone") },
+                trailingContent = { Switch(reminders, null) },
+                modifier = Modifier.toggleable(reminders, role = Role.Switch, onValueChange = toggleReminders)
+            )
+            HorizontalDivider()
+            ListItem(
                 headlineContent = { Text("Version") },
                 supportingContent = { Text(BuildConfig.VERSION_NAME) }
             )
@@ -123,6 +174,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel
                     headlineContent = { Text("Add test relatives") },
                     supportingContent = { Text("Adds about 34 relatives around your family. Debug builds only") },
                     modifier = Modifier.clickable { viewModel.growFamily() }
+                )
+                ListItem(
+                    headlineContent = { Text("Run keep-in-touch check now") },
+                    supportingContent = { Text("Sends today's reminder if anyone is due. Debug builds only") },
+                    modifier = Modifier.clickable { viewModel.checkNow() }
                 )
             }
         }
