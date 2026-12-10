@@ -249,7 +249,8 @@ fun PersonScreen(
     onEdit: (String) -> Unit,
     onOpenPerson: (String) -> Unit,
     onAddPerson: (NewLink) -> Unit,
-    startAdding: Boolean = false
+    startAdding: Boolean = false,
+    startActivity: Boolean = false
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
@@ -257,7 +258,17 @@ fun PersonScreen(
     var sheetFor by remember { mutableStateOf<Any?>(null) }
     var removing by remember { mutableStateOf<Connection?>(null) }
     // 0 About, 1 Connections, 2 Activity.
-    var tab by rememberSaveable { mutableIntStateOf(if (startAdding) 1 else 0) }
+    var tab by rememberSaveable {
+        mutableIntStateOf(
+            if (startAdding) {
+                1
+            } else if (startActivity) {
+                2
+            } else {
+                0
+            }
+        )
+    }
     var logging by remember { mutableStateOf(false) }
     var editingLog by remember { mutableStateOf<Interaction?>(null) }
     // Opened to add a connection (from the tree): show the sheet once, not again on coming back.

@@ -121,7 +121,12 @@ private const val MIN_SCALE = 0.08f
 private const val MAX_SCALE = 2.5f
 
 @Composable
-fun GroupsScreen(onOpenGroup: (String) -> Unit, onOpenPerson: (String) -> Unit, viewModel: GroupsViewModel = hiltViewModel()) {
+fun GroupsScreen(
+    onOpenGroup: (String) -> Unit,
+    onOpenPerson: (String) -> Unit,
+    onOpenActivity: (String) -> Unit,
+    viewModel: GroupsViewModel = hiltViewModel()
+) {
     val showMap by viewModel.showMap.collectAsStateWithLifecycle()
     val camera = remember { Camera() }
     val scope = rememberCoroutineScope()
@@ -131,7 +136,7 @@ fun GroupsScreen(onOpenGroup: (String) -> Unit, onOpenPerson: (String) -> Unit, 
     var filtering by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         if (showMap) {
-            GroupsMapView(viewModel, camera, onOpenPerson) { fit = it }
+            GroupsMapView(viewModel, camera, onOpenPerson, onOpenActivity) { fit = it }
         } else {
             val cards = viewModel.cards.collectAsStateWithLifecycle().value
             if (cards != null) GroupCards(cards, onOpenGroup) { creating = true }
@@ -309,6 +314,7 @@ private fun GroupsMapView(
     viewModel: GroupsViewModel,
     camera: Camera,
     onOpenPerson: (String) -> Unit,
+    onOpenActivity: (String) -> Unit,
     setFit: ((suspend () -> Unit)?) -> Unit
 ) {
     val state = viewModel.map.collectAsStateWithLifecycle().value ?: return
@@ -361,6 +367,10 @@ private fun GroupsMapView(
                 onProfile = {
                     selected = null
                     onOpenPerson(p.id)
+                },
+                onActivity = {
+                    selected = null
+                    onOpenActivity(p.id)
                 },
                 color = state.colors[p.id]?.let { Color(it) } ?: MaterialTheme.colorScheme.secondary
             )

@@ -27,7 +27,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class AddMembersRoute(val tagId: String) : NavKey
 
 /** [addConnection] opens the add-connection sheet straight away. */
-@Serializable data class PersonRoute(val id: String, val addConnection: Boolean = false) : NavKey
+@Serializable data class PersonRoute(val id: String, val addConnection: Boolean = false, val activity: Boolean = false) : NavKey
 
 /**
  * Adds a person when [id] is null. [tagId] pre-selects a tag on a new person; [asMe] is the first-run "about you" form.

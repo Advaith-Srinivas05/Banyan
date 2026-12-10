@@ -75,6 +75,13 @@ class DatabaseTest {
         assertEquals(200L, edited.person.updatedAt)
     }
 
+    @Test
+    fun addsANumberFromThePeekSheet() = runBlocking {
+        val p = person("Raj")
+        people.addPhone(p.id, " +91 98450 12345 ")
+        assertEquals(listOf("+91 98450 12345"), people.details(p.id).first()!!.phones.map { it.number })
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun requiresANameOrNickname() = runBlocking { people.save(PersonDetails(Person(firstName = " "))) }
 

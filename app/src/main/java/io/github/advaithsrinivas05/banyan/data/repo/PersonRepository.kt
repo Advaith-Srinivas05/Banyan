@@ -2,6 +2,7 @@ package io.github.advaithsrinivas05.banyan.data.repo
 
 import io.github.advaithsrinivas05.banyan.data.db.PersonDao
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
+import io.github.advaithsrinivas05.banyan.data.db.Phone
 import javax.inject.Inject
 
 class PersonRepository
@@ -22,6 +23,8 @@ constructor(private val dao: PersonDao) {
     fun details(id: String) = dao.observeDetails(id)
 
     suspend fun delete(id: String) = dao.delete(id)
+
+    suspend fun addPhone(personId: String, number: String) = dao.addPhone(Phone(personId = personId, number = number.trim()))
 
     /** Saves a new or edited person. A first name, last name or nickname is required. */
     suspend fun save(details: PersonDetails, now: Long = System.currentTimeMillis()) {

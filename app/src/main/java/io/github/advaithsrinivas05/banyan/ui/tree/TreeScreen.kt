@@ -187,6 +187,7 @@ private class Morph {
 fun TreeScreen(
     onOpenPerson: (String) -> Unit,
     onAddRelative: (String) -> Unit,
+    onOpenActivity: (String) -> Unit,
     jumpTo: String? = null,
     onJumpHandled: () -> Unit = {},
     viewModel: TreeViewModel = hiltViewModel()
@@ -310,6 +311,10 @@ fun TreeScreen(
                     selected = null
                     onOpenPerson(node.person.id)
                 },
+                onOpenActivity = {
+                    selected = null
+                    onOpenActivity(node.person.id)
+                },
                 onAddRelative = {
                     selected = null
                     onAddRelative(node.person.id)
@@ -378,6 +383,7 @@ private fun PeekSheet(
     state: TreeState,
     viewModel: TreeViewModel,
     onOpenProfile: () -> Unit,
+    onOpenActivity: () -> Unit,
     onAddRelative: () -> Unit,
     pin: () -> Unit,
     onToggleLine: () -> Unit,
@@ -390,6 +396,7 @@ private fun PeekSheet(
         if (p.id == state.meId) "You" else state.relation[p.id],
         phone,
         onOpenProfile,
+        onOpenActivity,
         PeekAction(Icons.Default.Add, "Add relative", onAddRelative)
     ) {
         val inLine = state.view.mode == TreeMode.DESCENDANTS && state.root == p.id

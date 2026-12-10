@@ -87,6 +87,9 @@ abstract class PersonDao {
         insert(d.phones, d.emails, d.addresses, d.handles, d.dates, d.customFields, d.tags)
     }
 
+    @Insert
+    abstract suspend fun addPhone(phone: Phone)
+
     @Query("DELETE FROM person")
     abstract suspend fun deleteAll()
 

@@ -185,13 +185,20 @@ private fun Tabs(openOverdue: Boolean, onOverdueOpened: () -> Unit) {
                     TreeScreen(
                         onOpenPerson = { open(PersonRoute(it)) },
                         onAddRelative = { open(PersonRoute(it, addConnection = true)) },
+                        onOpenActivity = { open(PersonRoute(it, activity = true)) },
                         jumpTo = jump,
                         onJumpHandled = { jump = null }
                     )
                 }
             }
             entry<GroupsRoute> {
-                TabFrame(GroupsRoute) { GroupsScreen(onOpenGroup = { open(GroupRoute(it)) }, onOpenPerson = { open(PersonRoute(it)) }) }
+                TabFrame(GroupsRoute) {
+                    GroupsScreen(
+                        onOpenGroup = { open(GroupRoute(it)) },
+                        onOpenPerson = { open(PersonRoute(it)) },
+                        onOpenActivity = { open(PersonRoute(it, activity = true)) }
+                    )
+                }
             }
             entry<GroupRoute> { key ->
                 GroupScreen(
@@ -237,7 +244,8 @@ private fun Tabs(openOverdue: Boolean, onOverdueOpened: () -> Unit) {
                     onEdit = { open(EditPersonRoute(it)) },
                     onOpenPerson = { open(PersonRoute(it)) },
                     onAddPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) },
-                    startAdding = key.addConnection
+                    startAdding = key.addConnection,
+                    startActivity = key.activity
                 )
             }
             entry<EditPersonRoute> { key ->
