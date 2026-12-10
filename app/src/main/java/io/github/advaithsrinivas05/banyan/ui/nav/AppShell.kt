@@ -244,6 +244,7 @@ private fun Tabs(openOverdue: Boolean, onOverdueOpened: () -> Unit) {
                     onEdit = { open(EditPersonRoute(it)) },
                     onOpenPerson = { open(PersonRoute(it)) },
                     onAddPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) },
+                    onOpenGroup = { open(GroupRoute(it)) },
                     startAdding = key.addConnection,
                     startActivity = key.activity
                 )

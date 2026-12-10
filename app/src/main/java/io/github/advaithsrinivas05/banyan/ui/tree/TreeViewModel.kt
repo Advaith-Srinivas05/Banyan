@@ -138,7 +138,7 @@ constructor(
                 }
                 // Stored as "personA is <type> of personB", so personA's role is the type itself.
                 val type = if (r.personA == other) r.type else r.type.inverse
-                byId[other]?.let { other to roleLabel(type, r.status, r.customLabel, me, it.sex) }
+                byId[other]?.let { other to roleLabel(type, r.status, it.sex) }
             }.toMap()
             TreeState(
                 layout.x.keys.associateWith { id ->

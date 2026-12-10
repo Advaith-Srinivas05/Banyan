@@ -1,6 +1,6 @@
 package io.github.advaithsrinivas05.banyan.domain
 
-import io.github.advaithsrinivas05.banyan.domain.RelationType.FRIEND
+import io.github.advaithsrinivas05.banyan.domain.RelationType.KNOWS
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT_IN_LAW
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SIBLING
@@ -118,7 +118,7 @@ class FamilyLayoutTest {
 
     @Test
     fun skipsFriendsAndPeopleOutsideTheFamily() {
-        val links = parents("mom", "dad", "me") + FamilyLink("me", "pal", FRIEND) + parents("x", "y", "z")
+        val links = parents("mom", "dad", "me") + FamilyLink("me", "pal", KNOWS) + parents("x", "y", "z")
         assertEquals(setOf("mom", "dad", "me"), layout(links).x.keys)
     }
 

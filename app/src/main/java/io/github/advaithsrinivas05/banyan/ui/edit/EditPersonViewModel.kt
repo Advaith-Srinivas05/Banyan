@@ -149,9 +149,7 @@ constructor(
         people.save(cleaned.copy(person = cleaned.person.copy(photoPath = photoPath)))
         // A brand-new person has no other links, so this can't clash.
         route.link?.let { link ->
-            relationships.save(
-                Relationship(personA = p.id, personB = link.to, type = link.type, status = link.status, customLabel = link.label)
-            )
+            relationships.save(Relationship(personA = p.id, personB = link.to, type = link.type, status = link.status))
             // Follow-on links were checked against existing ones when offered; a clash now just skips that link.
             link.also.forEach { l ->
                 relationships.save(Relationship(personA = l.from.orNew(p.id), personB = l.to.orNew(p.id), type = l.type))

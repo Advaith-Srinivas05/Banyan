@@ -82,6 +82,17 @@ class DatabaseTest {
         assertEquals(listOf("+91 98450 12345"), people.details(p.id).first()!!.phones.map { it.number })
     }
 
+    @Test
+    fun knowingAndNotKnowingReplaceEachOther() = runBlocking {
+        val a = person("Raj")
+        val b = person("Leo")
+        relationships.save(Relationship(personA = a.id, personB = b.id, type = RelationType.KNOWS))
+        relationships.save(Relationship(personA = b.id, personB = a.id, type = RelationType.NOT_KNOWS))
+        assertEquals(listOf(RelationType.NOT_KNOWS), relationships.all().first().map { it.type })
+        relationships.save(Relationship(personA = a.id, personB = b.id, type = RelationType.KNOWS))
+        assertEquals(listOf(RelationType.KNOWS), relationships.all().first().map { it.type })
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun requiresANameOrNickname() = runBlocking { people.save(PersonDetails(Person(firstName = " "))) }
 
@@ -116,15 +127,32 @@ class DatabaseTest {
             LinkProblem.CONTRADICTION,
             relationships.save(Relationship(personA = me.id, personB = mom.id, type = RelationType.PARENT))
         )
-        assertNull(relationships.save(link.copy(customLabel = "edited")))
+        assertNull(relationships.save(link.copy(startDate = "2001")))
         assertEquals(1, relationships.all().first().size)
+    }
+
+    @Test
+    fun knowsAndGroupLinksComeAndGo() = runBlocking {
+        val a = person("A")
+        val b = person("B")
+        val friends = Tag(name = "Friends", color = 1)
+        groups.save(friends)
+        assertNull(relationships.save(Relationship(personA = b.id, personB = a.id, type = RelationType.KNOWS)))
+        groups.linkToGroup(a.id, friends.id)
+        groups.linkToGroup(a.id, friends.id)
+        assertEquals(1, groups.groupLinks().first().size)
+        relationships.unlink(a.id, b.id, RelationType.KNOWS)
+        groups.unlinkFromGroup(a.id, friends.id)
+        assertTrue(relationships.all().first().isEmpty())
+        assertTrue(groups.groupLinks().first().isEmpty())
+        assertTrue(Tag(name = "Gym", color = 1).everyoneKnows)
     }
 
     @Test
     fun deletingAPersonCascades() = runBlocking {
         val a = person("A")
         val b = person("B")
-        relationships.save(Relationship(personA = a.id, personB = b.id, type = RelationType.FRIEND))
+        relationships.save(Relationship(personA = a.id, personB = b.id, type = RelationType.KNOWS))
         people.delete(a.id)
         assertTrue(relationships.all().first().isEmpty())
     }

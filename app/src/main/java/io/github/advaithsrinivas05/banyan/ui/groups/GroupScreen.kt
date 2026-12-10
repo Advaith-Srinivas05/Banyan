@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,6 +42,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -55,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -150,6 +153,11 @@ constructor(
     fun setKeep(often: Often) {
         val t = page?.current ?: return
         viewModelScope.launch { keepInTouch.setGroup(t.id, (often as? Often.Every)?.days) }
+    }
+
+    fun setEveryoneKnows(on: Boolean) {
+        val t = page?.current ?: return
+        viewModelScope.launch { groups.save(t.copy(everyoneKnows = on)) }
     }
 
     fun pick(subId: String?) {
@@ -286,6 +294,21 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier.clickable { pickKeep = true }
                 )
+            }
+            if (!page.current.isSystem) {
+                item {
+                    val on = page.current.everyoneKnows
+                    ListItem(
+                        headlineContent = { Text("Everyone here knows each other") },
+                        supportingContent = {
+                            Text(if (on) "You can still mark pairs who don't" else "Only people you link know each other")
+                        },
+                        leadingContent = { Icon(LinkIcon, null) },
+                        trailingContent = { Switch(on, null) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.toggleable(on, role = Role.Switch, onValueChange = viewModel::setEveryoneKnows)
+                    )
+                }
             }
             if (page.subs.isNotEmpty()) {
                 item {

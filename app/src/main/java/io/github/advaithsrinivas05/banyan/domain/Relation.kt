@@ -21,17 +21,17 @@ enum class RelationType(val symmetric: Boolean = false) {
     ADOPTED_CHILD,
     PARENT_IN_LAW,
     CHILD_IN_LAW,
-    INTRODUCER,
-    INTRODUCED_BY,
     SPOUSE(symmetric = true),
     SIBLING(symmetric = true),
     HALF_SIBLING(symmetric = true),
     STEP_SIBLING(symmetric = true),
     SIBLING_IN_LAW(symmetric = true),
-    FRIEND(symmetric = true),
-    COLLEAGUE(symmetric = true),
-    CLASSMATE(symmetric = true),
-    CUSTOM(symmetric = true)
+
+    /** Two people know each other. */
+    KNOWS(symmetric = true),
+
+    /** Two people who share an everyone-knows group but don't know each other. Never shown as a connection. */
+    NOT_KNOWS(symmetric = true)
     ;
 
     val inverse: RelationType
@@ -45,7 +45,7 @@ enum class RelationType(val symmetric: Boolean = false) {
     val isCanonical: Boolean get() = symmetric || ordinal % 2 == 0
 
     /** Family links pre-select the Family tag on a person added through them. */
-    val isFamily: Boolean get() = this !in setOf(INTRODUCER, INTRODUCED_BY, FRIEND, COLLEAGUE, CLASSMATE, CUSTOM)
+    val isFamily: Boolean get() = this != KNOWS && this != NOT_KNOWS
 }
 
 /** Names are persisted; never rename an entry. */
@@ -69,8 +69,7 @@ enum class LinkProblem { SELF_LINK, DUPLICATE, CONTRADICTION }
 fun checkLink(link: Link, existing: List<Link>): LinkProblem? {
     if (link.from == link.to) return LinkProblem.SELF_LINK
     val c = link.canonical()
-    // Custom links differ by their label, so several may join the same pair.
-    if (c.type != RelationType.CUSTOM && c in existing) return LinkProblem.DUPLICATE
+    if (c in existing) return LinkProblem.DUPLICATE
     if (!c.type.symmetric && Link(c.to, c.from, c.type) in existing) return LinkProblem.CONTRADICTION
     return null
 }

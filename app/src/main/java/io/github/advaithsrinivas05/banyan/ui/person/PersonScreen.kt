@@ -3,6 +3,7 @@ package io.github.advaithsrinivas05.banyan.ui.person
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,12 +18,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
@@ -44,6 +47,10 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
@@ -53,13 +60,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -122,7 +132,8 @@ data class ProfileState(
     val tags: List<Tag>,
     val connections: List<Connection>,
     val people: List<Person>,
-    val links: List<FamilyLink>
+    val links: List<FamilyLink>,
+    val groups: GroupConnections = GroupConnections()
 )
 
 @HiltViewModel(assistedFactory = PersonViewModel.Factory::class)
@@ -132,7 +143,7 @@ constructor(
     @Assisted route: PersonRoute,
     private val people: PersonRepository,
     private val relationships: RelationshipRepository,
-    tagDao: TagDao,
+    private val tagDao: TagDao,
     private val photos: PhotoStore
 ) : ViewModel() {
     @AssistedFactory
@@ -141,33 +152,47 @@ constructor(
     }
 
     val state =
-        combine(people.details(route.id), tagDao.observeAll(), relationships.all(), people.people()) {
-                d,
-                tags,
-                allLinks,
-                all
-            ->
+        combine(
+            people.details(route.id),
+            tagDao.observeAll(),
+            relationships.all(),
+            people.people(),
+            combine(people.personTags(), tagDao.observeGroupLinks(), ::Pair)
+        ) { d, tags, allLinks, all, (personTags, groupLinks) ->
             d ?: return@combine null
             val byId = all.associateBy { it.id }
             val tagById = tags.associateBy { it.id }
-            ProfileState(
-                d,
-                d.tags.mapNotNull { tagById[it.tagId] },
-                allLinks.filter { it.personA == route.id || it.personB == route.id }.mapNotNull { r ->
+            val connections =
+                allLinks.filter {
+                    (it.personA == route.id || it.personB == route.id) && it.type != RelationType.NOT_KNOWS
+                }.mapNotNull { r ->
                     val otherId = if (r.personA == route.id) r.personB else r.personA
                     // Stored as "personA is <type> of personB", so personA's role is the type itself.
                     val type = if (r.personA == otherId) r.type else r.type.inverse
                     byId[otherId]?.let {
                         Connection(
                             it,
-                            roleLabel(type, r.status, r.customLabel, d.person, it.sex),
-                            RelationChoice(type, r.status, r.customLabel),
+                            roleLabel(type, r.status, it.sex),
+                            RelationChoice(type, r.status),
                             r
                         )
                     }
-                },
+                }
+            ProfileState(
+                d,
+                d.tags.mapNotNull { tagById[it.tagId] },
+                connections,
                 all,
-                allLinks.map { it.asFamilyLink() }
+                allLinks.map { it.asFamilyLink() },
+                groupConnections(
+                    route.id,
+                    tags,
+                    personTags,
+                    groupLinks,
+                    byId,
+                    connections.map { it.other.id }.toSet(),
+                    allLinks.filter { it.type == RelationType.NOT_KNOWS }.map { it.personA to it.personB }
+                )
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -178,7 +203,7 @@ constructor(
     suspend fun saveLink(other: Person, choice: RelationChoice, existing: Relationship?, also: List<Link> = emptyList()): String? {
         val me = state.value?.details?.person ?: return null
         val r = (existing ?: Relationship(personA = other.id, personB = me.id, type = choice.type))
-            .copy(personA = other.id, personB = me.id, type = choice.type, status = choice.status, customLabel = choice.label)
+            .copy(personA = other.id, personB = me.id, type = choice.type, status = choice.status)
         val problem = relationships.save(r)
         // Follow-ons were checked against existing links when offered; a clash now just skips that one.
         if (problem == null) also.forEach { relationships.save(Relationship(personA = it.from, personB = it.to, type = it.type)) }
@@ -194,6 +219,23 @@ constructor(
         viewModelScope.launch { relationships.delete(id) }
     }
 
+    /** Marks [other] and this person as not knowing each other, or undoes that. */
+    fun setApart(other: String, apart: Boolean) {
+        val id = state.value?.details?.person?.id ?: return
+        viewModelScope.launch {
+            if (apart) {
+                relationships.save(Relationship(personA = id, personB = other, type = RelationType.NOT_KNOWS))
+            } else {
+                relationships.unlink(id, other, RelationType.NOT_KNOWS)
+            }
+        }
+    }
+
+    fun removeGroupLink(tagId: String) {
+        val id = state.value?.details?.person?.id ?: return
+        viewModelScope.launch { tagDao.removeGroupLink(id, tagId) }
+    }
+
     fun delete(onDone: () -> Unit) {
         viewModelScope.launch {
             state.value?.details?.person?.let {
@@ -205,14 +247,13 @@ constructor(
     }
 }
 
-/** What someone is to [profile], in the words for their [sex] ("Mother"), or neutral ("Parent") when it isn't set. */
-internal fun roleLabel(type: RelationType, status: RelationStatus?, custom: String?, profile: Person, sex: Sex? = null): String {
+/** What someone is, in the words for their [sex] ("Mother"), or neutral ("Parent") when it isn't set. */
+internal fun roleLabel(type: RelationType, status: RelationStatus?, sex: Sex? = null): String {
     fun word(male: String, female: String, either: String) = when (sex) {
         Sex.MALE -> male
         Sex.FEMALE -> female
         null -> either
     }
-    val first = profile.displayName.substringBefore(' ')
     return when (type) {
         RelationType.PARENT -> word("Father", "Mother", "Parent")
         RelationType.CHILD -> word("Son", "Daughter", "Child")
@@ -222,8 +263,6 @@ internal fun roleLabel(type: RelationType, status: RelationStatus?, custom: Stri
         RelationType.ADOPTED_CHILD -> word("Adopted son", "Adopted daughter", "Adopted child")
         RelationType.PARENT_IN_LAW -> word("Father-in-law", "Mother-in-law", "Parent-in-law")
         RelationType.CHILD_IN_LAW -> word("Son-in-law", "Daughter-in-law", "Child-in-law")
-        RelationType.INTRODUCER -> "Introduced $first"
-        RelationType.INTRODUCED_BY -> "Introduced by $first"
         RelationType.SPOUSE ->
             when (status) {
                 RelationStatus.EX -> "Ex-partner"
@@ -234,10 +273,8 @@ internal fun roleLabel(type: RelationType, status: RelationStatus?, custom: Stri
         RelationType.HALF_SIBLING -> word("Half-brother", "Half-sister", "Half-sibling")
         RelationType.STEP_SIBLING -> word("Stepbrother", "Stepsister", "Step-sibling")
         RelationType.SIBLING_IN_LAW -> word("Brother-in-law", "Sister-in-law", "Sibling-in-law")
-        RelationType.FRIEND -> "Friend"
-        RelationType.COLLEAGUE -> "Colleague"
-        RelationType.CLASSMATE -> "Classmate"
-        RelationType.CUSTOM -> custom ?: "Connection"
+        RelationType.KNOWS -> "Knows"
+        RelationType.NOT_KNOWS -> "Doesn't know"
     }
 }
 
@@ -249,6 +286,7 @@ fun PersonScreen(
     onEdit: (String) -> Unit,
     onOpenPerson: (String) -> Unit,
     onAddPerson: (NewLink) -> Unit,
+    onOpenGroup: (String) -> Unit,
     startAdding: Boolean = false,
     startActivity: Boolean = false
 ) {
@@ -257,6 +295,7 @@ fun PersonScreen(
     // The sheet is open when this is non-null; Unit means adding, a Connection means editing it.
     var sheetFor by remember { mutableStateOf<Any?>(null) }
     var removing by remember { mutableStateOf<Connection?>(null) }
+    var removingGroup by remember { mutableStateOf<Tag?>(null) }
     // 0 About, 1 Connections, 2 Activity.
     var tab by rememberSaveable {
         mutableIntStateOf(
@@ -280,7 +319,10 @@ fun PersonScreen(
         }
     }
     val s = state
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column {
                 TopAppBar(
@@ -376,33 +418,84 @@ fun PersonScreen(
                 return@Column
             }
             if (tab == 1) {
-                if (s.connections.isEmpty()) Empty("No connections yet.")
-                Section(null) {
-                    s.connections.forEach { c ->
-                        var menu by remember { mutableStateOf(false) }
-                        ListItem(
-                            headlineContent = { Text(c.other.displayName) },
-                            supportingContent = { Text(c.role) },
-                            leadingContent = { Avatar(c.other, 40.dp) },
-                            trailingContent = {
-                                Box {
-                                    IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Options for ${c.other.displayName}") }
-                                    DropdownMenu(menu, { menu = false }) {
-                                        DropdownMenuItem({ Text("Change relation") }, {
-                                            menu = false
-                                            sheetFor = c
-                                        })
-                                        DropdownMenuItem({ Text("Remove link") }, {
-                                            menu = false
-                                            removing = c
-                                        })
-                                    }
+                val g = s.groups
+                val (family, knows) = s.connections.partition { it.choice.type.isFamily }
+                if (s.connections.isEmpty() && g.linked.isEmpty() && g.people.isEmpty() && g.groups.isEmpty()) {
+                    Empty("No connections yet.")
+                }
+                @Composable
+                fun ConnectionRow(c: Connection) {
+                    var menu by remember { mutableStateOf(false) }
+                    ListItem(
+                        headlineContent = { Text(c.other.displayName) },
+                        supportingContent = { Text(c.role) },
+                        leadingContent = { Avatar(c.other, 40.dp) },
+                        trailingContent = {
+                            Box {
+                                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Options for ${c.other.displayName}") }
+                                DropdownMenu(menu, { menu = false }) {
+                                    DropdownMenuItem({ Text("Change relation") }, {
+                                        menu = false
+                                        sheetFor = c
+                                    })
+                                    DropdownMenuItem({ Text("Remove link") }, {
+                                        menu = false
+                                        removing = c
+                                    })
                                 }
-                            },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clickable { onOpenPerson(c.other.id) }
-                        )
+                            }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { onOpenPerson(c.other.id) }
+                    )
+                }
+                if (family.isNotEmpty()) {
+                    Heading("Family")
+                    Section(null) { family.forEach { key(it.link.id) { ConnectionRow(it) } } }
+                }
+                if (knows.isNotEmpty() || g.linked.isNotEmpty()) {
+                    Heading("Knows")
+                    Section(null) {
+                        knows.forEach { key(it.link.id) { ConnectionRow(it) } }
+                        g.linked.forEach { (t, n) ->
+                            GroupRow(t, "Everyone in ${t.name}", people(n), { onOpenGroup(t.id) }) {
+                                IconButton({ removingGroup = t }) { Icon(Icons.Default.Close, "Remove link to ${t.name}") }
+                            }
+                        }
                     }
+                }
+                if (g.people.isNotEmpty() || g.groups.isNotEmpty()) {
+                    Heading("Through groups")
+                    Section(null) {
+                        g.people.forEach { (other, why) ->
+                            ListItem(
+                                headlineContent = { Text(other.displayName) },
+                                supportingContent = { Text(why) },
+                                leadingContent = { Avatar(other, 40.dp) },
+                                trailingContent = {
+                                    IconButton({
+                                        viewModel.setApart(other.id, true)
+                                        scope.launch {
+                                            snackbar.currentSnackbarData?.dismiss()
+                                            val msg = "${p.displayName} and ${other.displayName} don't know each other"
+                                            if (snackbar.showSnackbar(msg, "Undo", duration = SnackbarDuration.Long) ==
+                                                SnackbarResult.ActionPerformed
+                                            ) {
+                                                viewModel.setApart(other.id, false)
+                                            }
+                                        }
+                                    }) { Icon(Icons.Default.Close, "${other.displayName} doesn't know ${p.displayName}") }
+                                },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clickable { onOpenPerson(other.id) }
+                            )
+                        }
+                        g.groups.forEach { (t, n) ->
+                            GroupRow(t, t.name, if (n == 1) "1 other person" else "$n other people", { onOpenGroup(t.id) }) {}
+                        }
+                    }
+                }
+                Section(null) {
                     ListItem(
                         headlineContent = { Text("Add connection") },
                         leadingContent = { Icon(Icons.Default.Add, null, Modifier.size(40.dp).padding(8.dp)) },
@@ -486,7 +579,7 @@ fun PersonScreen(
             editing,
             onSave = { other, choice, sex, also ->
                 if (other == null) {
-                    onAddPerson(NewLink(s.details.person.id, choice.type, choice.status, choice.label, sex, also))
+                    onAddPerson(NewLink(s.details.person.id, choice.type, choice.status, sex, also))
                     null
                 } else {
                     viewModel.saveLink(other, choice, editing?.link, also)
@@ -500,6 +593,20 @@ fun PersonScreen(
             logging = false
             editingLog = null
         }, editingLog)
+    }
+    removingGroup?.let { t ->
+        AlertDialog(
+            onDismissRequest = { removingGroup = null },
+            title = { Text("Remove link to ${t.name}?") },
+            text = { Text("They'll no longer count as knowing everyone in ${t.name}. Nobody leaves the group.") },
+            confirmButton = {
+                TextButton({
+                    viewModel.removeGroupLink(t.id)
+                    removingGroup = null
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton({ removingGroup = null }) { Text("Cancel") } }
+        )
     }
     removing?.let { c ->
         AlertDialog(
@@ -546,6 +653,26 @@ private fun formatDate(d: ImportantDate) = listOfNotNull(
     Month.of(d.month).getDisplayName(TextStyle.FULL, Locale.getDefault()),
     d.year?.toString()
 ).joinToString(" ")
+
+private fun people(n: Int) = if (n == 1) "1 person" else "$n people"
+
+@Composable
+private fun Heading(text: String) = Text(
+    text,
+    Modifier.padding(start = 4.dp, top = 8.dp),
+    style = MaterialTheme.typography.titleSmall,
+    fontWeight = FontWeight.SemiBold
+)
+
+@Composable
+private fun GroupRow(tag: Tag, title: String, subtitle: String, onClick: () -> Unit, trailing: @Composable () -> Unit) = ListItem(
+    headlineContent = { Text(title) },
+    supportingContent = { Text(subtitle) },
+    leadingContent = { Box(Modifier.size(40.dp).padding(12.dp).clip(CircleShape).background(Color(tag.color))) },
+    trailingContent = trailing,
+    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    modifier = Modifier.clickable(onClick = onClick)
+)
 
 @Composable
 private fun Section(title: String?, content: @Composable () -> Unit) {

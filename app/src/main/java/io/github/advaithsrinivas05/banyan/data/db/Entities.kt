@@ -111,7 +111,6 @@ data class Relationship(
     val personA: String,
     val personB: String,
     val type: RelationType,
-    val customLabel: String? = null,
     val status: RelationStatus? = null,
     val startDate: String? = null,
     val endDate: String? = null
@@ -119,7 +118,7 @@ data class Relationship(
 
 fun Relationship.asFamilyLink() = FamilyLink(personA, personB, type, ex = status == RelationStatus.EX || status == RelationStatus.DIVORCED)
 
-/** Colour is ARGB. Deleting a tag deletes its sub-tags. */
+/** Colour is ARGB. Deleting a tag deletes its sub-tags. [everyoneKnows] means its members all know each other. */
 @Entity(
     tableName = "tag",
     foreignKeys = [ForeignKey(Tag::class, ["id"], ["parentTagId"], onDelete = ForeignKey.CASCADE)],
@@ -130,8 +129,22 @@ data class Tag(
     val name: String,
     val color: Int,
     val parentTagId: String? = null,
-    val isSystem: Boolean = false
+    val isSystem: Boolean = false,
+    // On by default; single pairs can still be marked as not knowing each other.
+    @ColumnInfo(defaultValue = "1") val everyoneKnows: Boolean = true
 )
+
+/** [personId] knows everyone in the tag, its sub-tags included. */
+@Entity(
+    tableName = "group_link",
+    primaryKeys = [PERSON_FK, "tagId"],
+    foreignKeys = [
+        ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE),
+        ForeignKey(Tag::class, ["id"], ["tagId"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index("tagId")]
+)
+data class GroupLink(val personId: String, val tagId: String)
 
 @Entity(
     tableName = "person_tag",

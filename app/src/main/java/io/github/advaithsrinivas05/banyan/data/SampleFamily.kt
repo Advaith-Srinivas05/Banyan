@@ -16,9 +16,7 @@ import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.RelationType.ADOPTIVE_PARENT
-import io.github.advaithsrinivas05.banyan.domain.RelationType.COLLEAGUE
-import io.github.advaithsrinivas05.banyan.domain.RelationType.FRIEND
-import io.github.advaithsrinivas05.banyan.domain.RelationType.INTRODUCER
+import io.github.advaithsrinivas05.banyan.domain.RelationType.KNOWS
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SIBLING
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SPOUSE
@@ -42,8 +40,9 @@ constructor(private val db: BanyanDatabase, private val photos: PhotoStore) {
             val friends = Tag(name = "Friends", color = 0xFF5C8D89.toInt())
             val college = Tag(name = "College", color = 0xFF7E57C2.toInt(), parentTagId = friends.id)
             val work = Tag(name = "Work", color = 0xFF4E7AC7.toInt())
+            val climbing = Tag(name = "Climbing", color = 0xFF3F7A3B.toInt())
             val inLaws = Tag(name = "In-laws", color = 0xFFC48A3A.toInt(), parentTagId = FAMILY_TAG_ID)
-            listOf(friends, college, work, inLaws).forEach { tags.upsert(it) }
+            listOf(friends, college, work, climbing, inLaws).forEach { tags.upsert(it) }
 
             suspend fun add(
                 first: String,
@@ -77,12 +76,19 @@ constructor(private val db: BanyanDatabase, private val photos: PhotoStore) {
             val mum = add("Lakshmi", "Rao", family, Triple(19, 11, 1966), "+91 98450 33333")
             val grandma = add("Kamala", "Rao", family, Triple(5, 1, 1938), isDeceased = true)
             val sister = add("Meera", "Rao", family, Triple(23, 8, 1998), "+91 98450 44444")
-            val wife = add("Priya", "Rao", family, Triple(9, 12, 1995), "+91 98450 55555")
+            val wife = add("Priya", "Rao", family + friends.id, Triple(9, 12, 1995), "+91 98450 55555")
             val daughter = add("Anika", "Rao", family, Triple(30, 4, 2023))
             val fatherInLaw = add("Suresh", "Iyer", family + inLaws.id, Triple(17, 6, 1960), "+91 98450 66666")
             val kabir = add("Kabir", "Shah", listOf(friends.id, college.id), Triple(1, 10, 1994), "+91 98450 77777")
             val sam = add("Sam", "Thomas", listOf(friends.id), phone = "+91 98450 88888")
             val neha = add("Neha", "Gupta", listOf(work.id), Triple(11, 2, null), "+91 98450 99999")
+            // Friends who overlap across groups, so the groups map has something to show.
+            add("Rohan", "Mehta", listOf(college.id, work.id))
+            add("Isha", "Nair", listOf(work.id, climbing.id))
+            add("Tara", "Sen", listOf(friends.id, climbing.id))
+            add("Dev", "Kapoor", listOf(climbing.id))
+            add("Zara", "Khan", listOf(college.id))
+            add("Omar", "Ali", listOf(work.id))
 
             listOf(
                 Triple(dad, mum, SPOUSE),
@@ -96,10 +102,8 @@ constructor(private val db: BanyanDatabase, private val photos: PhotoStore) {
                 Triple(me, daughter, PARENT),
                 Triple(wife, daughter, PARENT),
                 Triple(fatherInLaw, wife, PARENT),
-                Triple(me, kabir, FRIEND),
-                Triple(kabir, sam, INTRODUCER),
-                Triple(me, sam, FRIEND),
-                Triple(me, neha, COLLEAGUE)
+                Triple(kabir, sam, KNOWS),
+                Triple(sam, neha, KNOWS)
             ).forEach { (a, b, type: RelationType) ->
                 check(links.save(Relationship(personA = a, personB = b, type = type)) == null) { "Bad sample link $a $type $b" }
             }

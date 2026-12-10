@@ -107,6 +107,8 @@ import kotlin.math.min
 import kotlinx.coroutines.launch
 
 private val CardsIcon = strokeIcon("Cards", "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z")
+internal val LinkIcon =
+    strokeIcon("Link people", "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1")
 private val MapIcon =
     strokeIcon("Map", "M14 10a5 5 0 1 1-10 0a5 5 0 1 1 10 0M20 10a5 5 0 1 1-10 0a5 5 0 1 1 10 0M17 15a5 5 0 1 1-10 0a5 5 0 1 1 10 0")
 

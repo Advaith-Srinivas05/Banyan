@@ -8,6 +8,7 @@ import androidx.room3.Query
 import androidx.room3.Relation
 import androidx.room3.Transaction
 import androidx.room3.Upsert
+import io.github.advaithsrinivas05.banyan.domain.RelationType
 import kotlinx.coroutines.flow.Flow
 
 /** A person with every multi-value field; saved and loaded as one unit by the edit form. */
@@ -148,6 +149,9 @@ interface RelationshipDao {
 
     @Query("DELETE FROM relationship WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("DELETE FROM relationship WHERE type = :type AND ((personA = :a AND personB = :b) OR (personA = :b AND personB = :a))")
+    suspend fun deleteBetween(a: String, b: String, type: RelationType)
 }
 
 @Dao
@@ -173,6 +177,15 @@ interface TagDao {
 
     @Query("DELETE FROM person_tag WHERE personId = :personId AND tagId = :tagId")
     suspend fun removeMember(personId: String, tagId: String)
+
+    @Query("SELECT * FROM group_link")
+    fun observeGroupLinks(): Flow<List<GroupLink>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addGroupLink(link: GroupLink)
+
+    @Query("DELETE FROM group_link WHERE personId = :personId AND tagId = :tagId")
+    suspend fun removeGroupLink(personId: String, tagId: String)
 }
 
 /** When someone was last talked to. */

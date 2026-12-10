@@ -45,7 +45,6 @@ data class NewLink(
     val to: String,
     val type: RelationType,
     val status: RelationStatus? = null,
-    val label: String? = null,
     val sex: Sex? = null,
     val also: List<Link> = emptyList()
 )

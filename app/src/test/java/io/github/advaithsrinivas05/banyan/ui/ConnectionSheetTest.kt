@@ -4,7 +4,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
@@ -75,15 +74,12 @@ class ConnectionSheetTest {
     }
 
     @Test
-    fun customNeedsALabelAndShowsErrors() {
+    fun knowsIsTheNonFamilyChoiceAndErrorsShow() {
         show(error = "They're already linked this way.")
         composeRule.onNodeWithText("New person").performClick()
-        composeRule.onNodeWithText("Custom").performScrollTo().performClick()
-        composeRule.onNodeWithText("Next").performClick()
-        assertEquals(null, saved)
-        composeRule.onNodeWithText("Label, for example Godmother").performScrollTo().performTextInput(" Godmother ")
+        composeRule.onNodeWithText("Knows").performScrollTo().performClick()
         composeRule.onNodeWithText("Next").performClick()
         composeRule.onNodeWithText("They're already linked this way.").assertExists()
-        assertEquals(null to RelationChoice(RelationType.CUSTOM, label = "Godmother"), saved)
+        assertEquals(null to RelationChoice(RelationType.KNOWS), saved)
     }
 }

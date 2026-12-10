@@ -12,7 +12,7 @@ import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.Fold
-import io.github.advaithsrinivas05.banyan.domain.RelationType.FRIEND
+import io.github.advaithsrinivas05.banyan.domain.RelationType.KNOWS
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeMode
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeViewModel
@@ -69,7 +69,7 @@ class TreeViewModelTest {
         listOf(
             Relationship(personA = mom.id, personB = me.id, type = PARENT),
             Relationship(personA = mom.id, personB = older.id, type = PARENT),
-            Relationship(personA = me.id, personB = pal.id, type = FRIEND)
+            Relationship(personA = me.id, personB = pal.id, type = KNOWS)
         ).forEach { links.save(it) }
 
         val state = TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao()).state.filterNotNull().first()

@@ -50,13 +50,8 @@ import io.github.advaithsrinivas05.banyan.domain.RelationType.ADOPTED_CHILD
 import io.github.advaithsrinivas05.banyan.domain.RelationType.ADOPTIVE_PARENT
 import io.github.advaithsrinivas05.banyan.domain.RelationType.CHILD
 import io.github.advaithsrinivas05.banyan.domain.RelationType.CHILD_IN_LAW
-import io.github.advaithsrinivas05.banyan.domain.RelationType.CLASSMATE
-import io.github.advaithsrinivas05.banyan.domain.RelationType.COLLEAGUE
-import io.github.advaithsrinivas05.banyan.domain.RelationType.CUSTOM
-import io.github.advaithsrinivas05.banyan.domain.RelationType.FRIEND
 import io.github.advaithsrinivas05.banyan.domain.RelationType.HALF_SIBLING
-import io.github.advaithsrinivas05.banyan.domain.RelationType.INTRODUCED_BY
-import io.github.advaithsrinivas05.banyan.domain.RelationType.INTRODUCER
+import io.github.advaithsrinivas05.banyan.domain.RelationType.KNOWS
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT_IN_LAW
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SIBLING
@@ -73,8 +68,8 @@ import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import kotlinx.coroutines.launch
 
-/** How the other person relates to the profile: the type from their side, plus ex status or a custom label. */
-data class RelationChoice(val type: RelationType, val status: RelationStatus? = null, val label: String? = null)
+/** How the other person relates to the profile: the type from their side, plus ex status. */
+data class RelationChoice(val type: RelationType, val status: RelationStatus? = null)
 
 private val choiceGroups =
     listOf(
@@ -84,7 +79,7 @@ private val choiceGroups =
                 .plus(listOf(PARENT_IN_LAW, CHILD_IN_LAW, SIBLING_IN_LAW))
                 .map { RelationChoice(it) }
                 .plus(listOf(RelationChoice(SPOUSE, RelationStatus.EX), RelationChoice(SPOUSE, RelationStatus.DIVORCED))),
-        "Other" to listOf(FRIEND, COLLEAGUE, CLASSMATE, INTRODUCER, INTRODUCED_BY, CUSTOM).map { RelationChoice(it) }
+        "Not family" to listOf(RelationChoice(KNOWS))
     )
 
 /**
@@ -107,8 +102,7 @@ fun ConnectionSheet(
     var other by remember { mutableStateOf(editing?.other) }
     var isNew by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var choice by remember { mutableStateOf(editing?.choice?.let { if (it.type == CUSTOM) it.copy(label = null) else it }) }
-    var custom by remember { mutableStateOf(editing?.choice?.label.orEmpty()) }
+    var choice by remember { mutableStateOf(editing?.choice) }
     var error by remember { mutableStateOf<String?>(null) }
     var newSex by remember { mutableStateOf<Sex?>(null) }
     // Follow-on links whose tick the user flipped from its default.
@@ -151,7 +145,7 @@ fun ConnectionSheet(
                     if (isNew) SexPicker(newSex, { newSex = it })
                 }
                 val otherSex = other?.sex ?: newSex
-                val picked = choice?.let { if (it.type == CUSTOM) it.copy(label = custom.trim().ifEmpty { null }) else it }
+                val picked = choice
                 // Only when adding a current relation; changing an existing one never adds others.
                 val suggestions =
                     if (editing != null || picked == null || picked.status != null) {
@@ -176,32 +170,10 @@ fun ConnectionSheet(
                                         choice = c
                                         error = null
                                     },
-                                    label = {
-                                        Text(
-                                            if (c.type ==
-                                                CUSTOM
-                                            ) {
-                                                "Custom"
-                                            } else {
-                                                roleLabel(c.type, c.status, null, profile, otherSex)
-                                            }
-                                        )
-                                    }
+                                    label = { Text(roleLabel(c.type, c.status, otherSex)) }
                                 )
                             }
                         }
-                    }
-                    if (choice?.type == CUSTOM) {
-                        OutlinedTextField(
-                            custom,
-                            {
-                                custom = it
-                                error = null
-                            },
-                            Modifier.fillMaxWidth(),
-                            label = { Text("Label, for example Godmother") },
-                            singleLine = true
-                        )
                     }
                     if (suggestions.isNotEmpty()) {
                         Text("Also", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -215,7 +187,7 @@ fun ConnectionSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(ticked, null)
-                                Text(describe(sug.link, profile, byId, otherSex), Modifier.padding(start = 8.dp))
+                                Text(describe(sug.link, byId, otherSex), Modifier.padding(start = 8.dp))
                             }
                         }
                     }
@@ -230,7 +202,7 @@ fun ConnectionSheet(
                         }
                     },
                     Modifier.fillMaxWidth(),
-                    enabled = picked != null && (picked.type != CUSTOM || picked.label != null),
+                    enabled = picked != null,
                     colors = accentButtonColors()
                 ) { Text(if (isNew) "Next" else "Save") }
             }
@@ -241,10 +213,10 @@ fun ConnectionSheet(
 private fun Set<Link>.symmetricToggle(l: Link) = if (l in this) this - l else this + l
 
 /** "Lakshmi is Meera's mother", naming the person being added "the new person". */
-private fun describe(link: Link, profile: Person, byId: Map<String, Person>, newSex: Sex?): String {
+private fun describe(link: Link, byId: Map<String, Person>, newSex: Sex?): String {
     fun name(id: String) = if (id == NEW_PERSON) "the new person" else byId[id]?.displayName?.substringBefore(' ').orEmpty()
     val sex = if (link.from == NEW_PERSON) newSex else byId[link.from]?.sex
-    val role = roleLabel(link.type, null, null, profile, sex).lowercase()
+    val role = roleLabel(link.type, null, sex).lowercase()
     return "${name(link.from).replaceFirstChar { it.uppercase() }} is ${name(link.to)}'s $role"
 }
 
