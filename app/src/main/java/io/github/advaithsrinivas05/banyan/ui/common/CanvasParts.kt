@@ -6,20 +6,25 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +51,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
@@ -55,6 +62,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import java.io.File
 import kotlin.math.min
 
@@ -146,5 +154,28 @@ fun ToolItem(
             overflow = TextOverflow.Ellipsis
         )
         if (closable) Icon(Icons.Default.Close, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+    }
+}
+
+/** A view option in a peek sheet, like showing only someone's descendants; [on] means it's in effect and tapping undoes it. */
+class Tile(val icon: ImageVector, val label: String, val on: Boolean, val run: () -> Unit)
+
+@Composable
+fun RowScope.TileButton(t: Tile, onClick: () -> Unit) = Surface(
+    onClick,
+    Modifier.weight(1f).height(84.dp).semantics { selected = t.on },
+    shape = RoundedCornerShape(16.dp),
+    color = if (t.on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+    border = if (t.on) BorderStroke(2.dp, LocalContrast.current.accentFill) else null
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(t.icon, null)
+        Text(
+            t.label,
+            Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (t.on) FontWeight.SemiBold else null,
+            textAlign = TextAlign.Center
+        )
     }
 }

@@ -55,10 +55,21 @@ constructor(@ApplicationContext context: Context) {
         reminders.value = on
     }
 
+    private val linkHint = MutableStateFlow(prefs.getBoolean(LINK_HINT_SEEN, false))
+
+    /** Whether the groups map's how-to-link card has been dismissed. */
+    val linkHintSeen: StateFlow<Boolean> = linkHint
+
+    fun setLinkHintSeen() {
+        prefs.edit { putBoolean(LINK_HINT_SEEN, true) }
+        linkHint.value = true
+    }
+
     private companion object {
         const val THEME = "theme"
         const val KEEP_IN_TOUCH = "keep_in_touch_reminders"
         const val GROUPS_MAP = "groups_map"
         const val HIDDEN_GROUPS = "hidden_groups"
+        const val LINK_HINT_SEEN = "link_hint_seen"
     }
 }

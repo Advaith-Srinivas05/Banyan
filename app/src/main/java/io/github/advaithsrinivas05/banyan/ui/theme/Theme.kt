@@ -49,7 +49,11 @@ private val EspressoLight =
         surfaceContainerHigh = Color(0xFFF9F2EA),
         surfaceContainerHighest = Color(0xFFE5D6C6),
         outline = Color(0xFFB59D88),
-        outlineVariant = Color(0xFFDCC9B5)
+        outlineVariant = Color(0xFFDCC9B5),
+        // Snackbars and the link-mode bar.
+        inverseSurface = Color(0xFF3E2A1C),
+        inverseOnSurface = Color(0xFFFFFBF7),
+        inversePrimary = Color(0xFFE7D3BF)
     )
 
 // Cocoa pages with lifted cards. Accent text is white; sage is kept for fills (see Contrast).
@@ -80,7 +84,10 @@ private val EspressoDark =
         surfaceContainerHigh = Color(0xFF57483D),
         surfaceContainerHighest = Color(0xFF65564B),
         outline = Color(0xFF86776C),
-        outlineVariant = Color(0xFF65564B)
+        outlineVariant = Color(0xFF65564B),
+        inverseSurface = Color(0xFFFFFAF5),
+        inverseOnSurface = Color(0xFF35251A),
+        inversePrimary = Color(0xFF6F4E37)
     )
 
 @Immutable

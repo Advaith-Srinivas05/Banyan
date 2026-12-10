@@ -2,7 +2,6 @@ package io.github.advaithsrinivas05.banyan.ui.tree
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -12,14 +11,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
@@ -63,19 +60,16 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
@@ -91,6 +85,8 @@ import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.ui.common.Camera
 import io.github.advaithsrinivas05.banyan.ui.common.FemaleIcon
 import io.github.advaithsrinivas05.banyan.ui.common.MaleIcon
+import io.github.advaithsrinivas05.banyan.ui.common.Tile
+import io.github.advaithsrinivas05.banyan.ui.common.TileButton
 import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
 import io.github.advaithsrinivas05.banyan.ui.common.centred
 import io.github.advaithsrinivas05.banyan.ui.common.initials
@@ -423,29 +419,6 @@ private fun PeekSheet(
                 }
             }
         }
-    }
-}
-
-/** A tree option in the peek sheet; [on] means it's in effect and tapping undoes it. */
-private class Tile(val icon: ImageVector, val label: String, val on: Boolean, val run: () -> Unit)
-
-@Composable
-private fun RowScope.TileButton(t: Tile, onClick: () -> Unit) = Surface(
-    onClick,
-    Modifier.weight(1f).height(84.dp).semantics { selected = t.on },
-    shape = RoundedCornerShape(16.dp),
-    color = if (t.on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-    border = if (t.on) BorderStroke(2.dp, LocalContrast.current.accentFill) else null
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(t.icon, null)
-        Text(
-            t.label,
-            Modifier.padding(top = 6.dp),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (t.on) FontWeight.SemiBold else null,
-            textAlign = TextAlign.Center
-        )
     }
 }
 

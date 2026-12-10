@@ -4,17 +4,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.AppSettings
-import io.github.advaithsrinivas05.banyan.data.db.LayoutPosition
-import io.github.advaithsrinivas05.banyan.data.db.LayoutPositionDao
+import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
+import io.github.advaithsrinivas05.banyan.data.db.GroupLink
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
+import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.GroupRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
-import io.github.advaithsrinivas05.banyan.domain.Point
-import io.github.advaithsrinivas05.banyan.domain.layoutGroups
+import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.Knows
+import io.github.advaithsrinivas05.banyan.domain.RelationType
+import io.github.advaithsrinivas05.banyan.domain.VennLayout
+import io.github.advaithsrinivas05.banyan.domain.layoutVenn
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
@@ -25,31 +30,36 @@ import kotlinx.coroutines.launch
 /** A top-level group with everyone in it or in one of its [subs]. */
 data class GroupCard(val tag: Tag, val members: List<Person>, val subs: List<Tag>)
 
-/** A soft blob drawn around [members]; [sub] blobs are smaller and sit inside their parent's. */
-data class Blob(val tag: Tag, val members: List<String>, val sub: Boolean)
-
 /**
- * The groups map. [positions] are layout spots in units where 1 is the closest two people sit; [saved] are dragged
- * spots that take over from them. [colors] is each person's bubble colour.
+ * The groups map. [people] is everyone by id, seated or not, so people leaving the map can fade out. [groupsOf] is
+ * each seated person's groups as drawn, biggest first; [colors] is the bubble colour of people in one group (or one
+ * group and its sub-group), others stay neutral. [knows] and [groupLinks] are the links drag-to-link toggles. [focus] is the person whose groups are shown alone, [also] the
+ * people they know outside those groups.
  */
 data class GroupsMap(
-    val meId: String,
     val people: Map<String, Person>,
-    val positions: Map<String, Point>,
-    val saved: Map<String, Point>,
-    val blobs: List<Blob>,
+    val layout: VennLayout,
+    val tags: Map<String, Tag>,
+    val groupsOf: Map<String, List<String>>,
     val colors: Map<String, Int>,
+    val knows: Set<Pair<String, String>>,
+    val groupLinks: Set<Pair<String, String>>,
+    val familyIds: Set<String>,
     val groups: List<Tag>,
-    val hidden: Set<String>
-) {
-    fun at(id: String) = saved[id] ?: positions.getValue(id)
-}
+    val hidden: Set<String>,
+    val focus: String? = null,
+    val also: List<String> = emptyList()
+)
 
-const val GROUPS_VIEW = "groups"
+internal class Base(
+    val people: List<Person>,
+    val tags: List<Tag>,
+    val links: List<PersonTag>,
+    val relationships: List<Relationship>,
+    val groupLinks: List<GroupLink>
+)
 
-private class Base(val people: List<Person>, val tags: List<Tag>, val links: List<PersonTag>)
-
-/** Groups listed Family first, then by name. */
+/** Top-level groups, Family first, then by name. */
 internal fun List<Tag>.topLevel() = filter { it.parentTagId == null }.sortedWith(compareBy({ !it.isSystem }, { it.name.lowercase() }))
 
 @HiltViewModel
@@ -58,14 +68,17 @@ class GroupsViewModel
 constructor(
     private val people: PersonRepository,
     private val groups: GroupRepository,
-    private val settings: AppSettings,
-    private val positionDao: LayoutPositionDao
+    private val relationships: RelationshipRepository,
+    private val settings: AppSettings
 ) : ViewModel() {
     val showMap = settings.groupsMap
 
     fun setMap(on: Boolean) = settings.setGroupsMap(on)
 
-    private val base = combine(people.people(), groups.all(), people.personTags()) { p, t, l -> Base(p, t, l) }
+    private val base =
+        combine(people.people(), groups.all(), people.personTags(), relationships.all(), groups.groupLinks()) { p, t, l, r, g ->
+            Base(p, t, l, r, g)
+        }
 
     val cards =
         base.map { b ->
@@ -74,43 +87,20 @@ constructor(
                 val subs = b.tags.filter { it.parentTagId == t.id }.sortedBy { it.name.lowercase() }
                 val ids = (listOf(t) + subs).flatMap { inTag[it.id].orEmpty() }.toSet()
                 GroupCard(t, b.people.filter { it.id in ids }, subs)
-            }
+            }.sortedWith(compareBy({ !it.tag.isSystem }, { -it.members.size }))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val focused = MutableStateFlow<String?>(null)
+
+    /** Shows only [id]'s groups, or every group again when null. */
+    fun focus(id: String?) {
+        focused.value = id
+    }
+
     val map =
-        combine(base, settings.hiddenGroups, positionDao.observe(GROUPS_VIEW)) { b, hidden, saved ->
-            val me = b.people.firstOrNull { it.isMe } ?: return@combine null
-            val tagById = b.tags.associateBy { it.id }
-            fun shown(t: Tag): Boolean = t.id !in hidden && (t.parentTagId == null || tagById[t.parentTagId]?.let(::shown) == true)
-            val visible = b.tags.filter(::shown).associateBy { it.id }
-            val parentOf = visible.values.mapNotNull { t -> t.parentTagId?.let { t.id to it } }.toMap()
-            val byPerson = b.links.filter { it.tagId in visible }.groupBy({ it.personId }, { it.tagId })
-            // The list is in name order, so the layout's sunflowers fill in that order and stay put between runs.
-            val groupsOf = b.people.mapNotNull { p -> byPerson[p.id]?.let { p.id to it.toSet() } }.toMap()
-            val positions = layoutGroups(me.id, groupsOf, parentOf)
-            // A bubble takes the colour of its smallest group, the one that says most about the person.
-            val size = groupsOf.values.flatten().groupingBy { it }.eachCount()
-            val colors = groupsOf.mapValues { (_, gs) -> visible.getValue(gs.minWith(compareBy({ size[it] }, { it }))).color }
-            // You sit in the middle of everyone, so no blob reaches out to you.
-            val blobs = visible.values.sortedBy { it.parentTagId != null }.map { t ->
-                val ids = if (t.parentTagId == null) {
-                    groupsOf.filterValues { gs -> gs.any { it == t.id || parentOf[it] == t.id } }.keys
-                } else {
-                    groupsOf.filterValues { t.id in it }.keys
-                }
-                Blob(t, ids.filter { it != me.id }, t.parentTagId != null)
-            }.filter { it.members.isNotEmpty() }
-            GroupsMap(
-                me.id,
-                b.people.filter { it.id in positions }.associateBy { it.id },
-                positions,
-                saved.filter { it.personId in positions }.associate { it.personId to Point(it.x, it.y) },
-                blobs,
-                colors,
-                b.tags.topLevel(),
-                hidden
-            )
-        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        combine(base, settings.hiddenGroups, focused) { b, hidden, f -> groupsMap(b, hidden, f) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun details(id: String) = people.details(id)
 
@@ -121,15 +111,108 @@ constructor(
 
     fun showAll() = settings.setHiddenGroups(emptySet())
 
-    fun move(id: String, at: Point) {
-        viewModelScope.launch { positionDao.upsert(LayoutPosition(id, GROUPS_VIEW, at.x, at.y)) }
+    val linkHintSeen = settings.linkHintSeen
+
+    fun dismissLinkHint() = settings.setLinkHintSeen()
+
+    /** Links or unlinks two people as knowing each other. */
+    fun setKnows(a: String, b: String, on: Boolean) {
+        viewModelScope.launch {
+            if (on) {
+                relationships.save(
+                    Relationship(personA = a, personB = b, type = RelationType.KNOWS)
+                )
+            } else {
+                relationships.unlink(a, b, RelationType.KNOWS)
+            }
+        }
     }
 
-    fun resetPositions() {
-        viewModelScope.launch { positionDao.reset(GROUPS_VIEW) }
+    /** Marks [a] and [b] as not knowing each other, or undoes that. */
+    fun setApart(a: String, b: String, on: Boolean) {
+        viewModelScope.launch {
+            if (on) {
+                relationships.save(Relationship(personA = a, personB = b, type = RelationType.NOT_KNOWS))
+            } else {
+                relationships.unlink(a, b, RelationType.NOT_KNOWS)
+            }
+        }
+    }
+
+    /** Marks [personId] as knowing everyone in [tagId], or not. */
+    fun setGroupLink(personId: String, tagId: String, on: Boolean) {
+        viewModelScope.launch { if (on) groups.linkToGroup(personId, tagId) else groups.unlinkFromGroup(personId, tagId) }
     }
 
     fun create(name: String, color: Int, parentId: String?) {
         viewModelScope.launch { groups.save(Tag(name = name, color = color, parentTagId = parentId)) }
     }
+}
+
+/**
+ * Builds the map from the data: groups not [hidden] and not Family, sub-groups nested one level (deeper ones count as
+ * their level-one ancestor), Me left out. With a [focus] who's on the map, only their groups and the people they know.
+ */
+internal fun groupsMap(b: Base, hidden: Set<String>, focus: String?): GroupsMap {
+    val tagById = b.tags.associateBy { it.id }
+    fun inFamily(t: Tag): Boolean = t.id == FAMILY_TAG_ID || tagById[t.parentTagId]?.let(::inFamily) == true
+    fun shown(t: Tag): Boolean = t.id !in hidden && (t.parentTagId == null || tagById[t.parentTagId]?.let(::shown) == true)
+    fun drawn(t: Tag): Tag = tagById[t.parentTagId]?.let { p -> if (p.parentTagId == null) t else drawn(p) } ?: t
+    val visible = b.tags.filter { shown(it) && !inFamily(it) }.associateBy { it.id }
+    val byName = compareBy<Tag> { it.name.lowercase() }
+    val parentOf = visible.values.mapNotNull { t -> t.parentTagId?.takeIf { tagById[it]?.parentTagId == null }?.let { t.id to it } }.toMap()
+    val me = b.people.firstOrNull { it.isMe }?.id
+    val byPerson = b.links.filter {
+        it.tagId in visible && it.personId != me
+    }.groupBy({ it.personId }, { drawn(visible.getValue(it.tagId)) })
+    // A sub-group's members count in its parent too, as they do on the cards.
+    val size = byPerson.values.flatMap { gs -> gs.flatMap { listOfNotNull(it.id, parentOf[it.id]) }.distinct() }
+        .groupingBy { it }.eachCount()
+    // The list is in name order, so the layout is the same for the same people. Biggest group first: it has the most
+    // room for someone who has to be tethered.
+    val groupsOf = b.people.mapNotNull { p ->
+        val gs = byPerson[p.id]?.distinct() ?: return@mapNotNull null
+        p.id to gs.sortedWith(compareByDescending<Tag> { size[it.id] }.then(byName)).map { it.id }
+    }.toMap()
+    val names = visible.values.filter { drawn(it) == it }.sortedWith(byName).associate { it.id to it.name }
+    val pairs = { type: RelationType -> b.relationships.filter { it.type == type }.map { it.personA to it.personB } }
+    val f = focus?.takeIf { it in groupsOf }
+    var also = emptyList<String>()
+    val layout = if (f == null) {
+        layoutVenn(names, parentOf, groupsOf)
+    } else {
+        val knows = Knows(
+            groupsOf,
+            parentOf,
+            visible.values.filter { it.everyoneKnows }.map { drawn(it).id }.toSet(),
+            b.groupLinks.mapNotNull { l -> visible[l.tagId]?.let { l.personId to drawn(it).id } },
+            pairs(RelationType.KNOWS),
+            pairs(RelationType.NOT_KNOWS)
+        )
+        val known = b.people.filter { !it.isMe && knows.knows(f, it.id) }.map { it.id }.toSet()
+        val tops = groupsOf.getValue(f).map { parentOf[it] ?: it }.toSet()
+        also = b.people.filter { p -> p.id in known && groupsOf[p.id].orEmpty().none { (parentOf[it] ?: it) in tops } }.map { it.id }
+        layoutVenn(names, parentOf, groupsOf.filterKeys { it == f || (it in known && it !in also) }, f, also)
+    }
+    val familyIds = if (FAMILY_TAG_ID in hidden) {
+        emptySet()
+    } else {
+        b.links.filter { tagById[it.tagId]?.let(::inFamily) == true }.map { it.personId }.toSet()
+    }
+    return GroupsMap(
+        b.people.associateBy { it.id },
+        layout,
+        visible.filterKeys { it in names },
+        groupsOf,
+        // A bubble takes a group's colour only when that names one group; a sub-group names it over its parent.
+        groupsOf.mapNotNull { (id, gs) -> gs.singleOrNull { g -> gs.none { parentOf[it] == g } }?.let { id to visible.getValue(it).color } }
+            .toMap(),
+        pairs(RelationType.KNOWS).toSet(),
+        b.groupLinks.map { it.personId to it.tagId }.toSet(),
+        familyIds,
+        b.tags.topLevel(),
+        hidden,
+        f,
+        also
+    )
 }
