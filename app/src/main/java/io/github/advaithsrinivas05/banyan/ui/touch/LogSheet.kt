@@ -50,9 +50,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
+import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
 import io.github.advaithsrinivas05.banyan.data.db.InteractionType
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
+import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.since
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -100,7 +102,7 @@ fun talkedLabel(last: Long?, now: Long = System.currentTimeMillis()) = when (val
 @HiltViewModel
 class LogViewModel
 @Inject
-constructor(private val repo: KeepInTouchRepository) : ViewModel() {
+constructor(private val repo: KeepInTouchRepository, private val sync: PhoneSync) : ViewModel() {
     val last = repo.lastContacts.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     fun save(i: Interaction) {
@@ -109,6 +111,51 @@ constructor(private val repo: KeepInTouchRepository) : ViewModel() {
 
     fun delete(id: String) {
         viewModelScope.launch { repo.delete(id) }
+    }
+
+    /** Undoes deleting a phone entry, which also forgets it was deleted. */
+    fun restore(i: Interaction) {
+        viewModelScope.launch { sync.restore(i) }
+    }
+}
+
+/** A call or text read from the phone: it can't be edited, only deleted, and a deleted one stays gone. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PhoneEntrySheet(
+    entry: Interaction,
+    onDismiss: () -> Unit,
+    onDeleted: (undo: () -> Unit) -> Unit,
+    viewModel: LogViewModel = hiltViewModel()
+) {
+    ModalBottomSheet(onDismiss) {
+        Column(
+            Modifier.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(entry.title(), style = MaterialTheme.typography.titleLarge)
+            Text(whenLabel(entry), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (entry.source == InteractionSource.CALL_LOG) {
+                    "From your phone's call log. Banyan read only the number, time and length."
+                } else {
+                    "From your phone's texts. Banyan read only who texted and when, never the message."
+                },
+                Modifier.padding(vertical = 8.dp),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            TextButton({
+                viewModel.delete(entry.id)
+                onDeleted { viewModel.restore(entry) }
+                onDismiss()
+            }) { Text("Delete from Activity", color = MaterialTheme.colorScheme.error) }
+            Text(
+                "It won't come back the next time the phone is read.",
+                Modifier.padding(start = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

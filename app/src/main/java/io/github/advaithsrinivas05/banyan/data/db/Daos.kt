@@ -379,6 +379,9 @@ abstract class PhoneSyncDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     abstract suspend fun skip(row: ImportSkip)
 
+    @Query("DELETE FROM import_skip WHERE id = :id")
+    abstract suspend fun unskip(id: String)
+
     @Query("SELECT COUNT(*) FROM interaction WHERE source != 'MANUAL'")
     abstract fun observeImportedCount(): Flow<Int>
 

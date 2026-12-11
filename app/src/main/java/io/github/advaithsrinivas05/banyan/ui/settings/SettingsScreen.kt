@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -15,28 +17,42 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.BuildConfig
@@ -44,9 +60,17 @@ import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.SampleFamily
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
+import io.github.advaithsrinivas05.banyan.data.repo.ReadResult
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.ImportContactsRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.ReminderOptionsRoute
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
+import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import javax.inject.Inject
@@ -61,7 +85,8 @@ constructor(
     @ApplicationContext private val context: Context,
     people: PersonRepository,
     private val sample: SampleFamily,
-    private val settings: AppSettings
+    private val settings: AppSettings,
+    private val phoneSync: PhoneSync
 ) : ViewModel() {
     val themeMode = settings.themeMode
 
@@ -86,6 +111,12 @@ constructor(
 
     val me = people.me().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    fun readPhone(onDone: (ReadResult) -> Unit) {
+        viewModelScope.launch { onDone(phoneSync.run()) }
+    }
+
+    fun showOfferAgain() = settings.setContactsOffered(false)
+
     fun loadSample() {
         viewModelScope.launch { sample.load() }
     }
@@ -97,12 +128,23 @@ constructor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onOpenPerson: (String) -> Unit,
+    onOpen: (NavKey) -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
     val me by viewModel.me.collectAsStateWithLifecycle()
     var confirmSample by remember { mutableStateOf(false) }
     var pickTheme by remember { mutableStateOf(false) }
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    // 0 General, 1 Debug; release builds have no tabs.
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val toast = { text: String -> scope.launch { snackbar.showSnackbar(text, withDismissAction = true) } }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column {
                 TopAppBar(
@@ -112,50 +154,76 @@ fun SettingsScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel
                     },
                     colors = pageTopAppBarColors()
                 )
+                if (BuildConfig.DEBUG) {
+                    SecondaryTabRow(
+                        tab,
+                        containerColor = LocalContrast.current.bar ?: MaterialTheme.colorScheme.surface,
+                        indicator = {
+                            TabRowDefaults.SecondaryIndicator(
+                                Modifier.tabIndicatorOffset(tab, matchContentSize = false),
+                                color = LocalContrast.current.accentFill
+                            )
+                        }
+                    ) {
+                        Tab(tab == 0, { tab = 0 }, text = { Text("General") })
+                        Tab(tab == 1, { tab = 1 }, text = { Text("Debug") })
+                    }
+                }
                 BarEdge()
             }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+        Column(
+            Modifier.fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
+        ) {
+            if (tab == 1) {
+                Spacer(Modifier.height(16.dp))
+                SettingsGroup(null) {
+                    ClickRow("Replace data with sample family", "Deletes everyone, then adds the sample") { confirmSample = true }
+                    ClickRow("Add test relatives", "About 34 relatives around your family") { viewModel.growFamily() }
+                    ClickRow("Send today's reminders now", "Dates and keep in touch, even if sent today") { viewModel.runNow() }
+                    ClickRow("Read the phone now", "Contacts, calls, texts and calendars") {
+                        viewModel.readPhone { toast(readMessage(it)) }
+                    }
+                    ClickRow("Show first-run setup again", "Next time the app opens") {
+                        viewModel.showOfferAgain()
+                        toast("The contacts step shows next time Banyan opens")
+                    }
+                }
+                Version()
+                return@Column
+            }
+            Spacer(Modifier.height(16.dp))
             me?.let { person ->
-                ListItem(
-                    headlineContent = { Text(person.displayName) },
-                    supportingContent = { Text("Your profile") },
-                    leadingContent = { Avatar(person, 48.dp) },
-                    modifier = Modifier.clickable { onOpenPerson(person.id) }
-                )
-                HorizontalDivider()
+                SettingsGroup(null) {
+                    ListItem(
+                        headlineContent = { Text(person.displayName, fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text("Your profile, birthday and photo") },
+                        leadingContent = { Avatar(person, 48.dp) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { onOpenPerson(person.id) }
+                    )
+                }
             }
-            ListItem(
-                headlineContent = { Text("Theme") },
-                supportingContent = { Text(themeMode.label) },
-                modifier = Modifier.clickable { pickTheme = true }
+            SettingsGroup("LOOK") { ClickRow("Theme", themeMode.label, SunIcon) { pickTheme = true } }
+            RemindersCard(viewModel) { onOpen(ReminderOptionsRoute) }
+            PhoneCard(
+                onImport = { onOpen(ImportContactsRoute) },
+                onCalendars = { onOpen(CalendarsRoute) },
+                onDatesToMatch = { onOpen(DatesToMatchRoute) },
+                onRead = { r ->
+                    scope.launch {
+                        val see = if (r.people > 0) "See" else null
+                        if (snackbar.showSnackbar(readMessage(r), see, withDismissAction = true) == SnackbarResult.ActionPerformed) {
+                            onOpen(OverdueRoute)
+                        }
+                    }
+                }
             )
-            HorizontalDivider()
-            RemindersSection(viewModel)
-            HorizontalDivider()
-            ListItem(
-                headlineContent = { Text("Version") },
-                supportingContent = { Text(BuildConfig.VERSION_NAME) }
-            )
-            if (BuildConfig.DEBUG) {
-                HorizontalDivider()
-                ListItem(
-                    headlineContent = { Text("Replace data with sample family") },
-                    supportingContent = { Text("Debug builds only") },
-                    modifier = Modifier.clickable { confirmSample = true }
-                )
-                ListItem(
-                    headlineContent = { Text("Add test relatives") },
-                    supportingContent = { Text("Adds about 34 relatives around your family. Debug builds only") },
-                    modifier = Modifier.clickable { viewModel.growFamily() }
-                )
-                ListItem(
-                    headlineContent = { Text("Send today's reminders now") },
-                    supportingContent = { Text("Dates and keep in touch, even if already sent today. Debug builds only") },
-                    modifier = Modifier.clickable { viewModel.runNow() }
-                )
-            }
+            if (!BuildConfig.DEBUG) Version()
         }
     }
     if (pickTheme) {
@@ -199,3 +267,6 @@ fun SettingsScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel
         )
     }
 }
+
+@Composable
+private fun Version() = SettingsGroup("ABOUT") { SettingRow("Version", BuildConfig.VERSION_NAME) }

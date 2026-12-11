@@ -1,0 +1,229 @@
+package io.github.advaithsrinivas05.banyan.ui.settings
+
+import android.Manifest
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
+import io.github.advaithsrinivas05.banyan.data.repo.ReadResult
+import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
+import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class PhoneSettingsViewModel
+@Inject
+constructor(private val settings: AppSettings, private val sync: PhoneSync, logs: PhoneLogReader) :
+    ViewModel() {
+    /** False in the play build, which can't read calls or texts. */
+    val logsAvailable = logs.available
+    val contacts = settings.contacts
+    val callLog = settings.callLog
+    val texts = settings.texts
+    val sources = settings.dateSources
+    val toMatch = sync.dateSuggestions
+    val imported = sync.importedCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** Contacts that look like someone already in Banyan, and the chosen calendars' names; null until read. */
+    val lookalikes = MutableStateFlow<Int?>(null)
+    val calendarNames = MutableStateFlow<String?>(null)
+
+    /** Reads what the rows describe; called when the page shows, since access can change in Android settings. */
+    fun refresh() {
+        viewModelScope.launch {
+            lookalikes.value = sync.contactCandidates().count { it.matches.isNotEmpty() }
+            val chosen = settings.dateSources.value
+            val names = if (sync.calendarsAllowed()) {
+                sync.calendars().filter { (c, _) -> "cal:${c.id}" in chosen }.map { it.first.name }
+            } else {
+                emptyList()
+            }
+            calendarNames.value = (names + listOfNotNull("contacts' birthdays".takeIf { AppSettings.CONTACT_BIRTHDAYS in chosen }))
+                .joinToString(", ")
+                .replaceFirstChar { it.uppercase() }
+                .ifEmpty { null }
+        }
+    }
+
+    fun setContacts(on: Boolean) {
+        settings.setContacts(on)
+        viewModelScope.launch {
+            sync.run()
+            refresh()
+        }
+    }
+
+    /** Turns call or text reading on or off; turning on reads the phone at once and reports what it found. */
+    fun setReading(calls: Boolean, on: Boolean, onRead: (ReadResult) -> Unit) {
+        if (calls) settings.setCallLog(on) else settings.setTexts(on)
+        if (on) viewModelScope.launch { onRead(sync.run()) }
+    }
+
+    fun deleteImported() {
+        viewModelScope.launch { sync.deleteImported() }
+    }
+}
+
+private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
+
+/** What the first read after turning a switch on found, for a snackbar. */
+fun readMessage(r: ReadResult): String {
+    val who = count(r.people, "person", "people")
+    return when {
+        r.calls == 0 && r.texts == 0 -> "Nothing new matches anyone's number yet"
+        r.texts == 0 -> "Added ${count(r.calls, "call")} for $who"
+        r.calls == 0 -> "Added texts with $who"
+        else -> "Added ${count(r.calls, "call")} and texts with $who"
+    }
+}
+
+/** A switch backed by an Android permission: asks on the way on, and says so when Android has taken it away. */
+@Composable
+private fun PermissionSwitch(title: String, detail: String, icon: ImageVector, permission: String, on: Boolean, setOn: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(hasPermission(context, permission)) }
+    LifecycleResumeEffect(Unit) {
+        granted = hasPermission(context, permission)
+        onPauseOrDispose {}
+    }
+    val ask = rememberPermissionAsk(permission) { ok ->
+        granted = ok
+        if (ok) setOn(true)
+    }
+    val blocked = on && !granted
+    SwitchRow(title, if (blocked) "Not allowed. Tap to open app settings." else detail, on && granted, icon, warn = blocked) { want ->
+        when {
+            blocked -> openAppSettings(context)
+            !want -> setOn(false)
+            granted -> setOn(true)
+            else -> ask()
+        }
+    }
+}
+
+/** Settings for everything Banyan reads from the phone, and deleting what it read. */
+@Composable
+fun PhoneCard(
+    onImport: () -> Unit,
+    onCalendars: () -> Unit,
+    onDatesToMatch: () -> Unit,
+    onRead: (ReadResult) -> Unit,
+    viewModel: PhoneSettingsViewModel = hiltViewModel()
+) {
+    val contacts by viewModel.contacts.collectAsStateWithLifecycle()
+    val calls by viewModel.callLog.collectAsStateWithLifecycle()
+    val texts by viewModel.texts.collectAsStateWithLifecycle()
+    val sources by viewModel.sources.collectAsStateWithLifecycle()
+    val toMatch by viewModel.toMatch.collectAsStateWithLifecycle()
+    val imported by viewModel.imported.collectAsStateWithLifecycle()
+    val lookalikes by viewModel.lookalikes.collectAsStateWithLifecycle()
+    val calendarNames by viewModel.calendarNames.collectAsStateWithLifecycle()
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        viewModel.refresh()
+        onPauseOrDispose {}
+    }
+
+    SettingsGroup("PHONE") {
+        PermissionSwitch("Phone contacts", "Keeps linked people up to date", ContactIcon, Manifest.permission.READ_CONTACTS, contacts) {
+            viewModel.setContacts(it)
+        }
+        if (contacts) {
+            val n = lookalikes
+            val detail = if (n != null && n > 0) "$n look like people you have" else "Pick who to add"
+            ClickRow("Import from contacts", detail, onClick = onImport)
+        }
+        if (viewModel.logsAvailable) {
+            PermissionSwitch("Read call log", "Calls show up in Activity", Icons.Default.Call, Manifest.permission.READ_CALL_LOG, calls) {
+                viewModel.setReading(calls = true, on = it, onRead = onRead)
+            }
+            PermissionSwitch("Read texts", "Who and when, never what was said", TextIcon, Manifest.permission.READ_SMS, texts) {
+                viewModel.setReading(calls = false, on = it, onRead = onRead)
+            }
+        }
+        ClickRow("Sync dates from calendars", calendarNames ?: "Off", CalendarIcon, onClick = onCalendars)
+        if (sources.isNotEmpty()) {
+            ClickRow(
+                "Dates to match",
+                if (toMatch.isEmpty()) "Nothing waiting" else "New or changed in your calendars",
+                trailing = { if (toMatch.isNotEmpty()) CountBadge(toMatch.size) },
+                onClick = onDatesToMatch
+            )
+        }
+    }
+    if (imported > 0) {
+        SettingsGroup("YOUR DATA") {
+            ClickRow(
+                "Delete calls and texts read from the phone",
+                "${count(imported, "entry", "entries")}. Ones you logged yourself stay.",
+                TrashIcon
+            ) {
+                deleting = imported
+                confirmDelete = true
+            }
+        }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${count(deleting, "entry", "entries")}?") },
+            text = {
+                Text(
+                    if (calls || texts) {
+                        "Reading is still on, so the phone's calls and texts come back the next time Banyan opens. Turn reading off first to keep them gone."
+                    } else {
+                        "Calls and texts read from the phone leave Activity. Ones you logged yourself stay."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    viewModel.deleteImported()
+                    confirmDelete = false
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+fun CountBadge(n: Int) {
+    Surface(shape = CircleShape, color = LocalContrast.current.accentFill, contentColor = LocalContrast.current.onAccentFill) {
+        Box(Modifier.defaultMinSize(24.dp, 24.dp).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+            Text(n.toString(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}

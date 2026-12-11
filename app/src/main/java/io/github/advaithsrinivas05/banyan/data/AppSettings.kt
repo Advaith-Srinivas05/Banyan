@@ -164,6 +164,16 @@ constructor(@ApplicationContext context: Context) {
         sources.value = value
     }
 
+    private val offered = MutableStateFlow(prefs.getBoolean(CONTACTS_OFFERED, false))
+
+    /** Whether first-run setup has offered contacts yet. */
+    val contactsOffered: StateFlow<Boolean> = offered
+
+    fun setContactsOffered(value: Boolean) {
+        prefs.edit { putBoolean(CONTACTS_OFFERED, value) }
+        offered.value = value
+    }
+
     companion object {
         const val CONTACT_BIRTHDAYS = "contacts"
 
@@ -181,5 +191,6 @@ constructor(@ApplicationContext context: Context) {
         private const val CALL_LOG = "call_log"
         private const val TEXTS = "texts"
         private const val DATE_SOURCES = "date_sources"
+        private const val CONTACTS_OFFERED = "contacts_offered"
     }
 }

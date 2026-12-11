@@ -3,6 +3,9 @@ package io.github.advaithsrinivas05.banyan.ui.person
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +91,7 @@ import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
+import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
@@ -95,7 +99,9 @@ import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.data.system.PhoneContact
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
@@ -113,6 +119,8 @@ import io.github.advaithsrinivas05.banyan.ui.common.BellRingIcon
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
+import io.github.advaithsrinivas05.banyan.ui.settings.ContactIcon
+import io.github.advaithsrinivas05.banyan.ui.settings.SyncIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
@@ -120,11 +128,13 @@ import io.github.advaithsrinivas05.banyan.ui.touch.ActivityTab
 import io.github.advaithsrinivas05.banyan.ui.touch.ActivityViewModel
 import io.github.advaithsrinivas05.banyan.ui.touch.LogIcon
 import io.github.advaithsrinivas05.banyan.ui.touch.LogSheet
+import io.github.advaithsrinivas05.banyan.ui.touch.PhoneEntrySheet
 import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -150,8 +160,23 @@ constructor(
     private val relationships: RelationshipRepository,
     private val tagDao: TagDao,
     private val photos: PhotoStore,
+    private val sync: PhoneSync,
     settings: AppSettings
 ) : ViewModel() {
+    private val id = route.id
+
+    /** Null while phone contacts are off; otherwise the card for the linked contact, which may be none. */
+    val contact = sync.contactLinks.map { if (sync.contactsOn()) ContactCard(sync.linkedContact(id)) else null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun linkPicked(uri: Uri) {
+        viewModelScope.launch { sync.linkPicked(id, uri) }
+    }
+
+    fun unlink(key: String) {
+        viewModelScope.launch { sync.unlink(id, key) }
+    }
+
     /** Null while date reminders are off in Settings, so the About tab shows no bells. */
     val reminders = combine(settings.dateReminders, settings.reminderOffsets, settings.rememberDeceased) { on, offsets, remember ->
         if (on) ReminderDefaults(offsets, remember) else null
@@ -261,6 +286,9 @@ constructor(
         }
     }
 }
+
+/** The About tab's phone contact card; [contact] null offers to link one. */
+data class ContactCard(val contact: PhoneContact?)
 
 /** What someone is, in the words for their [sex] ("Mother"), or neutral ("Parent") when it isn't set. */
 internal fun roleLabel(type: RelationType, status: RelationStatus?, sex: Sex? = null): String {
@@ -523,13 +551,27 @@ fun PersonScreen(
                 Spacer(Modifier.height(24.dp))
                 return@Column
             }
+            val card by viewModel.contact.collectAsStateWithLifecycle()
+            val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri -> uri?.let(viewModel::linkPicked) }
+            card?.let { (linked) ->
+                Section(null) {
+                    ListItem(
+                        headlineContent = { Text(linked?.let { "Linked to ${it.name}" } ?: "Link to a phone contact") },
+                        supportingContent = linked?.let { { Text("Phone contact, updates when you open Banyan") } },
+                        leadingContent = { Icon(ContactIcon, null, Modifier.size(40.dp).padding(8.dp)) },
+                        trailingContent = linked?.let { c -> { TextButton({ viewModel.unlink(c.key) }) { Text("Unlink") } } },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = if (linked == null) Modifier.clickable { pick.launch(null) } else Modifier
+                    )
+                }
+            }
             val hasDetails =
                 listOf(d.phones, d.emails, d.addresses, d.handles, d.dates, d.customFields).any { it.isNotEmpty() } || p.notes != null
             if (!hasDetails) Empty("Nothing added yet. Tap the pencil to add phone numbers, dates and more.")
             if (d.phones.isNotEmpty()) {
                 Section("Phone") {
                     d.phones.forEach { ph ->
-                        Line(ph.number, ph.label) {
+                        Line(ph.number, ph.label, ph.contactKey != null) {
                             IconButton({
                                 context.open(Intent(Intent.ACTION_DIAL, "tel:${ph.number}".toUri()))
                             }) { Icon(Icons.Default.Call, "Call") }
@@ -546,7 +588,7 @@ fun PersonScreen(
             if (d.emails.isNotEmpty()) {
                 Section("Email") {
                     d.emails.forEach { e ->
-                        Line(e.address, e.label) {
+                        Line(e.address, e.label, e.contactKey != null) {
                             IconButton({
                                 context.open(Intent(Intent.ACTION_SENDTO, "mailto:${e.address}".toUri()))
                             }) { Icon(Icons.Default.Email, "Email") }
@@ -589,7 +631,7 @@ fun PersonScreen(
                             offsets.isEmpty() -> "${dateLabel(date)}, no reminder"
                             else -> "${dateLabel(date)}, reminds ${offsetsLabel(offsets).replaceFirstChar { it.lowercase() }}"
                         }
-                        Line(formatDate(date), label) {
+                        Line(formatDate(date), label, date.contactKey != null) {
                             if (offsets != null) {
                                 IconButton({ belling = date }) {
                                     Icon(
@@ -640,7 +682,16 @@ fun PersonScreen(
             onDismiss = { sheetFor = null }
         )
     }
-    if (s != null && (logging || editingLog != null)) {
+    val phoneEntry = editingLog?.takeIf { it.source != InteractionSource.MANUAL }
+    if (phoneEntry != null) {
+        PhoneEntrySheet(phoneEntry, { editingLog = null }, onDeleted = { undo ->
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val result = snackbar.showSnackbar("Deleted from Activity.", "Undo", withDismissAction = true)
+                if (result == SnackbarResult.ActionPerformed) undo()
+            }
+        })
+    } else if (s != null && (logging || editingLog != null)) {
         LogSheet(s.details.person, {
             logging = false
             editingLog = null
@@ -745,11 +796,17 @@ private fun Section(title: String?, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Line(value: String, label: String?, actions: @Composable () -> Unit) {
+private fun Line(value: String, label: String?, synced: Boolean = false, actions: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(value, style = MaterialTheme.typography.bodyLarge)
             label?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (synced) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(SyncIcon, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(" From contacts", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
         }
         actions()
     }

@@ -57,6 +57,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.R
+import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.ui.common.BanyanLogo
@@ -72,6 +73,11 @@ import io.github.advaithsrinivas05.banyan.ui.home.UpcomingScreen
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonViewModel
+import io.github.advaithsrinivas05.banyan.ui.phone.CalendarsScreen
+import io.github.advaithsrinivas05.banyan.ui.phone.ContactsOfferScreen
+import io.github.advaithsrinivas05.banyan.ui.phone.DatesToMatchScreen
+import io.github.advaithsrinivas05.banyan.ui.phone.ImportContactsScreen
+import io.github.advaithsrinivas05.banyan.ui.settings.ReminderOptionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
@@ -90,14 +96,22 @@ private fun NavBackStack<NavKey>.selectTab(tab: NavKey) {
 }
 
 @HiltViewModel
-class ShellViewModel @Inject constructor(people: PersonRepository) : ViewModel() {
+class ShellViewModel @Inject constructor(people: PersonRepository, private val settings: AppSettings) : ViewModel() {
     /** Null while loading; true until the user has created their own profile. */
     val needsMe = people.me().map { it == null }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val contactsOffered = settings.contactsOffered
+
+    fun finishOffer(allowed: Boolean) {
+        if (allowed) settings.setContacts(true)
+        settings.setContactsOffered(true)
+    }
 }
 
 /** [openRoute] is a screen a notification asked for, opened over Home; [onRouteOpened] clears it. */
 @Composable
 fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: ShellViewModel = hiltViewModel()) {
+    val offered by shell.contactsOffered.collectAsStateWithLifecycle()
+    var importNext by rememberSaveable { mutableStateOf(false) }
     when (shell.needsMe.collectAsStateWithLifecycle().value) {
         null -> Unit
         true ->
@@ -110,7 +124,21 @@ fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: S
                 onSaved = {},
                 onboarding = true
             )
-        false -> Tabs(openRoute, onRouteOpened)
+        false ->
+            if (!offered) {
+                ContactsOfferScreen(
+                    onAllowed = {
+                        importNext = true
+                        shell.finishOffer(true)
+                    },
+                    onDone = { shell.finishOffer(false) }
+                )
+            } else {
+                Tabs(openRoute ?: ImportContactsRoute.takeIf { importNext }) {
+                    importNext = false
+                    onRouteOpened()
+                }
+            }
     }
 }
 
@@ -175,7 +203,8 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     HomeScreen(
                         onOpenPerson = { open(PersonRoute(it)) },
                         onSeeOverdue = { open(OverdueRoute) },
-                        onSeeUpcoming = { open(UpcomingRoute) }
+                        onSeeUpcoming = { open(UpcomingRoute) },
+                        onMatchDates = { open(DatesToMatchRoute) }
                     )
                 }
             }
@@ -236,7 +265,11 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
             }
             entry<UpcomingRoute> { UpcomingScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<OverdueRoute> { OverdueScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
-            entry<SettingsRoute> { SettingsScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
+            entry<SettingsRoute> { SettingsScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
+            entry<ReminderOptionsRoute> { ReminderOptionsScreen(onBack = back) }
+            entry<ImportContactsRoute> { ImportContactsScreen(onBack = back) }
+            entry<CalendarsRoute> { CalendarsScreen(onBack = back) }
+            entry<DatesToMatchRoute> { DatesToMatchScreen(onBack = back) }
             entry<PersonRoute> { key ->
                 PersonScreen(
                     hiltViewModel<PersonViewModel, PersonViewModel.Factory>(creationCallback = { it.create(key) }),

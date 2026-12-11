@@ -37,6 +37,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** What one read added: new [calls], new days of [texts], and how many [people] they were with. */
+data class ReadResult(val calls: Int = 0, val texts: Int = 0, val people: Int = 0)
+
 /** A phone contact on the import screen, with the people it looks like ([matches]) and whether it's already [linked]. */
 data class ContactCandidate(val contact: PhoneContact, val matches: List<String>, val linked: Boolean)
 
@@ -70,19 +73,31 @@ constructor(
     val contactLinks = links.observeAll()
 
     /** Reads whatever is turned on. Called on every app open and before the daily reminders; runs one at a time. */
-    suspend fun run() = mutex.withLock {
+    suspend fun run(): ReadResult = mutex.withLock {
         withContext(Dispatchers.IO) {
             // Access can be revoked mid-read; the next open tries again.
             try {
                 syncContacts()
-                syncLogs()
-                refreshDates()
+                syncLogs().also { refreshDates() }
             } catch (_: SecurityException) {
+                ReadResult()
             }
         }
     }
 
-    private fun contactsOn() = settings.contacts.value && contacts.allowed()
+    /** Whether contacts are turned on here and allowed by Android. */
+    fun contactsOn() = settings.contacts.value && contacts.allowed()
+
+    /** The phone contact [personId] is linked to, if contacts are on and it still exists. */
+    suspend fun linkedContact(personId: String): PhoneContact? = withContext(Dispatchers.IO) {
+        if (!contactsOn()) return@withContext null
+        links.all().firstOrNull { it.personId == personId }?.let { contacts.byKey(it.lookupKey) }
+    }
+
+    /** Links [personId] to the contact the system picker returned. */
+    suspend fun linkPicked(personId: String, uri: android.net.Uri) {
+        withContext(Dispatchers.IO) { contacts.lookupKey(uri) }?.let { link(personId, it) }
+    }
 
     private suspend fun syncContacts() {
         // Access turned off, here or in Android settings: the last copy stays as plain Banyan data.
@@ -152,15 +167,16 @@ constructor(
         }
     }
 
-    private suspend fun matchables(): List<Matchable> {
+    /** Everyone, with their numbers, for name and number matching. */
+    suspend fun matchables(): List<Matchable> {
         val numbers = dao.allPhones().groupBy({ it.personId }, { it.number })
         return people.people().first().map { Matchable(it.id, it.firstName, it.lastName, it.nicknames, numbers[it.id].orEmpty()) }
     }
 
-    private suspend fun syncLogs() {
+    private suspend fun syncLogs(): ReadResult {
         val calls = if (settings.callLog.value) logs.calls() else emptyList()
         val texts = if (settings.texts.value) logs.texts() else emptyList()
-        if (calls.isEmpty() && texts.isEmpty()) return
+        if (calls.isEmpty() && texts.isEmpty()) return ReadResult()
         val owners = dao.allPhones()
             .mapNotNull { p -> numberKey(p.number)?.let { it to p.personId } }
             .groupBy({ it.first }, { it.second })
@@ -181,13 +197,33 @@ constructor(
                 )
             }
         if (rows.isNotEmpty()) dao.upsert(rows)
+        val added = rows.filter { it.id !in have }
+        return ReadResult(
+            added.count { it.type == InteractionType.CALL },
+            added.count { it.type == InteractionType.SMS },
+            added.map { it.personId }.toSet().size
+        )
+    }
+
+    /** Puts back a phone entry deleted by mistake, and forgets that it was deleted. */
+    suspend fun restore(entry: Interaction) {
+        dao.unskip(entry.id)
+        dao.upsert(listOf(entry))
     }
 
     /** Deletes every Activity entry read from the phone. With reading still on, the next open brings them back. */
     suspend fun deleteImported() = dao.deleteImported()
 
-    /** The phone's calendars, to pick which ones to sync dates from. */
-    fun calendars() = calendars.calendars()
+    /** The phone's calendars with how many yearly events each has, once calendar access is allowed. */
+    suspend fun calendars() = withContext(Dispatchers.IO) {
+        val counts = calendars.yearlyCounts()
+        calendars.calendars().map { it to (counts[it.id] ?: 0) }
+    }
+
+    fun calendarsAllowed() = calendars.allowed()
+
+    /** Reads the chosen calendars again, after the choice changed. */
+    suspend fun refresh() = mutex.withLock { withContext(Dispatchers.IO) { refreshDates() } }
 
     private suspend fun refreshDates() {
         val chosen = settings.dateSources.value
@@ -222,6 +258,14 @@ constructor(
         )
         dao.insertDate(date)
         dao.upsertSeen(event.seen(date.id))
+    }
+
+    /** Creates a person called [name] and gives them [event] as a [type] date. */
+    suspend fun matchNewPerson(event: SourceEvent, name: String, type: DateType, withYear: Boolean) {
+        val words = name.trim().split(Regex("\\s+"))
+        val p = Person(firstName = words.first(), lastName = words.drop(1).joinToString(" ").ifEmpty { null })
+        people.save(PersonDetails(p))
+        match(event, p.id, type, withYear)
     }
 
     /** Never asks about [event] again. */

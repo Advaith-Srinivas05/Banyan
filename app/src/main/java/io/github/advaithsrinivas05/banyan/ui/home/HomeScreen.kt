@@ -3,12 +3,14 @@ package io.github.advaithsrinivas05.banyan.ui.home
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ListItem
@@ -30,12 +32,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
+import io.github.advaithsrinivas05.banyan.domain.DateSuggestion
 import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.domain.SuggestionKind
 import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.domain.upcoming
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
+import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.touch.KeepInTouchCard
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -60,7 +66,8 @@ fun comingUp(dates: List<YearlyDate>, today: LocalDate, days: Long = COMING_DAYS
 @HiltViewModel
 class HomeViewModel
 @Inject
-constructor(people: PersonRepository) : ViewModel() {
+constructor(people: PersonRepository, sync: PhoneSync) : ViewModel() {
+    val toMatch = sync.dateSuggestions
     val state =
         combine(people.people(), people.dates()) { all, dates ->
             HomeState(comingUp(yearlyDates(all, dates, emptySet(), false), LocalDate.now()), dates.any { it.type != DateType.DEATH })
@@ -72,10 +79,44 @@ fun HomeScreen(
     onOpenPerson: (String) -> Unit,
     onSeeOverdue: () -> Unit,
     onSeeUpcoming: () -> Unit,
+    onMatchDates: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HomeContent(state, onOpenPerson, onSeeUpcoming = onSeeUpcoming) { KeepInTouchCard(onOpenPerson, onSeeOverdue) }
+    val toMatch by viewModel.toMatch.collectAsStateWithLifecycle()
+    HomeContent(state, onOpenPerson, onSeeUpcoming = onSeeUpcoming) {
+        KeepInTouchCard(onOpenPerson, onSeeOverdue)
+        if (toMatch.isNotEmpty()) MatchDatesCard(toMatch, onMatchDates)
+    }
+}
+
+@Composable
+private fun MatchDatesCard(list: List<DateSuggestion>, onReview: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = LocalContrast.current.cardBorder
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (list.size == 1) "1 date to match" else "${list.size} dates to match",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    SuggestionKind.entries.mapNotNull { k ->
+                        list.count { it.kind == k }.takeIf { it > 0 }?.let { "$it ${k.name.lowercase()}" }
+                    }.joinToString(", ").replaceFirstChar { it.uppercase() } + " from your calendars",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(onReview, colors = accentButtonColors()) { Text("Review") }
+        }
+    }
 }
 
 @Composable

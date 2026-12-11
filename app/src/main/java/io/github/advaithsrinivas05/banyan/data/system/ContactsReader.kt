@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Event
 import android.provider.ContactsContract.CommonDataKinds.Phone
@@ -48,6 +49,13 @@ constructor(@ApplicationContext private val context: Context) {
         val id = resolver.query(uri, arrayOf(Contacts._ID), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
             ?: return null
         return read("${Data.CONTACT_ID} = ?", arrayOf(id.toString())).firstOrNull()?.copy(key = key)
+    }
+
+    /** The lookup key of a contact the system picker returned. */
+    fun lookupKey(uri: Uri): String? = if (!allowed()) {
+        null
+    } else {
+        resolver.query(uri, arrayOf(Contacts.LOOKUP_KEY), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
     }
 
     /** The contact's largest photo, or null. */

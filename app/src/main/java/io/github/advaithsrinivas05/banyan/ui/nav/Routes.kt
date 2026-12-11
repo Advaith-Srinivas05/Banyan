@@ -22,6 +22,14 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object OverdueRoute : NavKey
 
+@Serializable data object ReminderOptionsRoute : NavKey
+
+@Serializable data object ImportContactsRoute : NavKey
+
+@Serializable data object CalendarsRoute : NavKey
+
+@Serializable data object DatesToMatchRoute : NavKey
+
 @Serializable data object UpcomingRoute : NavKey
 
 @Serializable data class GroupRoute(val id: String) : NavKey

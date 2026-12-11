@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,15 +49,19 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
+import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.talked
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouch
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.domain.DAY_MS
+import io.github.advaithsrinivas05.banyan.domain.Direction
 import io.github.advaithsrinivas05.banyan.domain.SNOOZE_FOREVER
 import io.github.advaithsrinivas05.banyan.domain.contactStats
 import io.github.advaithsrinivas05.banyan.domain.everyLabel
 import io.github.advaithsrinivas05.banyan.domain.since
+import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.settings.SyncIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import java.time.Instant
 import java.time.YearMonth
@@ -106,6 +111,34 @@ constructor(@Assisted private val personId: String, private val repo: KeepInTouc
     fun snooze(until: Long?) {
         viewModelScope.launch { repo.snooze(personId, until) }
     }
+}
+
+private val CallOutIcon = strokeIcon("Outgoing call", "M7 17L17 7M9 7h8v8")
+private val CallInIcon = strokeIcon("Incoming call", "M17 7L7 17M7 9v8h8")
+private val CallMissedIcon = strokeIcon("Missed call", "M4 8l7 7l9-9M4 8h5M4 8v5")
+
+private fun minutes(sec: Int) = if (sec < 60) "$sec sec" else "${(sec + 30) / 60} min"
+
+/** What a phone entry says happened: "Outgoing call, 12 min", "Missed call", "Texted both ways"; manual ones keep their type. */
+fun Interaction.title(): String {
+    val sec = durationSec ?: 0
+    return when {
+        source == InteractionSource.CALL_LOG && direction == Direction.OUT -> if (sec > 0) "Outgoing call, ${minutes(sec)}" else "No answer"
+        source == InteractionSource.CALL_LOG -> if (sec > 0) "Incoming call, ${minutes(sec)}" else "Missed call"
+        source == InteractionSource.SMS_LOG -> when (direction) {
+            Direction.OUT -> "You texted"
+            Direction.IN -> "They texted"
+            else -> "Texted both ways"
+        }
+        else -> type.label()
+    }
+}
+
+private fun Interaction.icon() = when {
+    source != InteractionSource.CALL_LOG -> type.icon()
+    (durationSec ?: 0) == 0 -> CallMissedIcon
+    direction == Direction.OUT -> CallOutIcon
+    else -> CallInIcon
 }
 
 /** "Fri 4 Dec, 18:30", or just the day when no time was logged. */
@@ -191,21 +224,29 @@ fun ActivityTab(person: Person, viewModel: ActivityViewModel, onEdit: (Interacti
         ) {
             items.forEach { i ->
                 ListItem(
-                    headlineContent = { Text(i.type.label()) },
+                    headlineContent = { Text(i.title()) },
                     supportingContent = {
                         Column {
                             Text(whenLabel(i, zone))
                             i.note?.let { Text(it, color = MaterialTheme.colorScheme.onSurface) }
+                            if (i.source != InteractionSource.MANUAL) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(SyncIcon, null, Modifier.size(12.dp))
+                                    val from = if (i.source == InteractionSource.CALL_LOG) " call log" else " texts"
+                                    Text(from, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
                     },
                     leadingContent = {
                         Box(
                             Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
                             contentAlignment = Alignment.Center
-                        ) { Icon(i.type.icon(), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+                        ) { Icon(i.icon(), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable { onEdit(i) }
+                    // Missed and unanswered calls don't count as talking, so they sit back.
+                    modifier = Modifier.alpha(if (i.talked) 1f else 0.6f).clickable { onEdit(i) }
                 )
             }
         }

@@ -1,8 +1,10 @@
 package io.github.advaithsrinivas05.banyan.ui.edit
 
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,6 +61,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -96,7 +100,10 @@ import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.SexPicker
+import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.person.open
 import io.github.advaithsrinivas05.banyan.ui.photo.CropDialog
+import io.github.advaithsrinivas05.banyan.ui.settings.LockIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBarColors
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
@@ -198,6 +205,7 @@ fun EditPersonScreen(viewModel: EditPersonViewModel, onBack: () -> Unit, onSaved
                         }
                     }
                     EditTab.CONTACT -> {
+                        SyncedNote(form)
                         PhoneCard(form, viewModel::update)
                         EmailCard(form, viewModel::update)
                         AddressCard(form, viewModel::update)
@@ -343,6 +351,35 @@ private fun TagPicker(
     }
 }
 
+/** A row copied from a linked phone contact: shown, but changed only in Contacts. */
+@Composable
+private fun LockedField(label: String, value: String) = FieldFrame(
+    label = { FieldLabel(label) },
+    trailing = {
+        Icon(LockIcon, "From the phone contact", Modifier.padding(12.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+) { Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+
+@Composable
+private fun SyncedNote(form: PersonDetails) {
+    val key = (form.phones.map { it.contactKey } + form.emails.map { it.contactKey }).firstNotNullOfOrNull { it } ?: return
+    val context = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(LockIcon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "Locked rows come from ${form.person.firstName ?: form.person.displayName}'s phone contact. Change them in Contacts.",
+            Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp),
+            style = MaterialTheme.typography.bodySmall
+        )
+        TextButton({
+            context.open(Intent(Intent.ACTION_VIEW, Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_LOOKUP_URI, key)))
+        }) { Text("Open") }
+    }
+}
+
 /** A card of repeatable rows (phones, emails...) ending in an add row. */
 @Composable
 private fun <T> ListCard(
@@ -367,19 +404,23 @@ private fun PhoneCard(form: PersonDetails, update: Update) = ListCard(
     { it.id },
     onAdd = { update { it.copy(phones = it.phones + Phone(personId = it.person.id, number = "", label = "Mobile")) } }
 ) { row ->
-    UnderlineField(
-        "Phone",
-        row.number,
-        { v -> update { f -> f.copy(phones = f.phones.map { if (it.id == row.id) it.copy(number = v) else it }) } },
-        placeholder = "Number",
-        keyboard = KeyboardType.Phone,
-        labelContent = {
-            LabelMenu(row.label ?: "Mobile", listOf("Mobile", "Home", "Work")) { v ->
-                update { f -> f.copy(phones = f.phones.map { if (it.id == row.id) it.copy(label = v) else it }) }
-            }
-        },
-        trailing = { RemoveButton { update { f -> f.copy(phones = f.phones.filterNot { it.id == row.id }) } } }
-    )
+    if (row.contactKey != null) {
+        LockedField(row.label ?: "Mobile", row.number)
+    } else {
+        UnderlineField(
+            "Phone",
+            row.number,
+            { v -> update { f -> f.copy(phones = f.phones.map { if (it.id == row.id) it.copy(number = v) else it }) } },
+            placeholder = "Number",
+            keyboard = KeyboardType.Phone,
+            labelContent = {
+                LabelMenu(row.label ?: "Mobile", listOf("Mobile", "Home", "Work")) { v ->
+                    update { f -> f.copy(phones = f.phones.map { if (it.id == row.id) it.copy(label = v) else it }) }
+                }
+            },
+            trailing = { RemoveButton { update { f -> f.copy(phones = f.phones.filterNot { it.id == row.id }) } } }
+        )
+    }
 }
 
 @Composable
@@ -390,19 +431,23 @@ private fun EmailCard(form: PersonDetails, update: Update) = ListCard(
     { it.id },
     onAdd = { update { it.copy(emails = it.emails + Email(personId = it.person.id, address = "", label = "Personal")) } }
 ) { row ->
-    UnderlineField(
-        "Email",
-        row.address,
-        { v -> update { f -> f.copy(emails = f.emails.map { if (it.id == row.id) it.copy(address = v) else it }) } },
-        placeholder = "Email",
-        keyboard = KeyboardType.Email,
-        labelContent = {
-            LabelMenu(row.label ?: "Personal", listOf("Personal", "Work")) { v ->
-                update { f -> f.copy(emails = f.emails.map { if (it.id == row.id) it.copy(label = v) else it }) }
-            }
-        },
-        trailing = { RemoveButton { update { f -> f.copy(emails = f.emails.filterNot { it.id == row.id }) } } }
-    )
+    if (row.contactKey != null) {
+        LockedField(row.label ?: "Personal", row.address)
+    } else {
+        UnderlineField(
+            "Email",
+            row.address,
+            { v -> update { f -> f.copy(emails = f.emails.map { if (it.id == row.id) it.copy(address = v) else it }) } },
+            placeholder = "Email",
+            keyboard = KeyboardType.Email,
+            labelContent = {
+                LabelMenu(row.label ?: "Personal", listOf("Personal", "Work")) { v ->
+                    update { f -> f.copy(emails = f.emails.map { if (it.id == row.id) it.copy(label = v) else it }) }
+                }
+            },
+            trailing = { RemoveButton { update { f -> f.copy(emails = f.emails.filterNot { it.id == row.id }) } } }
+        )
+    }
 }
 
 @Composable
@@ -525,36 +570,40 @@ private fun DatesCard(form: PersonDetails, update: Update, error: Boolean, birth
     FieldCard(rememberVectorPainter(Icons.Default.DateRange)) {
         form.dates.forEach { d ->
             key(d.id) {
-                FieldFrame(
-                    label = {
-                        if (birthdayOnly) {
-                            FieldLabel("Birthday")
+                if (d.contactKey != null) {
+                    LockedField(dateTypeNames[d.type] ?: d.label ?: "Other", formatDate(d.day, d.month, d.year, locale))
+                } else {
+                    FieldFrame(
+                        label = {
+                            if (birthdayOnly) {
+                                FieldLabel("Birthday")
+                            } else {
+                                LabelMenu(dateTypeNames[d.type] ?: d.label ?: "Other", dateTypeNames.values.toList()) { v ->
+                                    val type = dateTypeNames.entries.firstOrNull { it.value == v }?.key
+                                    val new = type?.let { d.copy(type = it, label = null) } ?: d.copy(type = DateType.CUSTOM, label = v)
+                                    update { f -> f.copy(dates = f.dates.map { if (it.id == d.id) new else it }) }
+                                }
+                            }
+                        },
+                        error = if (error && d.day == 0) "Pick a date" else null,
+                        trailing = if (birthdayOnly) {
+                            null
                         } else {
-                            LabelMenu(dateTypeNames[d.type] ?: d.label ?: "Other", dateTypeNames.values.toList()) { v ->
-                                val type = dateTypeNames.entries.firstOrNull { it.value == v }?.key
-                                val new = if (type != null) d.copy(type = type, label = null) else d.copy(type = DateType.CUSTOM, label = v)
-                                update { f -> f.copy(dates = f.dates.map { if (it.id == d.id) new else it }) }
-                            }
+                            (
+                                {
+                                    RemoveButton { update { f -> f.copy(dates = f.dates.filterNot { it.id == d.id }) } }
+                                }
+                                )
                         }
-                    },
-                    error = if (error && d.day == 0) "Pick a date" else null,
-                    trailing = if (birthdayOnly) {
-                        null
-                    } else {
-                        (
-                            {
-                                RemoveButton { update { f -> f.copy(dates = f.dates.filterNot { it.id == d.id }) } }
-                            }
-                            )
+                    ) {
+                        val set = d.day != 0 && d.month != 0
+                        Text(
+                            if (set) formatDate(d.day, d.month, d.year, locale) else "Pick a date",
+                            Modifier.fillMaxWidth().clickable(onClickLabel = "Change date") { picking = d },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (set) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                ) {
-                    val set = d.day != 0 && d.month != 0
-                    Text(
-                        if (set) formatDate(d.day, d.month, d.year, locale) else "Pick a date",
-                        Modifier.fillMaxWidth().clickable(onClickLabel = "Change date") { picking = d },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (set) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }

@@ -30,6 +30,15 @@ constructor(@ApplicationContext private val context: Context) {
         }.orEmpty()
     }
 
+    /** How many yearly events each calendar holds, to help pick the ones worth syncing. */
+    fun yearlyCounts(): Map<Long, Int> {
+        if (!allowed()) return emptyMap()
+        val where = "${Events.DELETED} = 0 AND ${Events.RRULE} LIKE '%FREQ=YEARLY%'"
+        return context.contentResolver.query(Events.CONTENT_URI, arrayOf(Events.CALENDAR_ID), where, null, null)?.use { c ->
+            buildMap { while (c.moveToNext()) merge(c.getLong(0), 1, Int::plus) }
+        }.orEmpty()
+    }
+
     /** Events repeating every year in calendars [ids]. Keys use the synced event id, which outlives a local resync. */
     fun yearlyEvents(ids: Set<Long>): List<SourceEvent> {
         if (!allowed() || ids.isEmpty()) return emptyList()
