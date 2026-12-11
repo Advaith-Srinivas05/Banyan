@@ -1,5 +1,8 @@
 package io.github.advaithsrinivas05.banyan.ui.phone
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +67,10 @@ import io.github.advaithsrinivas05.banyan.data.repo.ContactCandidate
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.scrollbar
+import io.github.advaithsrinivas05.banyan.ui.common.scrollbarAlpha
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsHeading
+import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -85,8 +93,18 @@ constructor(private val sync: PhoneSync, people: PersonRepository, tagDao: TagDa
     val groups = tagDao.observeAll().map { all -> all.filter { it.parentTagId == null } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** False until contacts are on here and allowed by Android; the screen asks first. */
+    val allowed = MutableStateFlow(sync.contactsOn())
+
     init {
-        load()
+        if (allowed.value) load()
+    }
+
+    /** Called with Android's answer to the contacts prompt. */
+    fun answered(granted: Boolean) {
+        if (granted) sync.turnOnContacts()
+        allowed.value = sync.contactsOn()
+        if (allowed.value) load()
     }
 
     private fun load() {
@@ -100,11 +118,9 @@ constructor(private val sync: PhoneSync, people: PersonRepository, tagDao: TagDa
         }
     }
 
-    fun import(keys: Set<String>, tagId: String?, onDone: () -> Unit) {
-        viewModelScope.launch {
-            sync.importContacts(keys, tagId)
-            onDone()
-        }
+    /** [onDone] gets false if the import failed, so the button can be tried again. */
+    fun import(keys: Set<String>, tagId: String?, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(runCatching { sync.importContacts(keys, tagId) }.isSuccess) }
     }
 }
 
@@ -125,6 +141,20 @@ private fun rowShape(first: Boolean, last: Boolean) =
 @Composable
 fun ImportContactsScreen(onBack: () -> Unit, viewModel: ImportContactsViewModel = hiltViewModel()) {
     val all by viewModel.candidates.collectAsStateWithLifecycle()
+    val allowed by viewModel.allowed.collectAsStateWithLifecycle()
+    // The first ask happens on open; after a refusal the button can send the user to app settings.
+    // Until Android answers, the page stays blank rather than flashing the "needs access" text behind its prompt.
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val firstAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        asked = true
+        viewModel.answered(it)
+    }
+    val ask = rememberPermissionAsk(Manifest.permission.READ_CONTACTS, viewModel::answered)
+    LaunchedEffect(Unit) {
+        if (!allowed) firstAsk.launch(Manifest.permission.READ_CONTACTS)
+    }
+    val listState = rememberLazyListState()
+    val barAlpha = scrollbarAlpha(listState)
     val names by viewModel.names.collectAsStateWithLifecycle()
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
@@ -152,7 +182,10 @@ fun ImportContactsScreen(onBack: () -> Unit, viewModel: ImportContactsViewModel 
                     Button(
                         {
                             busy = true
-                            viewModel.import(picked, groupId, onBack)
+                            viewModel.import(picked, groupId) { ok ->
+                                busy = false
+                                if (ok) onBack()
+                            }
                         },
                         enabled = picked.isNotEmpty() && !busy,
                         colors = accentButtonColors()
@@ -162,6 +195,17 @@ fun ImportContactsScreen(onBack: () -> Unit, viewModel: ImportContactsViewModel 
         }
     ) { padding ->
         val list = all
+        if (!allowed) {
+            if (!asked) return@Scaffold
+            Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(
+                    "Banyan needs access to your contacts to show them here. It only reads them.",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Button(ask, colors = accentButtonColors()) { Text("Allow contacts") }
+            }
+            return@Scaffold
+        }
         if (list == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             return@Scaffold
@@ -171,7 +215,11 @@ fun ImportContactsScreen(onBack: () -> Unit, viewModel: ImportContactsViewModel 
         val matches = shown.filter { !it.linked && it.matches.isNotEmpty() }
         val others = shown.filter { !it.linked && it.matches.isEmpty() }
         val linked = shown.filter { it.linked }
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).scrollbar(listState, barAlpha, MaterialTheme.colorScheme.primary),
+            listState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
+        ) {
             item {
                 OutlinedTextField(
                     query,
@@ -193,14 +241,14 @@ fun ImportContactsScreen(onBack: () -> Unit, viewModel: ImportContactsViewModel 
                     ) { row(c) }
                 }
             }
-            section("LOOK LIKE PEOPLE YOU HAVE", matches) { c ->
+            section("Look like people you have", matches) { c ->
                 // shortcut: links to the first match only; add a picker if two people often share a contact's name.
                 val who = c.matches.first()
-                ContactRow(c, detail = c.contact.phones.firstOrNull()?.first) {
+                ContactRow(c, detail = "Same ${if (c.byNumber) "number" else "name"} as ${names[who] ?: "someone"}") {
                     OutlinedButton({ viewModel.link(who, c.contact.key) }) { Text("Link to ${names[who] ?: "them"}", maxLines = 1) }
                 }
             }
-            section("EVERYONE ELSE", others) { c ->
+            section("Everyone else", others) { c ->
                 val on = c.contact.key in picked
                 ContactRow(
                     c,
@@ -211,7 +259,7 @@ fun ImportContactsScreen(onBack: () -> Unit, viewModel: ImportContactsViewModel 
                     }
                 )
             }
-            section("ALREADY LINKED", linked) { c -> ContactRow(c, "Linked to someone in Banyan", Modifier.alpha(0.6f)) }
+            section("Already linked", linked) { c -> ContactRow(c, "Linked to someone in Banyan", Modifier.alpha(0.6f)) }
             if (shown.isEmpty()) {
                 item {
                     Text(
@@ -252,7 +300,7 @@ private fun GroupPicker(groups: List<Pair<String, String>>, current: String?, mo
     Box(modifier) {
         Column(Modifier.clickable(onClickLabel = "Change group") { open = true }.padding(vertical = 4.dp)) {
             Text(
-                "ADD TO GROUP",
+                "Add to group",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary

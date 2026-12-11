@@ -2,37 +2,37 @@ package io.github.advaithsrinivas05.banyan.ui.phone
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -227,7 +228,7 @@ fun DatesToMatchScreen(onBack: () -> Unit, viewModel: DatesToMatchViewModel = hi
                 if (group.isEmpty()) return@forEach
                 item(key = kind.name) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SettingsHeading(kind.name)
+                        SettingsHeading(kind.name.lowercase().replaceFirstChar { it.uppercase() })
                         CountBadge(group.size)
                     }
                 }
@@ -356,7 +357,7 @@ private fun ChangedCard(s: DateSuggestion, ctx: MatchContext, onSettle: (DateSug
     Header(if (moved) "${e.title} moved" else "Renamed to ${e.title}", ctx.sources[e.source] ?: "Calendar") {
         if (moved) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Leaf(date!!.month, date.day, old = true)
+                Leaf(date.month, date.day, old = true)
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Leaf(e.date.month, e.date.day)
             }
@@ -369,11 +370,11 @@ private fun ChangedCard(s: DateSuggestion, ctx: MatchContext, onSettle: (DateSug
         Target(person, "${person.displayName} has ${dayLabel(date.day, date.month)}", "Added from this event before")
     }
     if (moved) {
-        val keep = "Keep ${dayLabel(date!!.day, date.month)}"
+        val keep = "Keep ${dayLabel(date.day, date.month)}"
         Actions(keep, "Move to ${dayLabel(e.date.day, e.date.month)}", { onSettle(s, false) }, { onSettle(s, true) })
     } else {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Button({ onSettle(s, false) }, colors = accentButtonColors()) { Text("OK") }
+            Button({ onSettle(s, false) }, colors = accentButtonColors()) { Text("Keep date") }
         }
     }
 }
@@ -401,46 +402,51 @@ private fun ChangeSheet(
     onAdd: (MatchChoice) -> Unit
 ) {
     var choice by remember { mutableStateOf(start) }
-    var picking by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     ModalBottomSheet(onDismiss) {
         Column(
             Modifier.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Header(e.title, ctx.sources[e.source] ?: "Calendar") { Leaf(e.date.month, e.date.day) }
-            SettingsHeading("PERSON")
-            Box {
-                val person = choice.personId?.let { ctx.people[it] }
-                Row(
-                    Modifier.fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                        .clickable(onClickLabel = "Pick a person") { picking = true }
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (person != null) Avatar(person, 28.dp)
-                    Text(person?.displayName ?: "Pick someone", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    if (matches.size > 1) {
-                        Text(
-                            "${matches.size} matches",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+            SettingsHeading("Whose date is it?")
+            OutlinedTextField(
+                query,
+                { query = it },
+                Modifier.fillMaxWidth(),
+                placeholder = { Text("Search people") },
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                singleLine = true,
+                shape = RoundedCornerShape(28.dp)
+            )
+            val q = query.trim().lowercase()
+            val shown = { list: List<Person> -> list.filter { q.isEmpty() || q in it.displayName.lowercase() } }
+            val named = shown(matches.mapNotNull { ctx.people[it] })
+            val rest = shown(ctx.people.values.filter { it.id !in matches }.sortedBy { it.displayName.lowercase() })
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                fun group(title: String, people: List<Person>) {
+                    if (people.isEmpty()) return
+                    item(key = title) {
+                        Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Default.KeyboardArrowDown, null)
-                }
-                DropdownMenu(picking, { picking = false }) {
-                    val rest = ctx.people.values.filter { it.id !in matches }.sortedBy { it.displayName.lowercase() }
-                    (matches.mapNotNull { ctx.people[it] } + rest).forEach { p ->
-                        DropdownMenuItem({ Text(p.displayName) }, {
-                            choice = choice.copy(personId = p.id)
-                            picking = false
-                        }, leadingIcon = { Avatar(p, 24.dp) })
+                    items(people, key = { it.id }) { p ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .selectable(choice.personId == p.id, role = Role.RadioButton) { choice = choice.copy(personId = p.id) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Avatar(p, 32.dp)
+                            Text(p.displayName, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            RadioButton(choice.personId == p.id, null)
+                        }
                     }
                 }
+                group("Matching the name", named)
+                group(if (named.isEmpty()) "Everyone" else "Everyone else", rest)
             }
-            SettingsHeading("KIND OF DATE")
+            SettingsHeading("Kind of date")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 KINDS.forEachIndexed { i, (type, label) ->
                     val shape = SegmentedButtonDefaults.itemShape(i, KINDS.size)

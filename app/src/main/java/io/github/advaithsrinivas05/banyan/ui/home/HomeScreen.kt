@@ -109,7 +109,7 @@ private fun MatchDatesCard(list: List<DateSuggestion>, onReview: () -> Unit) {
                 Text(
                     SuggestionKind.entries.mapNotNull { k ->
                         list.count { it.kind == k }.takeIf { it > 0 }?.let { "$it ${k.name.lowercase()}" }
-                    }.joinToString(", ").replaceFirstChar { it.uppercase() } + " from your calendars",
+                    }.joinToString(", ").replaceFirstChar { it.uppercase() } + " to review",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

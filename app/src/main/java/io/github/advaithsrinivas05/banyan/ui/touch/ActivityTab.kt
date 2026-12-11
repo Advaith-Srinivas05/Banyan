@@ -24,6 +24,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -31,15 +32,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -82,6 +85,10 @@ sealed interface Often {
 }
 
 private val PRESETS = listOf(7, 14, 30, 90, 180, 365)
+
+// The timeline is part of the profile's scroll, so it starts short and grows on request.
+private const val FIRST_ROWS = 10
+private const val MORE_ROWS = 20
 
 data class ActivityState(val entries: List<Interaction>, val keep: KeepInTouch)
 
@@ -211,7 +218,8 @@ fun ActivityTab(person: Person, viewModel: ActivityViewModel, onEdit: (Interacti
         )
     }
     val zone = ZoneId.systemDefault()
-    s.entries.groupBy { YearMonth.from(Instant.ofEpochMilli(it.timestamp).atZone(zone)) }.forEach { (month, items) ->
+    var shown by rememberSaveable { mutableIntStateOf(FIRST_ROWS) }
+    s.entries.take(shown).groupBy { YearMonth.from(Instant.ofEpochMilli(it.timestamp).atZone(zone)) }.forEach { (month, items) ->
         Text(
             month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
             Modifier.padding(top = 8.dp, start = 4.dp),
@@ -223,8 +231,12 @@ fun ActivityTab(person: Person, viewModel: ActivityViewModel, onEdit: (Interacti
             border = LocalContrast.current.cardBorder
         ) {
             items.forEach { i ->
+                // Missed and unanswered calls don't count as talking, so they sit back without losing contrast.
+                val muted = !i.talked
                 ListItem(
-                    headlineContent = { Text(i.title()) },
+                    headlineContent = {
+                        Text(i.title(), color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified)
+                    },
                     supportingContent = {
                         Column {
                             Text(whenLabel(i, zone))
@@ -240,16 +252,32 @@ fun ActivityTab(person: Person, viewModel: ActivityViewModel, onEdit: (Interacti
                     },
                     leadingContent = {
                         Box(
-                            Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                            Modifier.size(40.dp).background(
+                                if (muted) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.secondaryContainer,
+                                CircleShape
+                            ),
                             contentAlignment = Alignment.Center
-                        ) { Icon(i.icon(), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+                        ) {
+                            val colors = MaterialTheme.colorScheme
+                            val tint = if (muted) colors.onSurfaceVariant else colors.onSecondaryContainer
+                            Icon(i.icon(), null, Modifier.size(20.dp), tint = tint)
+                        }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    // Missed and unanswered calls don't count as talking, so they sit back.
-                    modifier = Modifier.alpha(if (i.talked) 1f else 0.6f).clickable { onEdit(i) }
+                    modifier = Modifier.clickable { onEdit(i) }
                 )
             }
         }
+    }
+    if (s.entries.size > shown) {
+        OutlinedButton({ shown += MORE_ROWS }, Modifier.fillMaxWidth()) { Text("Show ${minOf(MORE_ROWS, s.entries.size - shown)} more") }
+        Text(
+            "Showing $shown of ${s.entries.size}",
+            Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
     }
 
     if (picking) {

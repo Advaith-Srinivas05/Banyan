@@ -48,14 +48,13 @@ val TrashIcon = strokeIcon("Delete", "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9
 val SyncIcon = strokeIcon("From contacts", "M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5l2-2.5M20 20v-5h-5")
 val LockIcon = strokeIcon("Locked", "M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM8 11V8a4 4 0 0 1 8 0v3")
 
-/** The accent caption over a settings card. */
+/** The sentence-case title over a settings card, in the style Home and the Person page use. */
 @Composable
 fun SettingsHeading(text: String) = Text(
     text,
     Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp),
-    style = MaterialTheme.typography.labelLarge,
-    fontWeight = FontWeight.SemiBold,
-    color = MaterialTheme.colorScheme.primary
+    style = MaterialTheme.typography.titleSmall,
+    fontWeight = FontWeight.SemiBold
 )
 
 /** One topic's rows on a card, under an optional [title]. */

@@ -127,7 +127,7 @@ internal fun RemindersCard(viewModel: SettingsViewModel, onOptions: () -> Unit) 
         }
     }
 
-    SettingsGroup("REMINDERS") {
+    SettingsGroup("Reminders") {
         if ((dates || keep) && !canAlarm) {
             ClickRow("Reminders paused", "Allow alarms and reminders so they can go out", BellOffIcon, warn = true) { askAlarms() }
         }
@@ -195,12 +195,12 @@ fun ReminderOptionsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            SettingsGroup("ALL REMINDERS") {
+            SettingsGroup("All reminders") {
                 ClickRow("Time", timeLabel(time), ClockIcon) { dialog = Dialog.TIME }
                 ClickRow("Style", style.label + ". " + style.detail, BellIcon) { dialog = Dialog.STYLE }
             }
             if (dates) {
-                SettingsGroup("BIRTHDAYS AND ANNIVERSARIES") {
+                SettingsGroup("Birthdays and anniversaries") {
                     ClickRow("Remind me", offsetsLabel(offsets), CalendarIcon) { dialog = Dialog.OFFSETS }
                     SwitchRow("Remember people who have passed away", "Remind me of their birthdays too", rememberDeceased) {
                         viewModel.change { setRememberDeceased(it) }

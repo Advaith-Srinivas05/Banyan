@@ -40,8 +40,11 @@ import kotlinx.coroutines.withContext
 /** What one read added: new [calls], new days of [texts], and how many [people] they were with. */
 data class ReadResult(val calls: Int = 0, val texts: Int = 0, val people: Int = 0)
 
-/** A phone contact on the import screen, with the people it looks like ([matches]) and whether it's already [linked]. */
-data class ContactCandidate(val contact: PhoneContact, val matches: List<String>, val linked: Boolean)
+/**
+ * A phone contact on the import screen, with the people it looks like ([matches]), whether the first match shares a
+ * number with it ([byNumber]) rather than only a name, and whether it's already [linked].
+ */
+data class ContactCandidate(val contact: PhoneContact, val matches: List<String>, val linked: Boolean, val byNumber: Boolean = false)
 
 /**
  * Everything read from the phone: synced copies of linked contacts, calls and texts as Activity entries, and yearly
@@ -87,6 +90,9 @@ constructor(
 
     /** Whether contacts are turned on here and allowed by Android. */
     fun contactsOn() = settings.contacts.value && contacts.allowed()
+
+    /** Turns contacts on once Android has allowed them. */
+    fun turnOnContacts() = settings.setContacts(true)
 
     /** The phone contact [personId] is linked to, if contacts are on and it still exists. */
     suspend fun linkedContact(personId: String): PhoneContact? = withContext(Dispatchers.IO) {
@@ -151,7 +157,9 @@ constructor(
         contacts.all()
             .map { c ->
                 val matches = if (c.key in linked) emptyList() else matchContact(c.name, c.phones.map { it.first }, people)
-                ContactCandidate(c, matches, c.key in linked)
+                val keys = c.phones.mapNotNull { numberKey(it.first) }.toSet()
+                val first = matches.firstOrNull()?.let { id -> people.first { it.id == id } }
+                ContactCandidate(c, matches, c.key in linked, first != null && first.numbers.any { numberKey(it) in keys })
             }
             .sortedBy { it.matches.isEmpty() }
     }

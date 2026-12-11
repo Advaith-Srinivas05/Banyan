@@ -208,7 +208,7 @@ fun SettingsScreen(
                     )
                 }
             }
-            SettingsGroup("LOOK") { ClickRow("Theme", themeMode.label, SunIcon) { pickTheme = true } }
+            SettingsGroup("Look") { ClickRow("Theme", themeMode.label, SunIcon) { pickTheme = true } }
             RemindersCard(viewModel) { onOpen(ReminderOptionsRoute) }
             PhoneCard(
                 onImport = { onOpen(ImportContactsRoute) },
@@ -269,4 +269,4 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun Version() = SettingsGroup("ABOUT") { SettingRow("Version", BuildConfig.VERSION_NAME) }
+private fun Version() = SettingsGroup("About") { SettingRow("Version", BuildConfig.VERSION_NAME) }

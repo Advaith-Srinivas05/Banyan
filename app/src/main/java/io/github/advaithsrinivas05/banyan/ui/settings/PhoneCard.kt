@@ -156,7 +156,7 @@ fun PhoneCard(
         onPauseOrDispose {}
     }
 
-    SettingsGroup("PHONE") {
+    SettingsGroup("Phone") {
         PermissionSwitch("Phone contacts", "Keeps linked people up to date", ContactIcon, Manifest.permission.READ_CONTACTS, contacts) {
             viewModel.setContacts(it)
         }
@@ -184,7 +184,7 @@ fun PhoneCard(
         }
     }
     if (imported > 0) {
-        SettingsGroup("YOUR DATA") {
+        SettingsGroup("Your data") {
             ClickRow(
                 "Delete calls and texts read from the phone",
                 "${count(imported, "entry", "entries")}. Ones you logged yourself stay.",

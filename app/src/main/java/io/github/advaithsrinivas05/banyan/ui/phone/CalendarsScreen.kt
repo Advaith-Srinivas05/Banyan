@@ -24,6 +24,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -80,7 +83,12 @@ fun CalendarsScreen(onBack: () -> Unit, viewModel: CalendarsViewModel = hiltView
     val chosen by viewModel.chosen.collectAsStateWithLifecycle()
     val calendars by viewModel.calendars.collectAsStateWithLifecycle()
     // The first ask happens on open; after a refusal the button below can send the user to app settings.
-    val firstAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.load() }
+    // Until Android answers, the page skips the "needs access" text so it doesn't flash behind the prompt.
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val firstAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        asked = true
+        viewModel.load()
+    }
     val ask = rememberPermissionAsk(Manifest.permission.READ_CALENDAR) { viewModel.load() }
     LaunchedEffect(Unit) { if (viewModel.allowed()) viewModel.load() else firstAsk.launch(Manifest.permission.READ_CALENDAR) }
     Scaffold(
@@ -115,17 +123,17 @@ fun CalendarsScreen(onBack: () -> Unit, viewModel: CalendarsViewModel = hiltView
                 ) { Checkbox(on, null, enabled = enabled) }
             }
             val list = calendars
-            if (list == null) {
+            if (list == null && asked && !viewModel.allowed()) {
                 Text("Banyan needs calendar access to see your calendars.", style = MaterialTheme.typography.bodyLarge)
                 Button(ask, colors = accentButtonColors()) { Text("Allow calendar access") }
-            } else {
+            } else if (list != null) {
                 list.groupBy { it.first.account }.forEach { (account, cals) ->
-                    SettingsGroup(account.uppercase()) {
+                    SettingsGroup(account) {
                         cals.forEach { (c, n) -> Pick(c.name, yearly(n), "cal:${c.id}") }
                     }
                 }
             }
-            SettingsGroup("ON THIS PHONE") {
+            SettingsGroup("On this phone") {
                 val contacts = viewModel.contactsOn()
                 Pick(
                     "Contacts' birthdays",

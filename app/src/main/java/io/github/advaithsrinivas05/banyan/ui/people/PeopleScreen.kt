@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -22,17 +23,23 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +48,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -57,6 +65,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.ComingLater
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
+import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -118,11 +127,19 @@ fun PeopleScreen(
     onOpen: (String) -> Unit,
     onAdd: (tagId: String?) -> Unit,
     onBack: (() -> Unit)? = null,
+    onImport: () -> Unit = {},
     viewModel: PeopleViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    PeopleContent(state, viewModel::setQuery, viewModel::toggleTag, onOpen, onAdd, onBack)
+    PeopleContent(state, viewModel::setQuery, viewModel::toggleTag, onOpen, onAdd, onBack, onImport)
 }
+
+private val NewPersonIcon = strokeIcon("New person", "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21c1-4 4-6 8-6c2 0 3.5.5 5 1.5M19 14v6M16 17h6")
+private val ContactsBookIcon = strokeIcon(
+    "Contacts",
+    "M7 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15.5 10a3 3 0 1 1-6 0a3 3 0 1 1 6 0" +
+        "M9 17c1-2 2-3 3.5-3s2.5 1 3.5 3M3 8h4M3 16h4"
+)
 
 @Composable
 fun PeopleContent(
@@ -131,8 +148,10 @@ fun PeopleContent(
     onTag: (String) -> Unit,
     onOpen: (String) -> Unit,
     onAdd: (tagId: String?) -> Unit,
-    onBack: (() -> Unit)?
+    onBack: (() -> Unit)?,
+    onImport: () -> Unit = {}
 ) {
+    var adding by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     if (onBack != null) LaunchedEffect(Unit) { focus.requestFocus() }
     Box(Modifier.fillMaxSize()) {
@@ -180,8 +199,39 @@ fun PeopleContent(
             }
         }
         if (onBack == null) {
-            FloatingActionButton({ onAdd(state.tagFilter) }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-                Icon(Icons.Default.Add, "Add a person")
+            FloatingActionButton({ adding = true }, Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                Icon(Icons.Default.Add, "Add people")
+            }
+        }
+    }
+    if (adding) AddSheet({ adding = false }, { onAdd(state.tagFilter) }, onImport)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddSheet(onDismiss: () -> Unit, onNew: () -> Unit, onImport: () -> Unit) {
+    ModalBottomSheet(onDismiss) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Text(
+                "Add people",
+                Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            listOf(
+                Triple(NewPersonIcon, "New person", "Start from a name") to onNew,
+                Triple(ContactsBookIcon, "Import from contacts", "Pick people from your phone, linked so numbers stay current") to onImport
+            ).forEach { (row, action) ->
+                ListItem(
+                    headlineContent = { Text(row.second) },
+                    supportingContent = { Text(row.third) },
+                    leadingContent = { Icon(row.first, null, tint = MaterialTheme.colorScheme.primary) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clickable {
+                        onDismiss()
+                        action()
+                    }.padding(horizontal = 8.dp)
+                )
             }
         }
     }
