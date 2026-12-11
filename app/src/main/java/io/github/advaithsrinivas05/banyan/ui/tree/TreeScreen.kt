@@ -65,12 +65,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -83,12 +87,14 @@ import io.github.advaithsrinivas05.banyan.domain.Fold
 import io.github.advaithsrinivas05.banyan.domain.LineKind
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.ui.common.Camera
+import io.github.advaithsrinivas05.banyan.ui.common.CanvasPeople
 import io.github.advaithsrinivas05.banyan.ui.common.FemaleIcon
 import io.github.advaithsrinivas05.banyan.ui.common.MaleIcon
 import io.github.advaithsrinivas05.banyan.ui.common.Tile
 import io.github.advaithsrinivas05.banyan.ui.common.TileButton
 import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
 import io.github.advaithsrinivas05.banyan.ui.common.centred
+import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.initials
 import io.github.advaithsrinivas05.banyan.ui.common.pill
 import io.github.advaithsrinivas05.banyan.ui.common.rememberCirclePhotos
@@ -271,6 +277,22 @@ fun TreeScreen(
             },
             onMove = viewModel::move
         )
+        CanvasPeople(
+            camera,
+            with(density) { Radius.toPx() },
+            state.nodes.mapValues { (id, n) ->
+                val p = n.person
+                val about = listOfNotNull(
+                    p.displayName,
+                    if (id == state.meId) "you" else state.relation[id],
+                    "passed away".takeIf { p.isDeceased }
+                )
+                about.joinToString(", ") to geo.centre(id)
+            }
+        ) { id ->
+            if (id !in named) named = named + id
+            selected = id
+        }
         if (state.nodes.size == 1 && state.view.folds.isEmpty()) {
             Card(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
@@ -447,8 +469,19 @@ private fun TreeCanvas(
     // Measured when first drawn and kept by text, so zoomed-out frames and data refreshes don't re-measure everyone.
     val labels = remember(labelStyle) { HashMap<String, TextLayoutResult>() }
     val labelWidth = Constraints(maxWidth = (geo.pitch - with(density) { 10.dp.toPx() }).toInt())
-    fun label(text: String) =
-        labels.getOrPut(text) { measurer.measure(text, labelStyle, TextOverflow.Ellipsis, maxLines = 1, constraints = labelWidth) }
+    val spanStyle = SpanStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    // Someone who has died gets their years (or "Passed away") as a second, smaller line, so it isn't colour alone.
+    fun label(n: TreeNode) = labels.getOrPut(n.label + "\n" + n.lifeSpan) {
+        val text = n.lifeSpan?.let { span ->
+            buildAnnotatedString {
+                append(n.label)
+                append('\n')
+                withStyle(spanStyle) { append(span) }
+            }
+        } ?: AnnotatedString(n.label)
+        measurer.measure(text, labelStyle, TextOverflow.Ellipsis, maxLines = 2, constraints = labelWidth)
+    }
     val initialsStyle = TextStyle(fontSize = with(density) { (r * 0.7f).toSp() }, fontWeight = FontWeight.SemiBold, color = Color.White)
     val initials = remember { HashMap<String, TextLayoutResult>() }
     val badges = remember(state.hidden, labelStyle) {
@@ -468,12 +501,13 @@ private fun TreeCanvas(
     val pillGap = with(density) { 4.dp.toPx() }
     val labelBand = r + pillGap + with(density) { 22.dp.toPx() }
     val badgeGap = with(density) { 16.dp.toPx() }
+    val spanLine = with(density) { 15.dp.toPx() }
     val curve = remember { Path() }
 
     /** Where a fold's "+N" badge sits: above the bubble for a fold upwards, under the name for one downwards. */
     fun badgeAt(id: String): Offset? = when (state.view.folds[id]) {
         Fold.UP -> centre(id) - Offset(0f, r + badgeGap)
-        Fold.DOWN -> centre(id) + Offset(0f, labelBand + badgeGap)
+        Fold.DOWN -> centre(id) + Offset(0f, labelBand + badgeGap + if (state.nodes[id]?.lifeSpan != null) spanLine else 0f)
         null -> null
     }?.takeIf { id in state.hidden }
 
@@ -628,7 +662,7 @@ private fun TreeCanvas(
                     }
                 }
             }
-            if (s >= LABEL_MIN_SCALE) pill(label(n.label), Offset(c.x, c.y + rr + pillGap), page, pillPad, alpha)
+            if (s >= LABEL_MIN_SCALE) pill(label(n), Offset(c.x, c.y + rr + pillGap), page, pillPad, alpha)
             if (!animating) {
                 badgeAt(id)?.let { b ->
                     val tl = badges.getValue(id)

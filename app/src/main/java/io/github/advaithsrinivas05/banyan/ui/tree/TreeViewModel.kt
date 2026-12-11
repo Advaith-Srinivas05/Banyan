@@ -3,6 +3,7 @@ package io.github.advaithsrinivas05.banyan.ui.tree
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.advaithsrinivas05.banyan.data.db.DateType
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.LayoutPosition
 import io.github.advaithsrinivas05.banyan.data.db.LayoutPositionDao
@@ -19,6 +20,7 @@ import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.descendantsOf
 import io.github.advaithsrinivas05.banyan.domain.familyMembers
 import io.github.advaithsrinivas05.banyan.domain.layoutFamily
+import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
 import io.github.advaithsrinivas05.banyan.ui.person.roleLabel
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +36,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** A bubble: [color] is the person's first tag colour (ARGB), or null for the theme default. */
-data class TreeNode(val person: Person, val label: String, val color: Int?)
+/** [lifeSpan] is "1938 to 2016" or "Passed away" for someone who has died, else null. */
+data class TreeNode(val person: Person, val label: String, val color: Int?, val lifeSpan: String? = null)
 
 enum class TreeMode { ME, OLDEST, DESCENDANTS }
 
@@ -88,22 +91,22 @@ constructor(
         positionDao.observe(v.positionsKey()).map { list -> v to list.associate { it.personId to (it.x to it.y) } }
     }
 
-    private val data = combine(people.people(), relationships.all(), people.personTags(), tagDao.observeAll(), people.birthdays()) {
+    private val data = combine(people.people(), relationships.all(), people.personTags(), tagDao.observeAll(), people.dates()) {
             all,
             links,
             personTags,
             tags,
-            birthdays
+            dates
         ->
         val colorOf = tags.associate { it.id to it.color }
-        Data(all, links, personTags.groupBy({ it.personId }, { colorOf[it.tagId] }), birthdays)
+        Data(all, links, personTags.groupBy({ it.personId }, { colorOf[it.tagId] }), dates.groupBy { it.personId })
     }
 
     private class Data(
         val all: List<Person>,
         val links: List<Relationship>,
         val tagColors: Map<String, List<Int?>>,
-        val birthdays: List<ImportantDate>
+        val dates: Map<String, List<ImportantDate>>
     )
 
     /** Null while loading or before the user's own profile exists. */
@@ -121,7 +124,9 @@ constructor(
             val cuts = v.folds.filterKeys { it in base }.mapValues { (p, f) -> cutter.cut(p, f) }
             val shown = pool - cuts.values.flatten().toSet()
             val hidden = cuts.mapValues { (_, cut) -> base.size - familyMembers(root, pool - cut, links).size }
-            val born = d.birthdays.associate { it.personId to ((it.year ?: 9999) * 10_000 + it.month * 100 + it.day) }
+            val born = d.dates.mapValues { (_, ds) ->
+                ds.firstOrNull { it.type == DateType.BIRTHDAY }?.let { (it.year ?: 9999) * 10_000 + it.month * 100 + it.day }
+            }
             // Siblings read oldest first; people without a birthday keep the list's name order after them.
             val byAge = d.all.sortedBy { born[it.id] ?: Int.MAX_VALUE }
             val ordered = byAge.filter { it.id in shown }
@@ -143,7 +148,7 @@ constructor(
             TreeState(
                 layout.x.keys.associateWith { id ->
                     val p = byId.getValue(id)
-                    TreeNode(p, treeLabel(p), d.tagColors[id]?.firstNotNullOfOrNull { it })
+                    TreeNode(p, treeLabel(p), d.tagColors[id]?.firstNotNullOfOrNull { it }, lifeSpan(p, d.dates[id].orEmpty()))
                 },
                 layout,
                 me.id,

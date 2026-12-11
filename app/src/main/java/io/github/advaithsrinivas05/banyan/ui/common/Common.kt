@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.advaithsrinivas05.banyan.R
+import io.github.advaithsrinivas05.banyan.data.db.DateType
+import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
@@ -57,6 +59,14 @@ val Person.initials: String
 
 /** The brand espresso stays fixed in both themes so the logo always matches the launcher icon. */
 val Espresso = Color(0xFF3E2A1C)
+
+/** Marks someone who has passed away: "1938 to 2016" when both years are known, else "Passed away". Null for the living. */
+fun lifeSpan(person: Person, dates: List<ImportantDate>): String? {
+    if (!person.isDeceased) return null
+    val born = dates.firstOrNull { it.type == DateType.BIRTHDAY }?.year
+    val died = dates.firstOrNull { it.type == DateType.DEATH }?.year
+    return if (born != null && died != null) "$born to $died" else "Passed away"
+}
 
 @Composable
 fun BanyanLogo(size: Dp) {

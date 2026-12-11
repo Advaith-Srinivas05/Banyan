@@ -114,11 +114,17 @@ constructor(private val repo: KeepInTouchRepository) : ViewModel() {
 
 /**
  * Logs a catch-up with [person], or edits [editing]. The date is required and the time optional: without one, today's
- * entry is stamped now (so it sorts by when it was logged) and an earlier day's at noon.
+ * entry is stamped now (so it sorts by when it was logged) and an earlier day's at noon. [onDeleted] gets an undo.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun LogSheet(person: Person, onDismiss: () -> Unit, editing: Interaction? = null, viewModel: LogViewModel = hiltViewModel()) {
+fun LogSheet(
+    person: Person,
+    onDismiss: () -> Unit,
+    editing: Interaction? = null,
+    onDeleted: (undo: () -> Unit) -> Unit = {},
+    viewModel: LogViewModel = hiltViewModel()
+) {
     val zone = ZoneId.systemDefault()
     val start = editing?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.timestamp), zone) }
     var kind by rememberSaveable { mutableStateOf(LogKind.entries.firstOrNull { it.type == editing?.type } ?: LogKind.CALL) }
@@ -182,6 +188,7 @@ fun LogSheet(person: Person, onDismiss: () -> Unit, editing: Interaction? = null
                 if (editing != null) {
                     TextButton({
                         viewModel.delete(editing.id)
+                        onDeleted { viewModel.save(editing) }
                         onDismiss()
                     }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }

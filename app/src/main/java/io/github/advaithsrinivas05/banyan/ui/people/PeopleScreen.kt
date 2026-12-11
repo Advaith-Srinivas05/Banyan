@@ -39,7 +39,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -53,6 +56,7 @@ import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.ComingLater
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +65,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 
-data class PersonRow(val person: Person, val tags: List<Tag>)
+/** [lifeSpan] is "1938 to 2016" or "Passed away" for someone who has died, else null. */
+data class PersonRow(val person: Person, val tags: List<Tag>, val lifeSpan: String? = null)
 
 data class PeopleState(
     val query: String = "",
@@ -84,10 +89,18 @@ constructor(private val people: PersonRepository, tagDao: TagDao) : ViewModel() 
             .flatMapLatest { (q, t) -> people.search(q, t) }
 
     val state =
-        combine(query, tagFilter, tagDao.observeAll(), results, people.personTags()) { q, t, tags, found, links ->
+        combine(query, tagFilter, tagDao.observeAll(), results, combine(people.personTags(), people.dates(), ::Pair)) {
+                q,
+                t,
+                tags,
+                found,
+                (links, dates)
+            ->
             val byId = tags.associateBy { it.id }
             val tagsOf = links.groupBy({ it.personId }, { byId[it.tagId] })
-            PeopleState(q, t, tags, found.map { PersonRow(it, tagsOf[it.id].orEmpty().filterNotNull()) }, loaded = true)
+            val datesOf = dates.groupBy { it.personId }
+            val rows = found.map { PersonRow(it, tagsOf[it.id].orEmpty().filterNotNull(), lifeSpan(it, datesOf[it.id].orEmpty())) }
+            PeopleState(q, t, tags, rows, loaded = true)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleState())
 
     fun setQuery(q: String) {
@@ -184,20 +197,19 @@ fun PersonListItem(row: PersonRow, onClick: () -> Unit) {
     ) {
         Avatar(p, 44.dp, color = row.tags.firstOrNull()?.let { Color(it.color) } ?: MaterialTheme.colorScheme.secondary)
         Column(Modifier.weight(1f)) {
+            val muted = MaterialTheme.colorScheme.onSurfaceVariant
+            val nickname = p.nicknames?.takeIf { p.firstName != null || p.lastName != null }
             Text(
-                p.displayName + if (p.isMe) " (you)" else "",
+                buildAnnotatedString {
+                    append(p.displayName + if (p.isMe) " (you)" else "")
+                    nickname?.let { withStyle(SpanStyle(color = muted)) { append(" ($it)") } }
+                },
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (p.isDeceased) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                color = if (p.isDeceased) muted else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val sub =
-                listOfNotNull(
-                    p.nicknames?.takeIf {
-                        p.firstName != null || p.lastName != null
-                    },
-                    row.tags.joinToString { it.name }.ifBlank { null }
-                )
+            val sub = listOfNotNull(row.lifeSpan, row.tags.joinToString { it.name }.ifBlank { null })
             if (sub.isNotEmpty()) {
                 Text(
                     sub.joinToString(" · "),

@@ -27,7 +27,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -146,7 +145,7 @@ fun KeepInTouchCard(onOpenPerson: (String) -> Unit, onSeeAll: () -> Unit, viewMo
     logging?.let { LogSheet(it, { logging = null }) }
 }
 
-/** Everyone it's time to catch up with. Snoozed people stay listed, last; switching someone off takes them off. */
+/** Everyone it's time to catch up with. Snoozed people stay listed, last; stopping reminders takes someone off. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OverdueScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel: OverdueViewModel = hiltViewModel()) {
@@ -191,21 +190,8 @@ fun OverdueScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel:
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton({ logging = r.person }) { Icon(LogIcon, "Log a catch-up with ${r.person.displayName}") }
-                            Switch(
-                                true,
-                                {
-                                    viewModel.turnOff(r.person.id) { undo ->
-                                        scope.launch {
-                                            val name = r.person.displayName
-                                            val res = snackbar.showSnackbar("$name is off the list.", "Undo", withDismissAction = true)
-                                            if (res == SnackbarResult.ActionPerformed) undo()
-                                        }
-                                    }
-                                },
-                                Modifier.padding(start = 8.dp)
-                            )
                             Box {
-                                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Snooze ${r.person.displayName}") }
+                                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Options for ${r.person.displayName}") }
                                 DropdownMenu(menu, { menu = false }) {
                                     val now = System.currentTimeMillis()
                                     listOf(
@@ -224,6 +210,16 @@ fun OverdueScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel:
                                             viewModel.snooze(r.person.id, null)
                                         })
                                     }
+                                    DropdownMenuItem({ Text("Stop reminders") }, {
+                                        menu = false
+                                        viewModel.turnOff(r.person.id) { undo ->
+                                            scope.launch {
+                                                val name = r.person.displayName
+                                                val res = snackbar.showSnackbar("$name is off the list.", "Undo", withDismissAction = true)
+                                                if (res == SnackbarResult.ActionPerformed) undo()
+                                            }
+                                        }
+                                    })
                                 }
                             }
                         }
@@ -234,7 +230,7 @@ fun OverdueScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel:
             }
             item {
                 Text(
-                    "Switch someone off to take them off this list. To bring them back, set it again on their Activity tab.",
+                    "Stop reminders for someone to take them off this list. To bring them back, set it again on their Activity tab.",
                     Modifier.padding(16.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

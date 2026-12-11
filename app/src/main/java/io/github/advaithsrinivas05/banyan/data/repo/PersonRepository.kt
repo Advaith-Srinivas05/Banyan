@@ -18,7 +18,7 @@ constructor(private val dao: PersonDao) {
 
     fun personTags() = dao.observePersonTags()
 
-    fun birthdays() = dao.observeBirthdays()
+    fun dates() = dao.observeDates()
 
     fun details(id: String) = dao.observeDetails(id)
 

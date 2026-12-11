@@ -1,6 +1,10 @@
 package io.github.advaithsrinivas05.banyan.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -43,7 +47,7 @@ class PeopleSearchTest {
 
     @After fun close() = db.close()
 
-    private fun count(text: String) = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().size
+    private fun count(text: String) = composeRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
 
     private fun seed() = runBlocking {
         val amma = Person(firstName = "Lakshmi", nicknames = "Amma")
@@ -74,8 +78,8 @@ class PeopleSearchTest {
         composeRule.waitUntil(5_000) { count("Rahul K") == 1 && count("Lakshmi") == 0 }
 
         composeRule.onNodeWithContentDescription("Clear search").performClick()
-        composeRule.onNodeWithText("Family").performClick()
+        composeRule.onNode(hasText("Family") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).performClick()
         composeRule.waitUntil(5_000) { count("Rahul K") == 0 }
-        composeRule.onNodeWithText("Lakshmi").assertIsDisplayed()
+        composeRule.onNodeWithText("Lakshmi", substring = true).assertIsDisplayed()
     }
 }

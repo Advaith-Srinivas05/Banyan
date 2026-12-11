@@ -10,9 +10,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -45,8 +48,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -54,6 +62,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import coil3.SingletonImageLoader
@@ -65,6 +74,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import java.io.File
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Where a pannable canvas is looked at from: [ox], [oy] is the screen position of the content's origin. */
 class Camera {
@@ -177,5 +187,42 @@ fun RowScope.TileButton(t: Tile, onClick: () -> Unit) = Surface(
             fontWeight = if (t.on) FontWeight.SemiBold else null,
             textAlign = TextAlign.Center
         )
+    }
+}
+
+/**
+ * Invisible stand-ins for the people drawn on a canvas, so TalkBack, Switch Access and Voice Access can reach and open
+ * them. They hold no pointer input, so every touch still reaches the canvas underneath. [people] maps an id to its
+ * spoken label and its centre in canvas pixels before the [camera] is applied; [radius] is a bubble's, in the same units.
+ */
+@Composable
+fun CanvasPeople(camera: Camera, radius: Float, people: Map<String, Pair<String, Offset>>, onOpen: (String) -> Unit) {
+    Box(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
+        people.forEach { (id, v) ->
+            val (label, at) = v
+            key(id) {
+                // Camera reads happen in layout, so panning and zooming move these without recomposing them.
+                Box(
+                    Modifier
+                        .layout { m, _ ->
+                            val s = camera.scale
+                            val d = (radius * 2 * s).roundToInt().coerceAtLeast(1)
+                            val p = m.measure(Constraints.fixed(d, d))
+                            layout(0, 0) {
+                                if (camera.ox.isNaN()) return@layout
+                                p.place((at.x * s + camera.ox - d / 2f).roundToInt(), (at.y * s + camera.oy - d / 2f).roundToInt())
+                            }
+                        }
+                        .semantics {
+                            contentDescription = label
+                            role = Role.Button
+                            onClick {
+                                onOpen(id)
+                                true
+                            }
+                        }
+                )
+            }
+        }
     }
 }

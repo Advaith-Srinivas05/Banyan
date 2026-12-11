@@ -592,7 +592,12 @@ fun PersonScreen(
         LogSheet(s.details.person, {
             logging = false
             editingLog = null
-        }, editingLog)
+        }, editingLog, onDeleted = { undo ->
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                if (snackbar.showSnackbar("Log entry deleted.", "Undo", withDismissAction = true) == SnackbarResult.ActionPerformed) undo()
+            }
+        })
     }
     removingGroup?.let { t ->
         AlertDialog(

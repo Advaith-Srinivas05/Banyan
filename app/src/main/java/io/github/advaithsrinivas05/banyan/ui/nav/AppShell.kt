@@ -172,9 +172,6 @@ private fun Tabs(openOverdue: Boolean, onOverdueOpened: () -> Unit) {
             entry<HomeRoute> {
                 TabFrame(HomeRoute) {
                     HomeScreen(
-                        onOpenTree = { backStack.selectTab(TreeRoute) },
-                        onOpenGroups = { backStack.selectTab(GroupsRoute) },
-                        onAddPerson = { open(EditPersonRoute()) },
                         onOpenPerson = { open(PersonRoute(it)) },
                         onSeeOverdue = { open(OverdueRoute) }
                     )

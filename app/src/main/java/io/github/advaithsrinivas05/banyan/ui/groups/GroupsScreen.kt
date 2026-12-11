@@ -110,10 +110,12 @@ import io.github.advaithsrinivas05.banyan.domain.SEAT_GAP
 import io.github.advaithsrinivas05.banyan.domain.VennLayout
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.Camera
+import io.github.advaithsrinivas05.banyan.ui.common.CanvasPeople
 import io.github.advaithsrinivas05.banyan.ui.common.Tile
 import io.github.advaithsrinivas05.banyan.ui.common.TileButton
 import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
 import io.github.advaithsrinivas05.banyan.ui.common.centred
+import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.initials
 import io.github.advaithsrinivas05.banyan.ui.common.pill
 import io.github.advaithsrinivas05.banyan.ui.common.rememberCirclePhotos
@@ -242,10 +244,7 @@ private fun GroupCardView(card: GroupCard, onClick: () -> Unit) {
     ) {
         Box(Modifier.fillMaxWidth().height(6.dp).background(color))
         Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(color))
-                Text(card.tag.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text(card.tag.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 if (card.members.size == 1) "1 person" else "${card.members.size} people",
                 style = MaterialTheme.typography.bodySmall,
@@ -441,6 +440,22 @@ private fun GroupsMapView(
                 }
             }
         )
+        if (linkingFrom == null) {
+            CanvasPeople(
+                camera,
+                BUBBLE * unit,
+                to.seats.mapNotNull { (id, at) ->
+                    val p = state.people[id] ?: return@mapNotNull null
+                    val groups = state.groupsOf[id].orEmpty().mapNotNull { state.tags[it]?.name }
+                    val about = listOfNotNull(
+                        p.displayName,
+                        groups.takeIf { it.isNotEmpty() }?.let { "in " + it.joinToString(", ") },
+                        "passed away".takeIf { p.isDeceased }
+                    )
+                    id to (about.joinToString(", ") to Offset(at.x * unit, at.y * unit))
+                }.toMap()
+            ) { selected = it }
+        }
         if (state.layout.seats.isEmpty()) {
             Text(
                 "Add people to groups to see them here.",

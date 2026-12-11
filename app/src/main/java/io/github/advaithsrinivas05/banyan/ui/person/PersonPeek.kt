@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -137,15 +138,22 @@ fun PersonPeek(
             }
         }
         if (phone != null || !person.isMe) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val buttons = buildList<@Composable RowScope.() -> Unit> {
                 Reach.entries.forEach { r ->
                     val intent = phone?.let(r.intent)
                     when {
-                        intent != null -> Contact(r.icon, r.label) { context.open(intent) }
-                        !person.isMe -> MissingNumber(r.icon, r.label) { adding = r }
+                        intent != null -> add { Contact(r.icon, r.label) { context.open(intent) } }
+                        !person.isMe -> add { MissingNumber(r.icon, r.label) { adding = r } }
                     }
                 }
-                if (!person.isMe) Contact(ActivityIcon, "Activity", onActivity)
+                if (!person.isMe) add { Contact(ActivityIcon, "Activity", onActivity) }
+            }
+            // Four labels don't fit across at large text sizes, so they wrap to two per row.
+            val perRow = if (LocalDensity.current.fontScale > 1.3f) 2 else 4
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                buttons.chunked(perRow).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { it() } }
+                }
             }
         }
         more()
@@ -168,15 +176,15 @@ private enum class Reach(val label: String, val save: String, val icon: ImageVec
 
 private val ButtonShape = RoundedCornerShape(16.dp)
 
-/** A contact button for someone with no number: greyed with a dashed outline and a + badge. Tapping it adds one. */
+/** A contact button for someone with no number: a dashed outline and a + badge. Tapping it adds one. */
 @Composable
 private fun RowScope.MissingNumber(icon: ImageVector, label: String, onClick: () -> Unit) {
     val outline = MaterialTheme.colorScheme.outline
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         Modifier
             .weight(1f)
-            .height(60.dp)
+            .heightIn(min = 60.dp)
             .clip(ButtonShape)
             .drawBehind {
                 val w = 1.dp.toPx()
@@ -279,7 +287,7 @@ constructor(private val people: PersonRepository) : ViewModel() {
 @Composable
 private fun RowScope.Contact(icon: ImageVector, label: String, onClick: () -> Unit) = FilledTonalButton(
     onClick,
-    Modifier.weight(1f).height(60.dp),
+    Modifier.weight(1f).heightIn(min = 60.dp),
     shape = ButtonShape,
     contentPadding = PaddingValues(4.dp)
 ) {

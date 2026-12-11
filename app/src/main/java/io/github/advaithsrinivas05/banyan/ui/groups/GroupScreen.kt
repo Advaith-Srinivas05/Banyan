@@ -42,6 +42,9 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,7 +94,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class MemberRow(val person: Person, val subs: List<Tag>)
+/** [tagIds] is every tag the person has, so a removal can be undone exactly. */
+data class MemberRow(val person: Person, val subs: List<Tag>, val tagIds: List<String>)
 
 /**
  * A group page; [selected] is the sub-group picked in the chips, which the page's actions then apply to. [keepDays] is
@@ -134,7 +139,7 @@ constructor(
             val rows = all.mapNotNull { p ->
                 val mine = tagsOf[p.id].orEmpty()
                 val inside = if (selected != null) selected.id in mine else group.id in mine || mine.any { it in subById }
-                if (inside) MemberRow(p, mine.mapNotNull { subById[it] }) else null
+                if (inside) MemberRow(p, mine.mapNotNull { subById[it] }, mine) else null
             }
             val current = selected ?: group
             val ids = rows.map { it.person.id }.toSet()
@@ -182,11 +187,16 @@ constructor(
         viewModelScope.launch { groups.delete(t.id, keepSubGroups) }
     }
 
-    /** Takes someone out of the picked sub-group, or out of the group and all its sub-groups. */
-    fun remove(personId: String) {
+    /** Takes someone out of the picked sub-group, or out of the group and all its sub-groups; [onDone] gets an undo. */
+    fun remove(row: MemberRow, onDone: (undo: () -> Unit) -> Unit) {
         val p = page ?: return
         val ids = if (p.selected != null) listOf(p.selected.id) else listOf(p.group.id) + p.subs.map { it.id }
-        viewModelScope.launch { ids.forEach { groups.removeMember(it, personId) } }
+        val had = ids.filter { it in row.tagIds }
+        val id = row.person.id
+        viewModelScope.launch {
+            had.forEach { groups.removeMember(it, id) }
+            onDone { viewModelScope.launch { had.forEach { groups.addMembers(it, listOf(id)) } } }
+        }
     }
 }
 
@@ -204,7 +214,10 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
     var deleting by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var pickKeep by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Column {
                 TopAppBar(
@@ -354,7 +367,17 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
                             DropdownMenu(rowMenu, { rowMenu = false }) {
                                 DropdownMenuItem({ Text("Remove from ${page.current.name}") }, {
                                     rowMenu = false
-                                    viewModel.remove(row.person.id)
+                                    val from = page.current.name
+                                    viewModel.remove(row) { undo ->
+                                        scope.launch {
+                                            val res = snackbar.showSnackbar(
+                                                "${row.person.displayName} removed from $from.",
+                                                "Undo",
+                                                withDismissAction = true
+                                            )
+                                            if (res == SnackbarResult.ActionPerformed) undo()
+                                        }
+                                    }
                                 })
                             }
                         }

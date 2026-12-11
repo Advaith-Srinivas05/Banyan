@@ -37,11 +37,11 @@ constructor(private val db: BanyanDatabase, private val photos: PhotoStore) {
         db.withWriteTransaction {
             db.personDao().deleteAll()
             tags.deleteCustom()
-            val friends = Tag(name = "Friends", color = 0xFF5C8D89.toInt())
-            val college = Tag(name = "College", color = 0xFF7E57C2.toInt(), parentTagId = friends.id)
-            val work = Tag(name = "Work", color = 0xFF4E7AC7.toInt())
-            val climbing = Tag(name = "Climbing", color = 0xFF3F7A3B.toInt())
-            val inLaws = Tag(name = "In-laws", color = 0xFFC48A3A.toInt(), parentTagId = FAMILY_TAG_ID)
+            val friends = Tag(name = "Friends", color = 0xFF2F7A78.toInt())
+            val college = Tag(name = "College", color = 0xFF5E548E.toInt(), parentTagId = friends.id)
+            val work = Tag(name = "Work", color = 0xFF3D6B8E.toInt())
+            val climbing = Tag(name = "Climbing", color = 0xFF4F6B4A.toInt())
+            val inLaws = Tag(name = "In-laws", color = 0xFF7A6A2F.toInt(), parentTagId = FAMILY_TAG_ID)
             listOf(friends, college, work, climbing, inLaws).forEach { tags.upsert(it) }
 
             suspend fun add(
