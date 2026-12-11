@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.ContactsContract
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -137,6 +139,28 @@ fun EditPersonScreen(viewModel: EditPersonViewModel, onBack: () -> Unit, onSaved
         Onboarding(form, viewModel, save)
         return
     }
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    val close: () -> Unit = { if (viewModel.changed) leaving = true else onBack() }
+    BackHandler(viewModel.changed) { leaving = true }
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text("Save changes?") },
+            text = { Text("You have edits that aren't saved yet.") },
+            confirmButton = {
+                TextButton({
+                    leaving = false
+                    save()
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton({ leaving = false }) { Text("Keep editing") }
+                    TextButton(onBack) { Text("Discard") }
+                }
+            }
+        )
+    }
     val bars = LocalBarColors.current
     Scaffold(
         topBar = {
@@ -144,7 +168,7 @@ fun EditPersonScreen(viewModel: EditPersonViewModel, onBack: () -> Unit, onSaved
                 TopAppBar(
                     title = { Text(if (viewModel.isNew) "Add person" else "Edit person") },
                     colors = barTopAppBarColors(),
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.Default.Close, "Discard changes") } },
+                    navigationIcon = { IconButton(close) { Icon(Icons.Default.Close, "Close") } },
                     actions = {
                         Button(
                             save,

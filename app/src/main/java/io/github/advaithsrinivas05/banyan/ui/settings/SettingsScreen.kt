@@ -211,7 +211,7 @@ fun SettingsScreen(
             SettingsGroup("Look") { ClickRow("Theme", themeMode.label, SunIcon) { pickTheme = true } }
             RemindersCard(viewModel) { onOpen(ReminderOptionsRoute) }
             PhoneCard(
-                onImport = { onOpen(ImportContactsRoute) },
+                onImport = { onOpen(ImportContactsRoute()) },
                 onCalendars = { onOpen(CalendarsRoute) },
                 onDatesToMatch = { onOpen(DatesToMatchRoute) },
                 onRead = { r ->

@@ -83,6 +83,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.edit.NewTagDialog
 import io.github.advaithsrinivas05.banyan.ui.nav.AddMembersRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.GroupRoute
+import io.github.advaithsrinivas05.banyan.ui.people.ContactsBookIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
@@ -490,7 +491,7 @@ constructor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddMembersScreen(viewModel: AddMembersViewModel, onBack: () -> Unit) {
+fun AddMembersScreen(viewModel: AddMembersViewModel, onBack: () -> Unit, onImport: () -> Unit) {
     val state = viewModel.state.collectAsStateWithLifecycle().value
     val query by viewModel.query.collectAsStateWithLifecycle()
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -539,6 +540,16 @@ fun AddMembersScreen(viewModel: AddMembersViewModel, onBack: () -> Unit) {
                 )
             }
             LazyColumn {
+                item {
+                    ListItem(
+                        headlineContent = { Text("Import from contacts") },
+                        leadingContent = {
+                            Icon(ContactsBookIcon, null, Modifier.size(40.dp).padding(8.dp), MaterialTheme.colorScheme.primary)
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable(onClick = onImport)
+                    )
+                }
                 items(people, key = { it.id }) { p ->
                     val on = p.id in picked
                     fun toggle() {

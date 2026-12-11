@@ -38,17 +38,46 @@ class EditPersonScreenTest {
 
     @After fun close() = db.close()
 
+    private fun newPersonForm() = EditPersonViewModel(
+        EditPersonRoute(),
+        PersonRepository(db.personDao()),
+        RelationshipRepository(db),
+        db.tagDao(),
+        PhotoStore(ApplicationProvider.getApplicationContext())
+    )
+
+    @Test
+    fun closingWithEditsAsksBeforeDiscarding() {
+        var closed = 0
+        val vm = newPersonForm()
+        composeRule.setContent { BanyanTheme { EditPersonScreen(vm, onBack = { closed++ }, onSaved = {}) } }
+
+        composeRule.onNodeWithContentDescription("First name").performTextInput("Asha")
+        assertEquals(true, vm.changed)
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.onNodeWithText("Save changes?").assertExists()
+        composeRule.onNodeWithText("Keep editing").performClick()
+        composeRule.onNodeWithText("Save changes?").assertDoesNotExist()
+        assertEquals(0, closed)
+
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        composeRule.onNodeWithText("Discard").performClick()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun closingUntouchedLeavesAtOnce() {
+        var closed = false
+        val vm = newPersonForm()
+        composeRule.setContent { BanyanTheme { EditPersonScreen(vm, onBack = { closed = true }, onSaved = {}) } }
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        assertEquals(true, closed)
+    }
+
     @Test
     fun savingNeedsANameThenSucceeds() {
         var savedId: String? = null
-        val vm =
-            EditPersonViewModel(
-                EditPersonRoute(),
-                PersonRepository(db.personDao()),
-                RelationshipRepository(db),
-                db.tagDao(),
-                PhotoStore(ApplicationProvider.getApplicationContext())
-            )
+        val vm = newPersonForm()
         composeRule.setContent { BanyanTheme { EditPersonScreen(vm, onBack = {}, onSaved = { savedId = it }) } }
 
         composeRule.onNodeWithText("Save").performClick()

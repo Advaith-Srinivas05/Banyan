@@ -89,6 +89,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
+import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
 import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
@@ -106,6 +107,7 @@ import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.LinkProblem
+import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
@@ -175,6 +177,26 @@ constructor(
 
     fun unlink(key: String) {
         viewModelScope.launch { sync.unlink(id, key) }
+    }
+
+    fun contactsOn() = sync.contactsOn()
+
+    fun contactsAnswered(granted: Boolean) {
+        if (granted) sync.turnOnContacts()
+    }
+
+    suspend fun pickedContact(uri: Uri) = sync.picked(uri)
+
+    /** Adds contact [key] as a new person related to this one, as [saveLink] does; [NEW_PERSON] in [also] is them. */
+    suspend fun addFromContact(key: String, choice: RelationChoice, sex: Sex?, also: List<Link>): String? {
+        val me = state.value?.details?.person ?: return null
+        val tag = FAMILY_TAG_ID.takeIf { choice.type.isFamily }
+        val added = sync.importContact(key, tag, sex) ?: return "That contact is no longer on your phone."
+        fun String.orNew() = if (this == NEW_PERSON) added else this
+        // A brand-new person has no other links, so these can't clash.
+        relationships.save(Relationship(personA = added, personB = me.id, type = choice.type, status = choice.status))
+        also.forEach { relationships.save(Relationship(personA = it.from.orNew(), personB = it.to.orNew(), type = it.type)) }
+        return null
     }
 
     /** Null while date reminders are off in Settings, so the About tab shows no bells. */
@@ -671,15 +693,20 @@ fun PersonScreen(
             s.people,
             s.links,
             editing,
-            onSave = { other, choice, sex, also ->
-                if (other == null) {
-                    onAddPerson(NewLink(s.details.person.id, choice.type, choice.status, sex, also))
-                    null
-                } else {
-                    viewModel.saveLink(other, choice, editing?.link, also)
+            onSave = { other, choice, sex, also, contact ->
+                when {
+                    other != null -> viewModel.saveLink(other, choice, editing?.link, also)
+                    contact != null -> viewModel.addFromContact(contact.key, choice, sex, also)
+                    else -> {
+                        onAddPerson(NewLink(s.details.person.id, choice.type, choice.status, sex, also))
+                        null
+                    }
                 }
             },
-            onDismiss = { sheetFor = null }
+            onDismiss = { sheetFor = null },
+            contactsOn = viewModel::contactsOn,
+            onContactsAnswer = viewModel::contactsAnswered,
+            pickContact = viewModel::pickedContact
         )
     }
     val phoneEntry = editingLog?.takeIf { it.source != InteractionSource.MANUAL }

@@ -39,13 +39,16 @@ class ConnectionSheetTest {
                 listOf(mom, ravi, dad),
                 listOf(FamilyLink(dad.id, mom.id, RelationType.PARENT)),
                 null,
-                onSave = { p, c, sex, also ->
+                onSave = { p, c, sex, also, _ ->
                     saved = p to c
                     savedSex = sex
                     savedAlso = also
                     error
                 },
-                onDismiss = {}
+                onDismiss = {},
+                contactsOn = { false },
+                onContactsAnswer = {},
+                pickContact = { null }
             )
         }
     }

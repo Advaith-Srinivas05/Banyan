@@ -52,6 +52,11 @@ constructor(
     /** Null until an existing person has loaded. */
     var form by mutableStateOf<PersonDetails?>(null)
         private set
+    private var original: PersonDetails? = null
+
+    /** Whether anything differs from what was loaded, or from the blank form for a new person. */
+    val changed get() = form != original || newPhoto != null || photoRemoved
+
     var nameError by mutableStateOf(false)
         private set
     var dateError by mutableStateOf(false)
@@ -90,8 +95,9 @@ constructor(
                         emptyList()
                     }
                 )
+            original = form
         } else {
-            viewModelScope.launch { form = people.details(route.id).first() }
+            viewModelScope.launch { form = people.details(route.id).first().also { original = it } }
         }
     }
 

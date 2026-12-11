@@ -135,7 +135,7 @@ fun PeopleScreen(
 }
 
 private val NewPersonIcon = strokeIcon("New person", "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21c1-4 4-6 8-6c2 0 3.5.5 5 1.5M19 14v6M16 17h6")
-private val ContactsBookIcon = strokeIcon(
+internal val ContactsBookIcon = strokeIcon(
     "Contacts",
     "M7 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15.5 10a3 3 0 1 1-6 0a3 3 0 1 1 6 0" +
         "M9 17c1-2 2-3 3.5-3s2.5 1 3.5 3M3 8h4M3 16h4"

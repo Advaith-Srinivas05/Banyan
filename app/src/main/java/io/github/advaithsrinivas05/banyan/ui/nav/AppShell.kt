@@ -125,7 +125,7 @@ fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: S
             if (!offered) {
                 PermissionsScreen(onDone = { importNext = it })
             } else {
-                Tabs(openRoute ?: ImportContactsRoute.takeIf { importNext }) {
+                Tabs(openRoute ?: ImportContactsRoute().takeIf { importNext }) {
                     importNext = false
                     onRouteOpened()
                 }
@@ -232,7 +232,8 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     hiltViewModel<AddMembersViewModel, AddMembersViewModel.Factory>(creationCallback = {
                         it.create(key)
                     }),
-                    onBack = back
+                    onBack = back,
+                    onImport = { open(ImportContactsRoute(key.tagId)) }
                 )
             }
             entry<PeopleRoute> {
@@ -240,7 +241,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     PeopleScreen(
                         onOpen = { open(PersonRoute(it)) },
                         onAdd = { open(EditPersonRoute(tagId = it)) },
-                        onImport = { open(ImportContactsRoute) }
+                        onImport = { open(ImportContactsRoute()) }
                     )
                 }
             }
@@ -262,7 +263,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
             entry<OverdueRoute> { OverdueScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<SettingsRoute> { SettingsScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
             entry<ReminderOptionsRoute> { ReminderOptionsScreen(onBack = back) }
-            entry<ImportContactsRoute> { ImportContactsScreen(onBack = back) }
+            entry<ImportContactsRoute> { key -> ImportContactsScreen(onBack = back, tagId = key.tagId) }
             entry<CalendarsRoute> { CalendarsScreen(onBack = back) }
             entry<DatesToMatchRoute> { DatesToMatchScreen(onBack = back) }
             entry<PersonRoute> { key ->

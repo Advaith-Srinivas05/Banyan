@@ -90,7 +90,7 @@ constructor(private val sync: PhoneSync, people: PersonRepository, tagDao: TagDa
     val candidates = MutableStateFlow<List<ContactCandidate>?>(null)
     val names = people.people().map { all -> all.associate { it.id to (it.firstName ?: it.displayName) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-    val groups = tagDao.observeAll().map { all -> all.filter { it.parentTagId == null } }
+    val groups = tagDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** False until contacts are on here and allowed by Android; the screen asks first. */
@@ -139,7 +139,7 @@ private fun rowShape(first: Boolean, last: Boolean) =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImportContactsScreen(onBack: () -> Unit, viewModel: ImportContactsViewModel = hiltViewModel()) {
+fun ImportContactsScreen(onBack: () -> Unit, tagId: String? = null, viewModel: ImportContactsViewModel = hiltViewModel()) {
     val all by viewModel.candidates.collectAsStateWithLifecycle()
     val allowed by viewModel.allowed.collectAsStateWithLifecycle()
     // The first ask happens on open; after a refusal the button can send the user to app settings.
@@ -156,10 +156,11 @@ fun ImportContactsScreen(onBack: () -> Unit, viewModel: ImportContactsViewModel 
     val listState = rememberLazyListState()
     val barAlpha = scrollbarAlpha(listState)
     val names by viewModel.names.collectAsStateWithLifecycle()
-    val groups by viewModel.groups.collectAsStateWithLifecycle()
+    // Top-level groups, plus the subgroup the screen was opened for.
+    val groups = viewModel.groups.collectAsStateWithLifecycle().value.filter { it.parentTagId == null || it.id == tagId }
     var query by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf(setOf<String>()) }
-    var groupId by rememberSaveable { mutableStateOf<String?>(null) }
+    var groupId by rememberSaveable { mutableStateOf(tagId) }
     var busy by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {

@@ -21,6 +21,7 @@ import io.github.advaithsrinivas05.banyan.domain.DateSuggestion
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Matchable
 import io.github.advaithsrinivas05.banyan.domain.SeenEvent
+import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.SourceEvent
 import io.github.advaithsrinivas05.banyan.domain.dateSuggestions
 import io.github.advaithsrinivas05.banyan.domain.logEntries
@@ -166,13 +167,25 @@ constructor(
 
     /** Creates a person for each contact in [keys], linked to it, and adds them to group [tagId] if given. */
     suspend fun importContacts(keys: Set<String>, tagId: String?) = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            contacts.all().filter { it.key in keys }.forEach { c ->
-                val p = Person(firstName = c.given ?: c.name.takeIf { c.family == null }, lastName = c.family)
-                people.save(PersonDetails(p, tags = listOfNotNull(tagId?.let { PersonTag(p.id, it) })))
-                ContactLink(p.id, c.key).also { links.upsert(it) }.let { sync(it) }
-            }
-        }
+        withContext(Dispatchers.IO) { contacts.all().filter { it.key in keys }.forEach { create(it, tagId) } }
+    }
+
+    /** Creates a person from contact [key], linked to it; null if the contact is gone. */
+    suspend fun importContact(key: String, tagId: String?, sex: Sex?): String? = mutex.withLock {
+        withContext(Dispatchers.IO) { contacts.byKey(key)?.let { create(it, tagId, sex) } }
+    }
+
+    private suspend fun create(c: PhoneContact, tagId: String?, sex: Sex? = null): String {
+        val p = Person(firstName = c.given ?: c.name.takeIf { c.family == null }, lastName = c.family, sex = sex)
+        people.save(PersonDetails(p, tags = listOfNotNull(tagId?.let { PersonTag(p.id, it) })))
+        ContactLink(p.id, c.key).also { links.upsert(it) }.let { sync(it) }
+        return p.id
+    }
+
+    /** The contact the system picker returned, and the person already linked to it, if any. */
+    suspend fun picked(uri: android.net.Uri): Pair<PhoneContact, String?>? = withContext(Dispatchers.IO) {
+        val key = contacts.lookupKey(uri) ?: return@withContext null
+        contacts.byKey(key)?.let { it to links.all().firstOrNull { l -> l.lookupKey == key }?.personId }
     }
 
     /** Everyone, with their numbers, for name and number matching. */
