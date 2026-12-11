@@ -84,8 +84,8 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
-import io.github.advaithsrinivas05.banyan.data.db.DateType
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
 import io.github.advaithsrinivas05.banyan.data.db.Person
@@ -96,15 +96,20 @@ import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.LinkProblem
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
+import io.github.advaithsrinivas05.banyan.domain.offsetsLabel
 import io.github.advaithsrinivas05.banyan.domain.socialUrl
 import io.github.advaithsrinivas05.banyan.domain.whatsAppUrl
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
+import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
+import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
+import io.github.advaithsrinivas05.banyan.ui.common.BellRingIcon
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
@@ -144,8 +149,18 @@ constructor(
     private val people: PersonRepository,
     private val relationships: RelationshipRepository,
     private val tagDao: TagDao,
-    private val photos: PhotoStore
+    private val photos: PhotoStore,
+    settings: AppSettings
 ) : ViewModel() {
+    /** Null while date reminders are off in Settings, so the About tab shows no bells. */
+    val reminders = combine(settings.dateReminders, settings.reminderOffsets, settings.rememberDeceased) { on, offsets, remember ->
+        if (on) ReminderDefaults(offsets, remember) else null
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun saveDate(date: ImportantDate) {
+        viewModelScope.launch { people.saveDate(date) }
+    }
+
     @AssistedFactory
     interface Factory {
         fun create(route: PersonRoute): PersonViewModel
@@ -288,7 +303,8 @@ fun PersonScreen(
     onAddPerson: (NewLink) -> Unit,
     onOpenGroup: (String) -> Unit,
     startAdding: Boolean = false,
-    startActivity: Boolean = false
+    startActivity: Boolean = false,
+    startLogging: Boolean = false
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
@@ -301,7 +317,7 @@ fun PersonScreen(
         mutableIntStateOf(
             if (startAdding) {
                 1
-            } else if (startActivity) {
+            } else if (startActivity || startLogging) {
                 2
             } else {
                 0
@@ -313,8 +329,9 @@ fun PersonScreen(
     // Opened to add a connection (from the tree): show the sheet once, not again on coming back.
     var startHandled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (startAdding && !startHandled) {
-            sheetFor = Unit
+        if (!startHandled) {
+            if (startAdding) sheetFor = Unit
+            if (startLogging) logging = true
             startHandled = true
         }
     }
@@ -561,7 +578,42 @@ fun PersonScreen(
                 }
             }
             if (d.dates.isNotEmpty()) {
-                Section("Dates") { d.dates.sortedBy { it.month * 100 + it.day }.forEach { Line(formatDate(it), dateLabel(it)) {} } }
+                val reminders by viewModel.reminders.collectAsStateWithLifecycle()
+                var belling by remember { mutableStateOf<ImportantDate?>(null) }
+                Section("Dates") {
+                    d.dates.sortedBy { it.month * 100 + it.day }.forEach { date ->
+                        val r = reminders
+                        val offsets = r?.let { date.offsets(it, p.isDeceased) }
+                        val label = when {
+                            offsets == null -> dateLabel(date)
+                            offsets.isEmpty() -> "${dateLabel(date)}, no reminder"
+                            else -> "${dateLabel(date)}, reminds ${offsetsLabel(offsets).replaceFirstChar { it.lowercase() }}"
+                        }
+                        Line(formatDate(date), label) {
+                            if (offsets != null) {
+                                IconButton({ belling = date }) {
+                                    Icon(
+                                        when {
+                                            offsets.isEmpty() -> BellOffIcon
+                                            date.reminderOffsets != null -> BellRingIcon
+                                            else -> BellIcon
+                                        },
+                                        "Reminders for ${dateLabel(date)}",
+                                        tint = MaterialTheme.colorScheme.run { if (offsets.isEmpty()) onSurfaceVariant else primary }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                val b = belling
+                val r = reminders
+                if (b != null && r != null) {
+                    DateReminderDialog(dateLabel(b), b, p.isDeceased, r, onDismiss = { belling = null }) {
+                        viewModel.saveDate(it)
+                        belling = null
+                    }
+                }
             }
             if (d.customFields.isNotEmpty()) {
                 Section("Other details") { d.customFields.forEach { Line(it.value, it.label) {} } }

@@ -3,12 +3,18 @@ package io.github.advaithsrinivas05.banyan.data
 import android.content.Context
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.advaithsrinivas05.banyan.domain.DEFAULT_OFFSETS
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 enum class ThemeMode(val label: String) { SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark") }
+
+enum class NotifyStyle(val label: String, val detail: String) {
+    PER_PERSON("One per person", "With Call and WhatsApp"),
+    SUMMARY("One daily summary", "Everyone in a single notification")
+}
 
 /** Small app preferences that live outside the database. */
 @Singleton
@@ -55,6 +61,59 @@ constructor(@ApplicationContext context: Context) {
         reminders.value = on
     }
 
+    private val dates = MutableStateFlow(prefs.getBoolean(DATE_REMINDERS, false))
+
+    /** Whether birthdays and anniversaries get notifications. Off until turned on. */
+    val dateReminders: StateFlow<Boolean> = dates
+
+    fun setDateReminders(on: Boolean) {
+        prefs.edit { putBoolean(DATE_REMINDERS, on) }
+        dates.value = on
+    }
+
+    private val offsets = MutableStateFlow(
+        prefs.getStringSet(OFFSETS, null)?.mapNotNull { it.toIntOrNull() }?.toSet() ?: DEFAULT_OFFSETS
+    )
+
+    /** Days before a birthday or anniversary to remind, unless a date says otherwise. */
+    val reminderOffsets: StateFlow<Set<Int>> = offsets
+
+    fun setReminderOffsets(days: Set<Int>) {
+        prefs.edit { putStringSet(OFFSETS, days.map(Int::toString).toSet()) }
+        offsets.value = days
+    }
+
+    private val remember = MutableStateFlow(prefs.getBoolean(REMEMBER_DECEASED, false))
+
+    /** Whether birthdays of people who have passed away get reminders too. */
+    val rememberDeceased: StateFlow<Boolean> = remember
+
+    fun setRememberDeceased(on: Boolean) {
+        prefs.edit { putBoolean(REMEMBER_DECEASED, on) }
+        remember.value = on
+    }
+
+    private val time = MutableStateFlow(prefs.getInt(REMINDER_TIME, 10 * 60))
+
+    /** Minutes after midnight when the day's reminders go out. */
+    val reminderTime: StateFlow<Int> = time
+
+    fun setReminderTime(minutes: Int) {
+        prefs.edit { putInt(REMINDER_TIME, minutes) }
+        time.value = minutes
+    }
+
+    private val style = MutableStateFlow(
+        NotifyStyle.entries.firstOrNull { it.name == prefs.getString(STYLE, null) } ?: NotifyStyle.PER_PERSON
+    )
+
+    val notifyStyle: StateFlow<NotifyStyle> = style
+
+    fun setNotifyStyle(value: NotifyStyle) {
+        prefs.edit { putString(STYLE, value.name) }
+        style.value = value
+    }
+
     private val linkHint = MutableStateFlow(prefs.getBoolean(LINK_HINT_SEEN, false))
 
     /** Whether the groups map's how-to-link card has been dismissed. */
@@ -71,5 +130,10 @@ constructor(@ApplicationContext context: Context) {
         const val GROUPS_MAP = "groups_map"
         const val HIDDEN_GROUPS = "hidden_groups"
         const val LINK_HINT_SEEN = "link_hint_seen"
+        const val DATE_REMINDERS = "date_reminders"
+        const val OFFSETS = "reminder_offsets"
+        const val REMEMBER_DECEASED = "remember_deceased"
+        const val REMINDER_TIME = "reminder_time"
+        const val STYLE = "notify_style"
     }
 }

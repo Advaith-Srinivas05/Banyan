@@ -5,6 +5,7 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
@@ -66,8 +67,6 @@ data class SocialHandle(
     val handle: String,
     val url: String? = null
 )
-
-enum class DateType { BIRTHDAY, ANNIVERSARY, DEATH, CUSTOM }
 
 /**
  * A yearly date; [year] is optional. [reminderEnabled] and [reminderOffsets]

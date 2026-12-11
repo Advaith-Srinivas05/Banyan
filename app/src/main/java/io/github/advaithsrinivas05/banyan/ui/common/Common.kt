@@ -38,10 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import io.github.advaithsrinivas05.banyan.R
-import io.github.advaithsrinivas05.banyan.data.db.DateType
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Sex
+import io.github.advaithsrinivas05.banyan.domain.YearlyDate
+import io.github.advaithsrinivas05.banyan.domain.reminderOffsets
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import java.io.File
 
@@ -66,6 +68,18 @@ fun lifeSpan(person: Person, dates: List<ImportantDate>): String? {
     val born = dates.firstOrNull { it.type == DateType.BIRTHDAY }?.year
     val died = dates.firstOrNull { it.type == DateType.DEATH }?.year
     return if (born != null && died != null) "$born to $died" else "Passed away"
+}
+
+/** Everyone's dates with the reminders that apply to each. Dates of people not in [people] are left out. */
+fun yearlyDates(people: List<Person>, dates: List<ImportantDate>, defaults: Set<Int>, rememberDeceased: Boolean): List<YearlyDate> {
+    val byId = people.associateBy { it.id }
+    return dates.mapNotNull { d ->
+        val p = byId[d.personId] ?: return@mapNotNull null
+        YearlyDate(
+            d.id, p.id, p.firstName ?: p.displayName, p.isDeceased, d.type, d.label, d.day, d.month, d.year,
+            reminderOffsets(d.type, d.reminderEnabled, d.reminderOffsets, p.isDeceased, defaults, rememberDeceased)
+        )
+    }
 }
 
 @Composable
@@ -121,6 +135,12 @@ internal fun strokeIcon(name: String, path: String) = ImageVector
 
 val FemaleIcon = strokeIcon("Female", "M17 9a5 5 0 1 1-10 0a5 5 0 1 1 10 0M12 14v7M9 18h6")
 val MaleIcon = strokeIcon("Male", "M15 14a5 5 0 1 1-10 0a5 5 0 1 1 10 0M13.5 10.5L19 5M14 5h5v5")
+val BellIcon = strokeIcon("Reminder", "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0")
+val BellRingIcon = strokeIcon(
+    "Custom reminder",
+    "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0M22 8c0-2.3-.8-4.3-2-6M4 2C2.8 3.7 2 5.7 2 8"
+)
+val BellOffIcon = strokeIcon("No reminder", "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20")
 private val SexUnsetIcon = strokeIcon("Sex", "M15.5 12a4.5 4.5 0 1 1-9 0a4.5 4.5 0 1 1 9 0M14.2 8.8L19 4M15 4h4v4M11 16.5V22M8.5 19.5h5")
 
 /** One button that cycles blank → female → male → blank; the caption under it names the state. */

@@ -14,26 +14,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
 import io.github.advaithsrinivas05.banyan.ui.nav.AppShell
+import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.UpcomingRoute
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
-import io.github.advaithsrinivas05.banyan.work.KeepInTouchWorker
+import io.github.advaithsrinivas05.banyan.work.Reminders
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var settings: AppSettings
 
-    // Set when a keep-in-touch notification opens the app; the shell shows the overdue list once.
-    private var openOverdue by mutableStateOf(false)
+    // Set when a notification opens the app; the shell opens that screen once.
+    private var openRoute by mutableStateOf<NavKey?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) openOverdue = intent.getBooleanExtra(KeepInTouchWorker.OPEN_OVERDUE, false)
+        if (savedInstanceState == null) openRoute = intent.route()
         setContent {
             val mode by settings.themeMode.collectAsStateWithLifecycle()
             val dark =
@@ -51,14 +55,23 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             BanyanTheme(darkTheme = dark) {
-                AppShell(openOverdue = openOverdue, onOverdueOpened = { openOverdue = false })
+                AppShell(openRoute = openRoute, onRouteOpened = { openRoute = null })
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(KeepInTouchWorker.OPEN_OVERDUE, false)) openOverdue = true
+        intent.route()?.let { openRoute = it }
+    }
+
+    private fun Intent.route(): NavKey? = when (getStringExtra(Reminders.OPEN)) {
+        Reminders.OPEN_OVERDUE -> OverdueRoute
+        Reminders.OPEN_UPCOMING -> UpcomingRoute
+        Reminders.OPEN_PERSON -> getStringExtra(Reminders.PERSON)?.let {
+            PersonRoute(it, activity = getBooleanExtra(Reminders.ACTIVITY, false), log = getBooleanExtra(Reminders.LOG, false))
+        }
+        else -> null
     }
 
     private companion object {

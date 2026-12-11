@@ -1,5 +1,6 @@
 package io.github.advaithsrinivas05.banyan.data.repo
 
+import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.PersonDao
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Phone
@@ -21,6 +22,8 @@ constructor(private val dao: PersonDao) {
     fun dates() = dao.observeDates()
 
     fun details(id: String) = dao.observeDetails(id)
+
+    suspend fun saveDate(date: ImportantDate) = dao.upsertDate(date)
 
     suspend fun delete(id: String) = dao.delete(id)
 

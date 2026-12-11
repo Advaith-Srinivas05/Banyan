@@ -68,6 +68,7 @@ import io.github.advaithsrinivas05.banyan.ui.groups.GroupScreen
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupViewModel
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupsScreen
 import io.github.advaithsrinivas05.banyan.ui.home.HomeScreen
+import io.github.advaithsrinivas05.banyan.ui.home.UpcomingScreen
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonViewModel
@@ -94,9 +95,9 @@ class ShellViewModel @Inject constructor(people: PersonRepository) : ViewModel()
     val needsMe = people.me().map { it == null }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
 
-/** [openOverdue] opens the catch-up list (from the reminder notification); [onOverdueOpened] clears it. */
+/** [openRoute] is a screen a notification asked for, opened over Home; [onRouteOpened] clears it. */
 @Composable
-fun AppShell(openOverdue: Boolean = false, onOverdueOpened: () -> Unit = {}, shell: ShellViewModel = hiltViewModel()) {
+fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: ShellViewModel = hiltViewModel()) {
     when (shell.needsMe.collectAsStateWithLifecycle().value) {
         null -> Unit
         true ->
@@ -109,18 +110,18 @@ fun AppShell(openOverdue: Boolean = false, onOverdueOpened: () -> Unit = {}, she
                 onSaved = {},
                 onboarding = true
             )
-        false -> Tabs(openOverdue, onOverdueOpened)
+        false -> Tabs(openRoute, onRouteOpened)
     }
 }
 
 @Composable
-private fun Tabs(openOverdue: Boolean, onOverdueOpened: () -> Unit) {
+private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     val backStack = rememberNavBackStack(HomeRoute)
-    LaunchedEffect(openOverdue) {
-        if (openOverdue) {
+    LaunchedEffect(openRoute) {
+        if (openRoute != null) {
             backStack.selectTab(HomeRoute)
-            backStack.add(OverdueRoute)
-            onOverdueOpened()
+            backStack.add(openRoute)
+            onRouteOpened()
         }
     }
     val current = backStack.last()
@@ -173,7 +174,8 @@ private fun Tabs(openOverdue: Boolean, onOverdueOpened: () -> Unit) {
                 TabFrame(HomeRoute) {
                     HomeScreen(
                         onOpenPerson = { open(PersonRoute(it)) },
-                        onSeeOverdue = { open(OverdueRoute) }
+                        onSeeOverdue = { open(OverdueRoute) },
+                        onSeeUpcoming = { open(UpcomingRoute) }
                     )
                 }
             }
@@ -232,6 +234,7 @@ private fun Tabs(openOverdue: Boolean, onOverdueOpened: () -> Unit) {
                     onBack = back
                 )
             }
+            entry<UpcomingRoute> { UpcomingScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<OverdueRoute> { OverdueScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<SettingsRoute> { SettingsScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<PersonRoute> { key ->
@@ -243,7 +246,8 @@ private fun Tabs(openOverdue: Boolean, onOverdueOpened: () -> Unit) {
                     onAddPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) },
                     onOpenGroup = { open(GroupRoute(it)) },
                     startAdding = key.addConnection,
-                    startActivity = key.activity
+                    startActivity = key.activity,
+                    startLogging = key.log
                 )
             }
             entry<EditPersonRoute> { key ->

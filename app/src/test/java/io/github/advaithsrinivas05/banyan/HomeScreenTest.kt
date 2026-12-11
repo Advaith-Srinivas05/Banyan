@@ -2,13 +2,20 @@ package io.github.advaithsrinivas05.banyan
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import io.github.advaithsrinivas05.banyan.data.db.DateType
+import androidx.compose.ui.test.performClick
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
-import io.github.advaithsrinivas05.banyan.ui.home.ComingUp
+import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.domain.Upcoming
+import io.github.advaithsrinivas05.banyan.domain.YearlyDate
+import io.github.advaithsrinivas05.banyan.domain.upcoming
+import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.home.HomeContent
 import io.github.advaithsrinivas05.banyan.ui.home.HomeState
+import io.github.advaithsrinivas05.banyan.ui.home.UpcomingContent
+import io.github.advaithsrinivas05.banyan.ui.home.UpcomingState
 import io.github.advaithsrinivas05.banyan.ui.home.comingUp
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import java.time.LocalDate
@@ -30,7 +37,21 @@ class HomeScreenTest {
         composeRule.setContent {
             BanyanTheme {
                 HomeContent(
-                    HomeState(listOf(ComingUp(today.plusDays(1), "Meera turns 30", "Birthday", "m")), anyDates = true),
+                    HomeState(
+                        listOf(
+                            Upcoming(
+                                "1",
+                                today.plusDays(1),
+                                "Meera turns 30",
+                                "Birthday",
+                                DateType.BIRTHDAY,
+                                listOf("m"),
+                                false,
+                                emptySet()
+                            )
+                        ),
+                        anyDates = true
+                    ),
                     {},
                     today
                 )
@@ -39,23 +60,43 @@ class HomeScreenTest {
         composeRule.onNodeWithText("Friday, 11 December").assertIsDisplayed()
         composeRule.onNodeWithText("Meera turns 30").assertIsDisplayed()
         composeRule.onNodeWithText("Birthday, tomorrow").assertIsDisplayed()
+        composeRule.onNodeWithText("See all").assertIsDisplayed()
     }
 
     @Test
-    fun comingUpWrapsTheYearMergesPartnersAndSkipsTheDead() {
+    fun homeLeavesTheDeadToUpcoming() {
         val meera = Person(firstName = "Meera")
-        val mohan = Person(firstName = "Mohan")
-        val asha = Person(firstName = "Asha")
         val gopal = Person(firstName = "Gopal", isDeceased = true)
         val dates = listOf(
             ImportantDate(personId = meera.id, type = DateType.BIRTHDAY, day = 12, month = 12, year = 1996),
-            ImportantDate(personId = mohan.id, type = DateType.ANNIVERSARY, day = 2, month = 1, year = 1992),
-            ImportantDate(personId = asha.id, type = DateType.ANNIVERSARY, day = 2, month = 1, year = 1992),
             ImportantDate(personId = gopal.id, type = DateType.BIRTHDAY, day = 13, month = 12, year = 1940),
-            ImportantDate(personId = asha.id, type = DateType.BIRTHDAY, day = 10, month = 12, year = 1970)
+            ImportantDate(personId = "gone", type = DateType.BIRTHDAY, day = 13, month = 12)
         )
-        val rows = comingUp(listOf(meera, mohan, asha, gopal), dates, today)
-        assertEquals(listOf("Meera turns 30", "Mohan and Asha, 35 years"), rows.map { it.title })
-        assertEquals(LocalDate.of(2027, 1, 2), rows[1].date)
+        val rows = comingUp(yearlyDates(listOf(meera, gopal), dates, emptySet(), false), today)
+        assertEquals(listOf("Meera turns 30"), rows.map { it.title })
+    }
+
+    @Test
+    fun upcomingChipsFilterAndMarkDatesWithoutReminders() {
+        val items = upcoming(
+            listOf(
+                YearlyDate("1", "m", "Meera", false, DateType.BIRTHDAY, null, 13, 12, 1996, setOf(0)),
+                YearlyDate("2", "g", "Gopal", true, DateType.BIRTHDAY, null, 20, 12, 1936),
+                YearlyDate("3", "d", "Dev", false, DateType.ANNIVERSARY, null, 2, 1, 2023, setOf(0))
+            ),
+            today,
+            366
+        )
+        composeRule.setContent { BanyanTheme { UpcomingContent(UpcomingState(items, remindersOn = true), {}, {}, today) } }
+        composeRule.onNodeWithText("DECEMBER").assertIsDisplayed()
+        composeRule.onNodeWithText("JANUARY 2027").assertIsDisplayed()
+        composeRule.onNodeWithText("Remembering Gopal").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("No reminder").assertIsDisplayed()
+        composeRule.onNodeWithText("Birthdays").performClick()
+        composeRule.onNodeWithText("Meera turns 30").assertIsDisplayed()
+        composeRule.onNodeWithText("Remembering Gopal").assertDoesNotExist()
+        composeRule.onNodeWithText("Dev, 4 years").assertDoesNotExist()
+        composeRule.onNodeWithText("Other").performClick()
+        composeRule.onNodeWithText("Remembering Gopal").assertIsDisplayed()
     }
 }

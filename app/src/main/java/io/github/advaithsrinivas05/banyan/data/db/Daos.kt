@@ -100,6 +100,9 @@ abstract class PersonDao {
     @Upsert
     protected abstract suspend fun upsert(person: Person)
 
+    @Upsert
+    abstract suspend fun upsertDate(date: ImportantDate)
+
     @Insert
     protected abstract suspend fun insert(
         phones: List<Phone>,
