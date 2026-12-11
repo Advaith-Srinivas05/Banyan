@@ -8,7 +8,10 @@ import androidx.room3.Query
 import androidx.room3.Relation
 import androidx.room3.Transaction
 import androidx.room3.Upsert
+import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.RelationType
+import io.github.advaithsrinivas05.banyan.domain.YearlyDay
+import io.github.advaithsrinivas05.banyan.domain.numberKey
 import kotlinx.coroutines.flow.Flow
 
 /** A person with every multi-value field; saved and loaded as one unit by the edit form. */
@@ -199,8 +202,11 @@ interface InteractionDao {
     @Query("SELECT * FROM interaction WHERE personId = :personId ORDER BY timestamp DESC")
     fun observeFor(personId: String): Flow<List<Interaction>>
 
-    /** Notes aren't catch-ups, so they don't count. */
-    @Query("SELECT personId, MAX(timestamp) AS at FROM interaction WHERE type != 'NOTE' GROUP BY personId")
+    /** Notes aren't catch-ups and unanswered calls aren't talking, so they don't count. Matches [Interaction.talked]. */
+    @Query(
+        "SELECT personId, MAX(timestamp) AS at FROM interaction " +
+            "WHERE type != 'NOTE' AND NOT (type = 'CALL' AND COALESCE(durationSec, 1) = 0) GROUP BY personId"
+    )
     fun observeLastContacts(): Flow<List<LastContact>>
 
     @Upsert
@@ -233,6 +239,9 @@ interface ContactLinkDao {
     @Query("SELECT * FROM contact_link")
     fun observeAll(): Flow<List<ContactLink>>
 
+    @Query("SELECT * FROM contact_link")
+    suspend fun all(): List<ContactLink>
+
     @Upsert
     suspend fun upsert(link: ContactLink)
 
@@ -250,4 +259,154 @@ interface LayoutPositionDao {
 
     @Query("DELETE FROM layout_position WHERE viewId = :viewId")
     suspend fun reset(viewId: String)
+}
+
+/** A phone-read entry as stored, to tell new and changed ones apart. */
+data class ImportedRow(val id: String, val timestamp: Long, val direction: String?)
+
+/** Storage for what is read from the phone: synced contact copies, call and text entries, calendar matches. */
+@Dao
+abstract class PhoneSyncDao {
+    /**
+     * Makes [personId]'s copy of contact [key] match its current [phones], [emails] and [birthday]. Values the person
+     * already has in Banyan are skipped. A synced birthday keeps its id, so its reminder settings stay.
+     */
+    @Transaction
+    open suspend fun syncContact(
+        personId: String,
+        key: String,
+        phones: List<Pair<String, String?>>,
+        emails: List<Pair<String, String?>>,
+        birthday: YearlyDay?
+    ) {
+        deletePhones(personId, key)
+        deleteEmails(personId, key)
+        val ownNumbers = phonesOf(personId).mapNotNull { numberKey(it.number) }.toMutableSet()
+        insertPhones(
+            phones.filter { (n, _) -> numberKey(n)?.let(ownNumbers::add) ?: true }
+                .map { (n, label) -> Phone(personId = personId, number = n, label = label, contactKey = key) }
+        )
+        val ownEmails = emailsOf(personId).map { it.address.lowercase() }.toMutableSet()
+        insertEmails(
+            emails.filter { (a, _) -> ownEmails.add(a.lowercase()) }
+                .map { (a, label) -> Email(personId = personId, address = a, label = label, contactKey = key) }
+        )
+        val dates = birthdaysOf(personId)
+        val synced = dates.firstOrNull { it.contactKey == key }
+        val ownBirthday = dates.any { it.contactKey == null }
+        when {
+            birthday == null || ownBirthday -> synced?.let { deleteDate(it.id) }
+            synced == null -> insertDate(
+                ImportantDate(
+                    personId = personId,
+                    type = DateType.BIRTHDAY,
+                    day = birthday.day,
+                    month = birthday.month,
+                    year = birthday.year,
+                    contactKey = key
+                )
+            )
+            else -> insertDate(synced.copy(day = birthday.day, month = birthday.month, year = birthday.year))
+        }
+    }
+
+    /** Turns the copy of contact [key] (every contact when null) into plain Banyan data. */
+    @Transaction
+    open suspend fun detach(key: String?) {
+        detachPhones(key)
+        detachEmails(key)
+        detachDates(key)
+        detachPhotos(key)
+    }
+
+    @Query("SELECT * FROM phone WHERE personId = :personId")
+    abstract suspend fun phonesOf(personId: String): List<Phone>
+
+    @Query("SELECT * FROM email WHERE personId = :personId")
+    protected abstract suspend fun emailsOf(personId: String): List<Email>
+
+    @Query("SELECT * FROM important_date WHERE personId = :personId AND type = 'BIRTHDAY'")
+    protected abstract suspend fun birthdaysOf(personId: String): List<ImportantDate>
+
+    @Query("DELETE FROM phone WHERE personId = :personId AND contactKey = :key")
+    protected abstract suspend fun deletePhones(personId: String, key: String)
+
+    @Query("DELETE FROM email WHERE personId = :personId AND contactKey = :key")
+    protected abstract suspend fun deleteEmails(personId: String, key: String)
+
+    @Query("DELETE FROM important_date WHERE id = :id")
+    abstract suspend fun deleteDate(id: String)
+
+    @Insert
+    protected abstract suspend fun insertPhones(rows: List<Phone>)
+
+    @Insert
+    protected abstract suspend fun insertEmails(rows: List<Email>)
+
+    @Upsert
+    abstract suspend fun insertDate(date: ImportantDate)
+
+    @Query("UPDATE phone SET contactKey = NULL WHERE contactKey = :key OR (:key IS NULL AND contactKey IS NOT NULL)")
+    protected abstract suspend fun detachPhones(key: String?)
+
+    @Query("UPDATE email SET contactKey = NULL WHERE contactKey = :key OR (:key IS NULL AND contactKey IS NOT NULL)")
+    protected abstract suspend fun detachEmails(key: String?)
+
+    @Query("UPDATE important_date SET contactKey = NULL WHERE contactKey = :key OR (:key IS NULL AND contactKey IS NOT NULL)")
+    protected abstract suspend fun detachDates(key: String?)
+
+    @Query("UPDATE person SET contactPhoto = NULL WHERE contactPhoto LIKE :key || ':%' OR (:key IS NULL AND contactPhoto IS NOT NULL)")
+    protected abstract suspend fun detachPhotos(key: String?)
+
+    @Query("SELECT * FROM person WHERE id = :id")
+    abstract suspend fun person(id: String): Person?
+
+    @Query("UPDATE person SET photoPath = :path, contactPhoto = :contactPhoto WHERE id = :id")
+    abstract suspend fun setPhoto(id: String, path: String?, contactPhoto: String?)
+
+    @Query("SELECT * FROM phone")
+    abstract suspend fun allPhones(): List<Phone>
+
+    @Query("SELECT id, timestamp, direction FROM interaction WHERE source != 'MANUAL'")
+    abstract suspend fun imported(): List<ImportedRow>
+
+    @Query("SELECT id FROM import_skip")
+    abstract suspend fun skips(): List<String>
+
+    @Upsert
+    abstract suspend fun upsert(rows: List<Interaction>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun skip(row: ImportSkip)
+
+    @Query("SELECT COUNT(*) FROM interaction WHERE source != 'MANUAL'")
+    abstract fun observeImportedCount(): Flow<Int>
+
+    /** Deletes every entry read from the phone; reading again later brings them all back. */
+    @Transaction
+    open suspend fun deleteImported() {
+        deleteImportedRows()
+        clearSkips()
+    }
+
+    @Query("DELETE FROM interaction WHERE source != 'MANUAL'")
+    protected abstract suspend fun deleteImportedRows()
+
+    @Query("DELETE FROM import_skip")
+    protected abstract suspend fun clearSkips()
+
+    @Query("SELECT * FROM seen_event")
+    abstract suspend fun seen(): List<SeenEventRow>
+
+    @Upsert
+    abstract suspend fun upsertSeen(row: SeenEventRow)
+
+    @Query("DELETE FROM seen_event WHERE `key` = :key")
+    abstract suspend fun deleteSeen(key: String)
+
+    @Query("SELECT id FROM important_date")
+    abstract suspend fun dateIds(): List<String>
+
+    @Query("SELECT * FROM important_date WHERE id = :id")
+    abstract suspend fun date(id: String): ImportantDate?
 }

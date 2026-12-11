@@ -146,7 +146,9 @@ constructor(
         if (nameError || dateError) return null
         val oldPhoto = p.photoPath
         val photoPath = newPhoto?.let { withContext(Dispatchers.IO) { photos.save(it) } } ?: oldPhoto.takeUnless { photoRemoved }
-        people.save(cleaned.copy(person = cleaned.person.copy(photoPath = photoPath)))
+        // A photo changed in Banyan is no longer the linked contact's, so syncing leaves it alone.
+        val contactPhoto = cleaned.person.contactPhoto.takeIf { photoPath == oldPhoto }
+        people.save(cleaned.copy(person = cleaned.person.copy(photoPath = photoPath, contactPhoto = contactPhoto)))
         // A brand-new person has no other links, so this can't clash.
         route.link?.let { link ->
             relationships.save(Relationship(personA = p.id, personB = link.to, type = link.type, status = link.status))

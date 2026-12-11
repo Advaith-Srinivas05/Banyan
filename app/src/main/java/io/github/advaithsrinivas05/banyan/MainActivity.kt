@@ -14,10 +14,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
+import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.ui.nav.AppShell
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
@@ -25,10 +27,13 @@ import io.github.advaithsrinivas05.banyan.ui.nav.UpcomingRoute
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var settings: AppSettings
+
+    @Inject lateinit var phoneSync: PhoneSync
 
     // Set when a notification opens the app; the shell opens that screen once.
     private var openRoute by mutableStateOf<NavKey?>(null)
@@ -58,6 +63,11 @@ class MainActivity : ComponentActivity() {
                 AppShell(openRoute = openRoute, onRouteOpened = { openRoute = null })
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { phoneSync.run() }
     }
 
     override fun onNewIntent(intent: Intent) {

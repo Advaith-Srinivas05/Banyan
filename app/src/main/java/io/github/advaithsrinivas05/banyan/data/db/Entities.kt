@@ -6,6 +6,7 @@ import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.domain.Direction
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
@@ -29,8 +30,12 @@ data class Person(
     val isDeceased: Boolean = false,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
-    val sex: Sex? = null
+    val sex: Sex? = null,
+    // "<lookupKey>:<photo id>" while the photo is a synced copy of a linked contact's; null for one set in Banyan.
+    val contactPhoto: String? = null
 )
+
+// Rows with a contactKey are a synced copy of that linked phone contact; null means the row belongs to Banyan.
 
 private const val PERSON_FK = "personId"
 
@@ -39,14 +44,26 @@ private const val PERSON_FK = "personId"
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
     indices = [Index(PERSON_FK)]
 )
-data class Phone(@PrimaryKey val id: String = newId(), val personId: String, val number: String, val label: String? = null)
+data class Phone(
+    @PrimaryKey val id: String = newId(),
+    val personId: String,
+    val number: String,
+    val label: String? = null,
+    val contactKey: String? = null
+)
 
 @Entity(
     tableName = "email",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
     indices = [Index(PERSON_FK)]
 )
-data class Email(@PrimaryKey val id: String = newId(), val personId: String, val address: String, val label: String? = null)
+data class Email(
+    @PrimaryKey val id: String = newId(),
+    val personId: String,
+    val address: String,
+    val label: String? = null,
+    val contactKey: String? = null
+)
 
 @Entity(
     tableName = "address",
@@ -86,7 +103,8 @@ data class ImportantDate(
     val month: Int,
     val year: Int? = null,
     val reminderEnabled: Boolean? = null,
-    val reminderOffsets: String? = null
+    val reminderOffsets: String? = null,
+    val contactKey: String? = null
 )
 
 @Entity(
@@ -160,7 +178,10 @@ enum class InteractionType { CALL, SMS, MEET, MESSAGE, OTHER, NOTE }
 
 enum class InteractionSource { MANUAL, CALL_LOG, SMS_LOG }
 
-/** [timeKnown] is false for a catch-up logged with a date only; its timestamp is then noon that day. */
+/**
+ * [timeKnown] is false for a catch-up logged with a date only; its timestamp is then noon that day. Entries read from
+ * the phone carry a [direction], and calls their length in [durationSec] (0 when nobody answered).
+ */
 @Entity(
     tableName = "interaction",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
@@ -173,8 +194,21 @@ data class Interaction(
     val timestamp: Long,
     val source: InteractionSource = InteractionSource.MANUAL,
     val note: String? = null,
-    @ColumnInfo(defaultValue = "1") val timeKnown: Boolean = true
+    @ColumnInfo(defaultValue = "1") val timeKnown: Boolean = true,
+    val direction: Direction? = null,
+    val durationSec: Int? = null
 )
+
+/** Whether this counts as having talked: notes don't, nor calls nobody answered. Matches [InteractionDao.observeLastContacts]. */
+val Interaction.talked get() = type != InteractionType.NOTE && !(type == InteractionType.CALL && durationSec == 0)
+
+/** An entry read from the phone that was deleted in Banyan, so reading the phone again doesn't bring it back. */
+@Entity(tableName = "import_skip")
+data class ImportSkip(@PrimaryKey val id: String)
+
+/** A calendar event or contact birthday already dealt with: matched to [dateId], or skipped when that is null. */
+@Entity(tableName = "seen_event")
+data class SeenEventRow(@PrimaryKey val key: String, val source: String, val title: String, val fingerprint: String, val dateId: String?)
 
 /**
  * Targets exactly one of [personId] or [tagId]; a person rule overrides tag rules. A person rule with a null

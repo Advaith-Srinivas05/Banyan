@@ -77,4 +77,22 @@ class MigrationTest {
             db.close()
         }
     }
+
+    @Test
+    fun sixToSevenKeepsPhonesAsBanyansOwn() = runBlocking {
+        create(
+            6,
+            "v6.db",
+            listOf(
+                "INSERT INTO person (id, firstName, isMe, isDeceased, createdAt, updatedAt) VALUES ('a', 'Asha', 0, 0, 0, 0)",
+                "INSERT INTO phone (id, personId, number) VALUES ('p', 'a', '123456789')"
+            )
+        )
+        val db = Room.databaseBuilder(context, BanyanDatabase::class.java, "v6.db").build()
+        try {
+            assertEquals(listOf(null), db.phoneSyncDao().phonesOf("a").map { it.contactKey })
+        } finally {
+            db.close()
+        }
+    }
 }

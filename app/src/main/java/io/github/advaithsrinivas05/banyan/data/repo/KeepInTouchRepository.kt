@@ -1,6 +1,7 @@
 package io.github.advaithsrinivas05.banyan.data.repo
 
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
+import io.github.advaithsrinivas05.banyan.data.db.ImportSkip
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
 import io.github.advaithsrinivas05.banyan.data.db.NudgeRule
 import io.github.advaithsrinivas05.banyan.data.db.Person
@@ -46,6 +47,7 @@ class KeepInTouchRepository
 @Inject
 constructor(db: BanyanDatabase) {
     private val interactions = db.interactionDao()
+    private val phoneSync = db.phoneSyncDao()
     private val rules = db.nudgeRuleDao()
     private val personDao = db.personDao()
     private val tagDao = db.tagDao()
@@ -57,7 +59,11 @@ constructor(db: BanyanDatabase) {
 
     suspend fun log(i: Interaction) = interactions.upsert(i)
 
-    suspend fun delete(id: String) = interactions.delete(id)
+    /** Deletes an entry; one read from the phone is remembered, so the next read doesn't bring it back. */
+    suspend fun delete(id: String) {
+        interactions.delete(id)
+        if (id.startsWith("call:") || id.startsWith("text:")) phoneSync.skip(ImportSkip(id))
+    }
 
     val state: Flow<KeepInTouch> = combine(
         personDao.observeAll(),

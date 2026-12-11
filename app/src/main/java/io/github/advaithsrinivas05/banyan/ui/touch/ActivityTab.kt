@@ -48,8 +48,8 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
-import io.github.advaithsrinivas05.banyan.data.db.InteractionType
 import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.db.talked
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouch
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.domain.DAY_MS
@@ -126,7 +126,7 @@ fun snoozeLabel(until: Long) = if (until == SNOOZE_FOREVER) {
 fun ActivityTab(person: Person, viewModel: ActivityViewModel, onEdit: (Interaction) -> Unit) {
     val s = viewModel.state.collectAsStateWithLifecycle().value ?: return
     val now = System.currentTimeMillis()
-    val talks = s.entries.filter { it.type != InteractionType.NOTE }
+    val talks = s.entries.filter { it.talked }
     val stats = contactStats(talks.map { it.timestamp }, now)
     var picking by remember { mutableStateOf(false) }
 

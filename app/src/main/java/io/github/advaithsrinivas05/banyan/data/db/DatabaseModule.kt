@@ -30,6 +30,8 @@ object DatabaseModule {
     @Provides fun contactLinkDao(db: BanyanDatabase) = db.contactLinkDao()
 
     @Provides fun layoutPositionDao(db: BanyanDatabase) = db.layoutPositionDao()
+
+    @Provides fun phoneSyncDao(db: BanyanDatabase) = db.phoneSyncDao()
 }
 
 /** Opens the encrypted app database. */

@@ -124,16 +124,62 @@ constructor(@ApplicationContext context: Context) {
         linkHint.value = true
     }
 
-    private companion object {
-        const val THEME = "theme"
-        const val KEEP_IN_TOUCH = "keep_in_touch_reminders"
-        const val GROUPS_MAP = "groups_map"
-        const val HIDDEN_GROUPS = "hidden_groups"
-        const val LINK_HINT_SEEN = "link_hint_seen"
-        const val DATE_REMINDERS = "date_reminders"
-        const val OFFSETS = "reminder_offsets"
-        const val REMEMBER_DECEASED = "remember_deceased"
-        const val REMINDER_TIME = "reminder_time"
-        const val STYLE = "notify_style"
+    private val contactsFlow = MutableStateFlow(prefs.getBoolean(CONTACTS, false))
+
+    /** Whether linked contacts are synced and contacts can be imported. Off until turned on. */
+    val contacts: StateFlow<Boolean> = contactsFlow
+
+    fun setContacts(on: Boolean) {
+        prefs.edit { putBoolean(CONTACTS, on) }
+        contactsFlow.value = on
+    }
+
+    private val callsFlow = MutableStateFlow(prefs.getBoolean(CALL_LOG, false))
+
+    /** Whether calls from the phone's log become Activity entries (foss build only). */
+    val callLog: StateFlow<Boolean> = callsFlow
+
+    fun setCallLog(on: Boolean) {
+        prefs.edit { putBoolean(CALL_LOG, on) }
+        callsFlow.value = on
+    }
+
+    private val textsFlow = MutableStateFlow(prefs.getBoolean(TEXTS, false))
+
+    /** Whether texts become Activity entries (foss build only). */
+    val texts: StateFlow<Boolean> = textsFlow
+
+    fun setTexts(on: Boolean) {
+        prefs.edit { putBoolean(TEXTS, on) }
+        textsFlow.value = on
+    }
+
+    private val sources = MutableStateFlow(prefs.getStringSet(DATE_SOURCES, null).orEmpty().toSet())
+
+    /** Where yearly dates are synced from: "cal:<calendar id>" for a phone calendar, [CONTACT_BIRTHDAYS] for contacts. */
+    val dateSources: StateFlow<Set<String>> = sources
+
+    fun setDateSources(value: Set<String>) {
+        prefs.edit { putStringSet(DATE_SOURCES, value) }
+        sources.value = value
+    }
+
+    companion object {
+        const val CONTACT_BIRTHDAYS = "contacts"
+
+        private const val THEME = "theme"
+        private const val KEEP_IN_TOUCH = "keep_in_touch_reminders"
+        private const val GROUPS_MAP = "groups_map"
+        private const val HIDDEN_GROUPS = "hidden_groups"
+        private const val LINK_HINT_SEEN = "link_hint_seen"
+        private const val DATE_REMINDERS = "date_reminders"
+        private const val OFFSETS = "reminder_offsets"
+        private const val REMEMBER_DECEASED = "remember_deceased"
+        private const val REMINDER_TIME = "reminder_time"
+        private const val STYLE = "notify_style"
+        private const val CONTACTS = "contacts"
+        private const val CALL_LOG = "call_log"
+        private const val TEXTS = "texts"
+        private const val DATE_SOURCES = "date_sources"
     }
 }

@@ -23,6 +23,7 @@ import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.NotifyStyle
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.Reminder
 import io.github.advaithsrinivas05.banyan.domain.headline
 import io.github.advaithsrinivas05.banyan.domain.remindersOn
@@ -71,6 +72,8 @@ object Reminders {
         fun people(): PersonRepository
 
         fun settings(): AppSettings
+
+        fun phoneSync(): PhoneSync
     }
 
     fun deps(context: Context): Deps = EntryPointAccessors.fromApplication(context.applicationContext, Deps::class.java)
@@ -101,6 +104,8 @@ object Reminders {
     suspend fun run(context: Context, deps: Deps, now: Long = System.currentTimeMillis(), force: Boolean = false) {
         val settings = deps.settings()
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        // Calls, texts and contact birthdays since the app was last opened count before deciding what to send.
+        deps.phoneSync().run()
         val style = settings.notifyStyle.value
         val prefs = context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
         val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()

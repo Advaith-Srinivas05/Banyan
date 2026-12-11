@@ -1,0 +1,259 @@
+package io.github.advaithsrinivas05.banyan.data.repo
+
+import android.graphics.Bitmap
+import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.PhotoStore
+import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
+import io.github.advaithsrinivas05.banyan.data.db.ContactLink
+import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
+import io.github.advaithsrinivas05.banyan.data.db.Interaction
+import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
+import io.github.advaithsrinivas05.banyan.data.db.InteractionType
+import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
+import io.github.advaithsrinivas05.banyan.data.db.PersonTag
+import io.github.advaithsrinivas05.banyan.data.db.SeenEventRow
+import io.github.advaithsrinivas05.banyan.data.system.CalendarReader
+import io.github.advaithsrinivas05.banyan.data.system.ContactsReader
+import io.github.advaithsrinivas05.banyan.data.system.PhoneContact
+import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
+import io.github.advaithsrinivas05.banyan.domain.DateSuggestion
+import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.domain.Matchable
+import io.github.advaithsrinivas05.banyan.domain.SeenEvent
+import io.github.advaithsrinivas05.banyan.domain.SourceEvent
+import io.github.advaithsrinivas05.banyan.domain.dateSuggestions
+import io.github.advaithsrinivas05.banyan.domain.logEntries
+import io.github.advaithsrinivas05.banyan.domain.matchContact
+import io.github.advaithsrinivas05.banyan.domain.numberKey
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** A phone contact on the import screen, with the people it looks like ([matches]) and whether it's already [linked]. */
+data class ContactCandidate(val contact: PhoneContact, val matches: List<String>, val linked: Boolean)
+
+/**
+ * Everything read from the phone: synced copies of linked contacts, calls and texts as Activity entries, and yearly
+ * dates from calendars and contacts to match. Each part does nothing unless its setting is on and Android allows it.
+ */
+@Singleton
+class PhoneSync
+@Inject
+constructor(
+    db: BanyanDatabase,
+    private val settings: AppSettings,
+    private val contacts: ContactsReader,
+    private val calendars: CalendarReader,
+    private val logs: PhoneLogReader,
+    private val photos: PhotoStore,
+    private val people: PersonRepository
+) {
+    private val dao = db.phoneSyncDao()
+    private val links = db.contactLinkDao()
+    private val mutex = Mutex()
+    private val suggestions = MutableStateFlow<List<DateSuggestion>>(emptyList())
+
+    /** The "Dates to match" list as of the last [run]. */
+    val dateSuggestions: StateFlow<List<DateSuggestion>> = suggestions
+
+    /** How many Activity entries came from the phone. */
+    val importedCount: Flow<Int> = dao.observeImportedCount()
+
+    val contactLinks = links.observeAll()
+
+    /** Reads whatever is turned on. Called on every app open and before the daily reminders; runs one at a time. */
+    suspend fun run() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            // Access can be revoked mid-read; the next open tries again.
+            try {
+                syncContacts()
+                syncLogs()
+                refreshDates()
+            } catch (_: SecurityException) {
+            }
+        }
+    }
+
+    private fun contactsOn() = settings.contacts.value && contacts.allowed()
+
+    private suspend fun syncContacts() {
+        // Access turned off, here or in Android settings: the last copy stays as plain Banyan data.
+        if (!contactsOn()) return dao.detach(null)
+        links.all().forEach { sync(it) }
+    }
+
+    private suspend fun sync(link: ContactLink) {
+        val c = contacts.byKey(link.lookupKey)
+        if (c == null) {
+            dao.detach(link.lookupKey)
+            links.delete(link.personId, link.lookupKey)
+            return
+        }
+        dao.syncContact(link.personId, link.lookupKey, c.phones, c.emails, c.birthday)
+        syncPhoto(link, c)
+    }
+
+    // shortcut: a photo removed from the contact stays in Banyan; clear it when contact photos get a "remove" path.
+    private suspend fun syncPhoto(link: ContactLink, c: PhoneContact) {
+        val version = c.photoVersion?.let { "${link.lookupKey}:$it" } ?: return
+        val p = dao.person(link.personId) ?: return
+        // A photo set in Banyan wins over the contact's.
+        if (p.contactPhoto == version || (p.photoPath != null && p.contactPhoto == null)) return
+        val bitmap = contacts.photo(c.id) ?: return
+        val path = photos.save(bitmap.centerSquare())
+        dao.setPhoto(p.id, path, version)
+        if (p.contactPhoto != null) photos.delete(p.photoPath)
+    }
+
+    /** Links [personId] to phone contact [key] and copies its details at once. */
+    suspend fun link(personId: String, key: String) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val l = ContactLink(personId, key)
+            links.upsert(l)
+            if (contactsOn()) sync(l)
+        }
+    }
+
+    /** Unlinks; what was copied stays as plain Banyan data. */
+    suspend fun unlink(personId: String, key: String) = mutex.withLock {
+        dao.detach(key)
+        links.delete(personId, key)
+    }
+
+    /** Every phone contact for the import screen, ones that look like someone already in Banyan first. */
+    suspend fun contactCandidates(): List<ContactCandidate> = withContext(Dispatchers.IO) {
+        if (!contactsOn()) return@withContext emptyList()
+        val linked = links.all().map { it.lookupKey }.toSet()
+        val people = matchables()
+        contacts.all()
+            .map { c ->
+                val matches = if (c.key in linked) emptyList() else matchContact(c.name, c.phones.map { it.first }, people)
+                ContactCandidate(c, matches, c.key in linked)
+            }
+            .sortedBy { it.matches.isEmpty() }
+    }
+
+    /** Creates a person for each contact in [keys], linked to it, and adds them to group [tagId] if given. */
+    suspend fun importContacts(keys: Set<String>, tagId: String?) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            contacts.all().filter { it.key in keys }.forEach { c ->
+                val p = Person(firstName = c.given ?: c.name.takeIf { c.family == null }, lastName = c.family)
+                people.save(PersonDetails(p, tags = listOfNotNull(tagId?.let { PersonTag(p.id, it) })))
+                ContactLink(p.id, c.key).also { links.upsert(it) }.let { sync(it) }
+            }
+        }
+    }
+
+    private suspend fun matchables(): List<Matchable> {
+        val numbers = dao.allPhones().groupBy({ it.personId }, { it.number })
+        return people.people().first().map { Matchable(it.id, it.firstName, it.lastName, it.nicknames, numbers[it.id].orEmpty()) }
+    }
+
+    private suspend fun syncLogs() {
+        val calls = if (settings.callLog.value) logs.calls() else emptyList()
+        val texts = if (settings.texts.value) logs.texts() else emptyList()
+        if (calls.isEmpty() && texts.isEmpty()) return
+        val owners = dao.allPhones()
+            .mapNotNull { p -> numberKey(p.number)?.let { it to p.personId } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { it.value.toSet() }
+        val have = dao.imported().associateBy { it.id }
+        val skipped = dao.skips().toSet()
+        val rows = logEntries(calls, texts, owners)
+            .filter { e -> e.id !in skipped && have[e.id].let { it == null || it.timestamp != e.at || it.direction != e.direction.name } }
+            .map { e ->
+                Interaction(
+                    id = e.id,
+                    personId = e.personId,
+                    type = if (e.call) InteractionType.CALL else InteractionType.SMS,
+                    timestamp = e.at,
+                    source = if (e.call) InteractionSource.CALL_LOG else InteractionSource.SMS_LOG,
+                    direction = e.direction,
+                    durationSec = e.seconds
+                )
+            }
+        if (rows.isNotEmpty()) dao.upsert(rows)
+    }
+
+    /** Deletes every Activity entry read from the phone. With reading still on, the next open brings them back. */
+    suspend fun deleteImported() = dao.deleteImported()
+
+    /** The phone's calendars, to pick which ones to sync dates from. */
+    fun calendars() = calendars.calendars()
+
+    private suspend fun refreshDates() {
+        val chosen = settings.dateSources.value
+        val ids = chosen.mapNotNull { it.removePrefix("cal:").takeIf { s -> s != it }?.toLongOrNull() }.toSet()
+        val readable = buildSet {
+            if (calendars.allowed()) addAll(ids.map { "cal:$it" })
+            if (AppSettings.CONTACT_BIRTHDAYS in chosen && contactsOn()) add(AppSettings.CONTACT_BIRTHDAYS)
+        }
+        val events = calendars.yearlyEvents(ids) + if (AppSettings.CONTACT_BIRTHDAYS in readable) contactBirthdays() else emptyList()
+        val seen = dao.seen().map { SeenEvent(it.key, it.source, it.title, it.fingerprint, it.dateId) }
+        suggestions.value = dateSuggestions(events, seen, dao.dateIds().toSet(), readable)
+    }
+
+    // Linked contacts already bring their birthday with them, so only unlinked ones are offered.
+    private suspend fun contactBirthdays(): List<SourceEvent> {
+        val linked = links.all().map { it.lookupKey }.toSet()
+        return contacts.all().filter { it.key !in linked }.mapNotNull { c ->
+            c.birthday?.let { SourceEvent("contact:${c.key}", AppSettings.CONTACT_BIRTHDAYS, "${c.name}'s birthday", it) }
+        }
+    }
+
+    /** Adds [event] to [personId] as a [type] date, with its year only if [withYear]. */
+    suspend fun match(event: SourceEvent, personId: String, type: DateType, withYear: Boolean) = settle {
+        val d = event.date
+        val date = ImportantDate(
+            personId = personId,
+            type = type,
+            label = event.title.takeIf { type == DateType.CUSTOM },
+            day = d.day,
+            month = d.month,
+            year = d.year.takeIf { withYear }
+        )
+        dao.insertDate(date)
+        dao.upsertSeen(event.seen(date.id))
+    }
+
+    /** Never asks about [event] again. */
+    suspend fun skip(event: SourceEvent) = settle { dao.upsertSeen(event.seen(null)) }
+
+    /** A changed event: [apply] moves the matched date to the event's new day, otherwise the date stays as it is. */
+    suspend fun settleChange(s: DateSuggestion, apply: Boolean) = settle {
+        val e = s.event!!
+        val id = s.seen!!.dateId
+        val date = id?.let { dao.date(it) }
+        if (apply && date != null) dao.insertDate(date.copy(day = e.date.day, month = e.date.month, year = date.year?.let { e.date.year }))
+        dao.upsertSeen(e.seen(id))
+    }
+
+    /** An event gone from its calendar: [remove] deletes the matched date too, otherwise it stays as plain Banyan data. */
+    suspend fun settleRemoval(s: DateSuggestion, remove: Boolean) = settle {
+        val seen = s.seen!!
+        if (remove) seen.dateId?.let { dao.deleteDate(it) }
+        dao.deleteSeen(seen.key)
+    }
+
+    private suspend fun settle(block: suspend () -> Unit) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            block()
+            refreshDates()
+        }
+    }
+
+    private fun SourceEvent.seen(dateId: String?) = SeenEventRow(key, source, title, fingerprint, dateId)
+}
+
+private fun Bitmap.centerSquare(): Bitmap {
+    val s = minOf(width, height)
+    return if (width == height) this else Bitmap.createBitmap(this, (width - s) / 2, (height - s) / 2, s, s)
+}
