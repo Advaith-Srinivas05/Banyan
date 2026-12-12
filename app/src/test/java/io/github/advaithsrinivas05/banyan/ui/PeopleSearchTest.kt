@@ -18,7 +18,6 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.system.ContactRow
-import io.github.advaithsrinivas05.banyan.ui.people.Entry
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleActions
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleContent
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleState
@@ -76,18 +75,18 @@ class PeopleSearchTest {
         val rows = listOf(me, amma, Person(firstName = "Rahul")).map { PersonRow(it, emptyList()) }
         val contacts = listOf(ContactRow("k1", "Meena Iyer", null, false, "98765 43210"))
         var searching = false
-        var asked: Entry.Phone? = null
+        var opened: String? = null
         val list = peopleList(rows, contacts, emptyMap(), emptyMap(), searching = false, phone = true)
         val state = PeopleState(me = me, list = list, contactsOn = true, loaded = true)
-        val actions = PeopleActions({}, { searching = it }, {}, {}, {}, { asked = it }, {})
+        val actions = PeopleActions({}, { searching = it }, { opened = it }, {}, {}, {})
         composeRule.setContent { BanyanTheme { PeopleContent(state, actions) } }
 
         composeRule.onNodeWithText("Your profile").assertIsDisplayed()
         composeRule.onNodeWithText("\u2605  Favourites").assertIsDisplayed()
         assertEquals(2, count("Lakshmi"))
-        composeRule.onNodeWithContentDescription("Add Meena Iyer").performScrollTo().performClick()
-        assertEquals("k1", asked?.contact?.key)
         composeRule.onNodeWithContentDescription("Search people").performClick()
         assertEquals(true, searching)
+        composeRule.onNodeWithText("Meena Iyer").performScrollTo().performClick()
+        assertEquals("c:k1", opened)
     }
 }

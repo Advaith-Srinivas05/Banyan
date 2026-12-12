@@ -25,20 +25,28 @@ private fun namesOf(first: String?, last: String?, nicknames: String?, firstAlon
 /** Just enough of a person to match a name or number against. */
 data class Matchable(val id: String, val first: String?, val last: String?, val nicknames: String?, val numbers: List<String>)
 
-/** Matches phone contacts to people by full name, nickname or a shared number. A first name alone is too loose. */
+/** Matches phone contacts to people by full name or nickname. A first name alone is too loose. */
 class MatchIndex(people: List<Matchable>) {
-    private val byName = HashMap<String, String>()
-    private val byNumber = HashMap<String, String>()
+    private val names = HashMap<String, String>()
 
     init {
-        people.forEach { p ->
-            namesOf(p.first, p.last, p.nicknames, firstAlone = false).forEach { byName.putIfAbsent(it, p.id) }
-            p.numbers.mapNotNull(::numberKey).forEach { byNumber.putIfAbsent(it, p.id) }
-        }
+        people.forEach { p -> namesOf(p.first, p.last, p.nicknames, firstAlone = false).forEach { names.putIfAbsent(it, p.id) } }
     }
 
-    fun match(name: String, numbers: List<String>): String? =
-        norm(name).takeIf { it.isNotEmpty() }?.let(byName::get) ?: numbers.firstNotNullOfOrNull { numberKey(it)?.let(byNumber::get) }
+    /** Someone whose name or nickname is [name]. */
+    fun byName(name: String): String? = norm(name).takeIf { it.isNotEmpty() }?.let(names::get)
+}
+
+/**
+ * Contacts to link by number: each of [contacts] (key to its numbers) whose numbers belong to exactly one person in
+ * [owners] (number key to people), when no other contact points at that person too. Returns contact key to person id.
+ */
+fun numberLinks(contacts: Map<String, List<String>>, owners: Map<String, Set<String>>): Map<String, String> {
+    val single = contacts.mapNotNull { (key, numbers) ->
+        numbers.mapNotNull(::numberKey).flatMap { owners[it].orEmpty() }.toSet().singleOrNull()?.let { key to it }
+    }
+    val claimed = single.groupingBy { it.second }.eachCount()
+    return single.filter { claimed[it.second] == 1 }.toMap()
 }
 
 /** What a calendar event title says: the kind of date, and the name in it if one could be picked out. */

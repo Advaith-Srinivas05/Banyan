@@ -57,6 +57,14 @@ class PeopleListTest {
     }
 
     @Test
+    fun aStarredLookAlikeShowsInFavouritesWithItsHintButNotInTheLetters() {
+        val contacts = listOf(contact("x", "Appa K", starred = true))
+        val list = peopleList(rows, contacts, emptyMap(), mapOf("x" to appa), searching = false, phone = true)
+        assertEquals(appa, (list.favourites.single() as Entry.Phone).mightBe)
+        assert(list.sections.flatMap { it.entries }.none { it.key == "c:x" })
+    }
+
+    @Test
     fun contactsSearchByNameOrThreeDigits() {
         val c = listOf(contact("a", "Meena", number = "+91 98765 43210"), contact("b", "Ravi", number = "12"))
         assertEquals(listOf("a"), searchContacts(c, "meen").map { it.key })

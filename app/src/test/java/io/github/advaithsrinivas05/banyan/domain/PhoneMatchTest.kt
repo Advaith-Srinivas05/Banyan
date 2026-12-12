@@ -76,13 +76,24 @@ class PhoneMatchTest {
     )
 
     @Test
-    fun contactsMatchByFullNameNicknameOrNumber() {
+    fun contactsMatchByFullNameOrNickname() {
         val index = MatchIndex(people)
-        assertEquals("asha", index.match("asha  rao", emptyList()))
-        assertEquals("asha", index.match("Office", listOf("09845012345")))
-        assertEquals("ravi", index.match("Appa", emptyList()))
+        assertEquals("asha", index.byName("asha  rao"))
+        assertEquals("ravi", index.byName("Appa"))
         // A first name alone is too loose for contacts.
-        assertEquals(null, index.match("Asha", emptyList()))
+        assertEquals(null, index.byName("Asha"))
+    }
+
+    @Test
+    fun contactsLinkByANumberOnlyOnePersonAndOneContactHave() {
+        val owners = mapOf("9845012345" to setOf("asha"), "9000000001" to setOf("ravi", "meena"), "9111111111" to setOf("meena"))
+        val contacts = mapOf(
+            "office" to listOf("+91 98450 12345"),
+            "home" to listOf("09000000001"),
+            "m1" to listOf("9111111111"),
+            "m2" to listOf("+919111111111")
+        )
+        assertEquals(mapOf("office" to "asha"), numberLinks(contacts, owners))
     }
 
     @Test

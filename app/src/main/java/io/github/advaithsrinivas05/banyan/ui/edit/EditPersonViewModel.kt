@@ -20,6 +20,8 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
+import io.github.advaithsrinivas05.banyan.data.db.newId
+import io.github.advaithsrinivas05.banyan.data.repo.CONTACT_PREFIX
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
@@ -53,6 +55,9 @@ constructor(
     }
 
     val isNew = route.id == null
+
+    // A phone contact not yet in Banyan: the form starts from its details and saving adds them, linked to it.
+    private val contactKey = route.id?.takeIf { it.startsWith(CONTACT_PREFIX) }?.removePrefix(CONTACT_PREFIX)
 
     /** Whether edits go back to the phone contact, so rows copied from it can be changed here too. */
     val writes = sync.writesOn()
@@ -111,6 +116,8 @@ constructor(
                 )
             original = form
             if (writes && !route.asMe) viewModelScope.launch { accounts = sync.contactAccounts() }
+        } else if (contactKey != null) {
+            viewModelScope.launch { form = sync.draft(contactKey)?.asNew().also { original = it } }
         } else {
             viewModelScope.launch { form = people.details(route.id).first().also { original = it } }
         }
@@ -165,7 +172,8 @@ constructor(
         nameError = listOf(cleaned.person.firstName, cleaned.person.lastName, cleaned.person.nicknames).all { it == null }
         dateError = cleaned.dates.any { !isValidDate(it.day, it.month, it.year) }
         if (nameError || dateError) return null
-        val oldPhoto = p.photoPath
+        // The phone's photo shown on a contact's form isn't a Banyan file; linking copies it in.
+        val oldPhoto = p.photoPath?.takeUnless { contactKey != null }
         val photoPath = newPhoto?.let { withContext(Dispatchers.IO) { photos.save(it) } } ?: oldPhoto.takeUnless { photoRemoved }
         // A photo changed in Banyan is no longer the linked contact's, so syncing leaves it alone.
         val contactPhoto = cleaned.person.contactPhoto.takeIf { photoPath == oldPhoto }
@@ -182,6 +190,8 @@ constructor(
         if (isNew && writes && !route.asMe) {
             settings.setSaveNewToContacts(saveToPhone)
             if (saveToPhone) sync.createContact(p.id, account)
+        } else if (contactKey != null) {
+            sync.link(p.id, contactKey)
         } else if (!isNew) {
             sync.saved(p.id)
         }
@@ -189,6 +199,16 @@ constructor(
     }
 
     private fun String.orNew(id: String) = if (this == NEW_PERSON) id else this
+
+    private fun PersonDetails.asNew(): PersonDetails {
+        val id = newId()
+        return copy(
+            person = person.copy(id = id),
+            phones = phones.map { it.copy(personId = id) },
+            emails = emails.map { it.copy(personId = id) },
+            dates = dates.map { it.copy(personId = id) }
+        )
+    }
 
     private fun String?.clean() = this?.trim()?.ifBlank { null }
 }

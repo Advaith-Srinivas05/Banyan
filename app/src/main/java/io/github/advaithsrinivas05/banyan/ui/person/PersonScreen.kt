@@ -1,5 +1,6 @@
 package io.github.advaithsrinivas05.banyan.ui.person
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,7 +41,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,7 +77,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -103,6 +101,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
+import io.github.advaithsrinivas05.banyan.data.repo.CONTACT_PREFIX
 import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
@@ -130,6 +129,7 @@ import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
 import io.github.advaithsrinivas05.banyan.ui.people.PhoneContactsViewModel
 import io.github.advaithsrinivas05.banyan.ui.settings.ContactIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.SyncIcon
+import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
@@ -141,11 +141,19 @@ import io.github.advaithsrinivas05.banyan.ui.touch.PhoneEntrySheet
 import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Another person linked to this one, with their role from this person's side ("Mom · Parent"). */
 data class Connection(val other: Person, val role: String, val choice: RelationChoice, val link: Relationship?)
@@ -161,6 +169,7 @@ data class ProfileState(
     val allGroups: List<Tag> = emptyList()
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = PersonViewModel.Factory::class)
 class PersonViewModel
 @AssistedInject
@@ -174,7 +183,34 @@ constructor(
     private val connections: ConnectionSaver,
     settings: AppSettings
 ) : ViewModel() {
-    private val id = route.id
+    // Opened from a phone contact nobody is linked to: the profile shows the contact until something saves it, then
+    // follows the person it became.
+    private val contactKey = route.id.takeIf { it.startsWith(CONTACT_PREFIX) }?.removePrefix(CONTACT_PREFIX)
+    private val pid: StateFlow<String> = if (contactKey == null) {
+        MutableStateFlow(route.id)
+    } else {
+        sync.contactLinks.map { links -> links.firstOrNull { it.lookupKey == contactKey }?.personId ?: route.id }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, route.id)
+    }
+    private val id get() = pid.value
+
+    /** True while this is a phone contact not yet saved in Banyan. */
+    val unsaved = pid.map { it.startsWith(CONTACT_PREFIX) }.stateIn(viewModelScope, SharingStarted.Eagerly, contactKey != null)
+
+    private val saving = Mutex()
+    private var savedId: String? = null
+
+    /** Saves the contact into Banyan if it isn't yet, and returns the person's id. */
+    suspend fun ensureSaved(): String = saving.withLock {
+        savedId?.let { return it }
+        val key = contactKey?.takeIf { unsaved.value } ?: return id
+        (sync.importContact(key, null, null) ?: id).also { savedId = it }
+    }
+
+    /** Whether the contact behind this profile can be changed from Banyan; false for WhatsApp or SIM only copies. */
+    val writable = flow { emit(contactKey?.let { sync.canWrite(it) } ?: true) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     /** Null while phone contacts are off; otherwise the card for the linked contact, which may be none. */
     val contact = sync.contactLinks.map { if (sync.contactsOn()) ContactCard(sync.linkedContact(id)) else null }
@@ -184,12 +220,20 @@ constructor(
         viewModelScope.launch { sync.linkPicked(id, uri) }
     }
 
+    /** Stars or unstars; the phone's favourite follows. A contact not yet in Banyan is starred on the phone alone. */
     fun star(on: Boolean) {
         viewModelScope.launch {
-            people.setStarred(id, on)
-            sync.star(id, on)
+            if (unsaved.value) {
+                contactKey?.let { sync.starContact(it, on) }
+            } else {
+                people.setStarred(id, on)
+                sync.star(id, on)
+            }
         }
     }
+
+    /** Whether Android lets Banyan change phone contacts; starring or deleting a contact asks for it first. */
+    fun canChangeContacts() = sync.canChangeContacts()
 
     fun unlink(key: String) {
         viewModelScope.launch { sync.unlink(id, key) }
@@ -211,20 +255,24 @@ constructor(
 
     val state =
         combine(
-            people.details(route.id),
+            pid.flatMapLatest { id ->
+                val key = id.takeIf { it.startsWith(CONTACT_PREFIX) }?.removePrefix(CONTACT_PREFIX)
+                if (key != null) sync.phoneContacts.map { sync.draft(key) } else people.details(id)
+            },
             tagDao.observeAll(),
             relationships.all(),
             people.people(),
             combine(people.personTags(), tagDao.observeGroupLinks(), ::Pair)
         ) { d, tags, allLinks, all, (personTags, groupLinks) ->
             d ?: return@combine null
+            val me = d.person.id
             val byId = all.associateBy { it.id }
             val tagById = tags.associateBy { it.id }
             val connections =
                 allLinks.filter {
-                    (it.personA == route.id || it.personB == route.id) && it.type != RelationType.NOT_KNOWS
+                    (it.personA == me || it.personB == me) && it.type != RelationType.NOT_KNOWS
                 }.mapNotNull { r ->
-                    val otherId = if (r.personA == route.id) r.personB else r.personA
+                    val otherId = if (r.personA == me) r.personB else r.personA
                     // Stored as "personA is <type> of personB", so personA's role is the type itself.
                     val type = if (r.personA == otherId) r.type else r.type.inverse
                     byId[otherId]?.let {
@@ -241,8 +289,8 @@ constructor(
                 .groupBy({ it.personB }, { it.personA })
                 .mapValues { it.value.toSet() }
             val linked = connections.map { it.other.id }.toSet()
-            val shared = parentsOf[route.id]?.let { mine ->
-                parentsOf.filter { (kid, ps) -> ps == mine && kid != route.id && kid !in linked }.keys.mapNotNull(byId::get).map {
+            val shared = parentsOf[me]?.let { mine ->
+                parentsOf.filter { (kid, ps) -> ps == mine && kid != me && kid !in linked }.keys.mapNotNull(byId::get).map {
                     Connection(it, roleLabel(RelationType.SIBLING, null, it.sex), RelationChoice(RelationType.SIBLING), null)
                 }
             }.orEmpty()
@@ -253,7 +301,7 @@ constructor(
                 all,
                 allLinks.map { it.asFamilyLink() },
                 groupConnections(
-                    route.id,
+                    me,
                     tags,
                     personTags,
                     groupLinks,
@@ -277,8 +325,8 @@ constructor(
         existing: Relationship?,
         also: List<Link> = emptyList()
     ): String? {
-        val me = state.value?.details?.person ?: return null
-        return connections.link(other, me.id, choice, sex, also, existing)
+        if (state.value == null) return null
+        return connections.link(other, ensureSaved(), choice, sex, also, existing)
     }
 
     fun removeLink(id: String) {
@@ -302,7 +350,10 @@ constructor(
     }
 
     fun addToGroups(ids: Set<String>) {
-        viewModelScope.launch { tagDao.addMembers(ids.map { PersonTag(id, it) }) }
+        viewModelScope.launch {
+            val id = ensureSaved()
+            tagDao.addMembers(ids.map { PersonTag(id, it) })
+        }
     }
 
     fun removeGroupLink(tagId: String) {
@@ -310,16 +361,20 @@ constructor(
         viewModelScope.launch { tagDao.removeGroupLink(id, tagId) }
     }
 
-    /** Whether edits and deletes reach the linked phone contact. */
+    /** Whether edits reach the linked phone contact. */
     val writes get() = sync.writesOn()
 
-    /** Deletes this person, and their linked phone contact too when [alsoPhone]. */
-    fun delete(alsoPhone: Boolean, onDone: () -> Unit) {
+    /** Deletes this person and their linked phone contact; a contact not yet in Banyan is deleted from the phone. */
+    fun delete(onDone: () -> Unit) {
         viewModelScope.launch {
-            state.value?.details?.person?.let {
-                sync.deleting(it.id, alsoPhone)
-                people.delete(it.id)
-                photos.delete(it.photoPath)
+            val p = state.value?.details?.person
+            when {
+                unsaved.value -> contactKey?.let { sync.deleteContact(it) }
+                p != null -> {
+                    sync.deleting(p.id)
+                    people.delete(p.id)
+                    photos.delete(p.photoPath)
+                }
             }
             onDone()
         }
@@ -396,8 +451,25 @@ fun PersonScreen(
         }
     }
     val s = state
+    val unsaved by viewModel.unsaved.collectAsStateWithLifecycle()
+    val writable by viewModel.writable.collectAsStateWithLifecycle()
+    val linked = viewModel.contact.collectAsStateWithLifecycle().value?.contact != null
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // Starring or deleting someone on the phone needs Android's leave to change contacts; asked for the first time.
+    var afterWrite by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val askWrite = rememberPermissionAsk(Manifest.permission.WRITE_CONTACTS) { ok ->
+        if (ok) afterWrite?.invoke()
+        afterWrite = null
+    }
+    fun onPhone(action: () -> Unit) {
+        if ((unsaved || linked) && !viewModel.canChangeContacts()) {
+            afterWrite = action
+            askWrite()
+        } else {
+            action()
+        }
+    }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -409,7 +481,7 @@ fun PersonScreen(
                         if (s != null) {
                             val p = s.details.person
                             if (!p.isMe) {
-                                IconButton({ viewModel.star(!p.starred) }) {
+                                IconButton({ onPhone { viewModel.star(!p.starred) } }) {
                                     if (p.starred) {
                                         Icon(Icons.Default.Star, "Remove from favourites", tint = MaterialTheme.colorScheme.tertiary)
                                     } else {
@@ -442,7 +514,6 @@ fun PersonScreen(
         val d = s.details
         val p = d.person
         val context = LocalContext.current
-        val linked = viewModel.contact.collectAsStateWithLifecycle().value?.contact != null
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -468,7 +539,9 @@ fun PersonScreen(
                         "Passed away".takeIf { p.isDeceased }
                     )
                 if (sub.isNotEmpty()) Text(sub.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (linked && viewModel.writes) {
+                if ((linked || unsaved) && !writable) {
+                    AssistChip({}, { Text("Read from phone") }, leadingIcon = { Icon(ContactIcon, null, Modifier.size(18.dp)) })
+                } else if ((linked || unsaved) && viewModel.writes) {
                     AssistChip(
                         {},
                         { Text("Synced with Contacts") },
@@ -498,19 +571,21 @@ fun PersonScreen(
                     )
                 }
             }
-            SecondaryTabRow(
-                tab,
-                containerColor = Color.Transparent,
-                indicator = {
-                    TabRowDefaults.SecondaryIndicator(
-                        Modifier.tabIndicatorOffset(tab, matchContentSize = false),
-                        color = LocalContrast.current.accentFill
-                    )
+            if (!unsaved) {
+                SecondaryTabRow(
+                    tab,
+                    containerColor = Color.Transparent,
+                    indicator = {
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(tab, matchContentSize = false),
+                            color = LocalContrast.current.accentFill
+                        )
+                    }
+                ) {
+                    Tab(tab == 0, { tab = 0 }, text = { Text("About") })
+                    Tab(tab == 1, { tab = 1 }, text = { Text("Connections", maxLines = 1) })
+                    if (!p.isMe) Tab(tab == 2, { tab = 2 }, text = { Text("Activity") })
                 }
-            ) {
-                Tab(tab == 0, { tab = 0 }, text = { Text("About") })
-                Tab(tab == 1, { tab = 1 }, text = { Text("Connections", maxLines = 1) })
-                if (!p.isMe) Tab(tab == 2, { tab = 2 }, text = { Text("Activity") })
             }
             if (tab == 2) {
                 ActivityTab(
@@ -616,7 +691,7 @@ fun PersonScreen(
             }
             val card by viewModel.contact.collectAsStateWithLifecycle()
             val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri -> uri?.let(viewModel::linkPicked) }
-            card?.let { (linked) ->
+            card?.takeUnless { unsaved }?.let { (linked) ->
                 Section(null) {
                     ListItem(
                         headlineContent = { Text(linked?.let { "Linked to ${it.name}" } ?: "Link to a phone contact") },
@@ -687,7 +762,7 @@ fun PersonScreen(
                 var belling by remember { mutableStateOf<ImportantDate?>(null) }
                 Section("Dates") {
                     d.dates.sortedBy { it.month * 100 + it.day }.forEach { date ->
-                        val r = reminders
+                        val r = reminders.takeUnless { unsaved }
                         val offsets = r?.let { date.offsets(it, p.isDeceased) }
                         val label = when {
                             offsets == null -> dateLabel(date)
@@ -724,6 +799,16 @@ fun PersonScreen(
                 Section("Other details") { d.customFields.forEach { Line(it.value, it.label) {} } }
             }
             p.notes?.let { Section("Notes") { Text(it) } }
+            if (unsaved) {
+                Section("Family") {
+                    ListItem(
+                        headlineContent = { Text("Add a relative") },
+                        leadingContent = { Icon(Icons.Default.Add, null, Modifier.size(40.dp).padding(8.dp)) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { sheetFor = Unit }
+                    )
+                }
+            }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -738,11 +823,11 @@ fun PersonScreen(
                 when {
                     other != null -> viewModel.saveLink(other, choice, sex, editing?.link, also)
                     contact != null ->
-                        phone.addAsRelative(contact.key, s.details.person.id, choice, sex, also).let {
+                        phone.addAsRelative(contact.key, viewModel.ensureSaved(), choice, sex, also).let {
                             if (it == null) "That contact is no longer on your phone." else null
                         }
                     else -> {
-                        onAddPerson(NewLink(s.details.person.id, choice.type, choice.status, sex, also))
+                        onAddPerson(NewLink(viewModel.ensureSaved(), choice.type, choice.status, sex, also))
                         null
                     }
                 }
@@ -807,26 +892,27 @@ fun PersonScreen(
         )
     }
     if (confirmDelete && s != null) {
-        val phone = viewModel.writes && viewModel.contact.collectAsStateWithLifecycle().value?.contact != null
-        var alsoPhone by remember { mutableStateOf(false) }
+        val name = s.details.person.displayName
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete ${s.details.person.displayName}?") },
+            title = { Text("Delete $name?") },
             text = {
-                Column {
-                    Text("This removes their details and every link to other people. You can't undo it.")
-                    if (phone) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 12.dp).toggleable(alsoPhone, role = Role.Checkbox) { alsoPhone = it },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(alsoPhone, null)
-                            Text("Also delete from phone contacts", Modifier.padding(start = 8.dp))
-                        }
+                Text(
+                    when {
+                        unsaved -> "$name will be deleted from your phone's Contacts. You can't undo it."
+                        linked ->
+                            "This removes their details and every link to other people, and deletes them from your phone's Contacts. " +
+                                "You can't undo it."
+                        else -> "This removes their details and every link to other people. You can't undo it."
                     }
-                }
+                )
             },
-            confirmButton = { TextButton({ viewModel.delete(alsoPhone, onBack) }) { Text("Delete") } },
+            confirmButton = {
+                TextButton({
+                    confirmDelete = false
+                    onPhone { viewModel.delete(onBack) }
+                }) { Text("Delete") }
+            },
             dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } }
         )
     }

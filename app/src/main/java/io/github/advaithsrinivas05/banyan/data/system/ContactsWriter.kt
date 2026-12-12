@@ -193,6 +193,9 @@ constructor(@ApplicationContext private val context: Context) {
         return true
     }
 
+    /** Whether contact [key] has a copy Banyan can change, rather than only read-only ones such as WhatsApp's. */
+    fun canWrite(key: String): Boolean = contactId(key)?.let { id -> raws(id).any { writable(it.type) } } == true
+
     /** Deletes contact [key]'s writable raw contacts; copies in read-only accounts stay. */
     fun delete(key: String) {
         val contact = contactId(key) ?: return

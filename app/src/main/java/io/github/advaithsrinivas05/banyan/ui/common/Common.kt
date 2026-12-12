@@ -104,7 +104,8 @@ fun BanyanLogo(size: Dp, tile: Color = LocalBrand.current.container, mark: Color
 /** The person's photo, or their initials on [color]. */
 @Composable
 fun Avatar(person: Person, size: Dp, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.secondary) =
-    Face(person.photoPath?.let(::File), person.initials, size, modifier, color)
+    // A contact not yet saved in Banyan carries the phone's photo as a content URI rather than a file.
+    Face(person.photoPath?.let { if (it.startsWith("content:")) it else File(it) }, person.initials, size, modifier, color)
 
 /** A phone contact's thumbnail, or its initials, in tertiary by default so it reads apart from Banyan people. */
 @Composable

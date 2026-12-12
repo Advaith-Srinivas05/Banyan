@@ -39,7 +39,9 @@ data class PhoneContact(
     val emails: List<Pair<String, String?>>,
     val birthday: YearlyDay?,
     val photoVersion: String?,
-    val updated: Long = 0
+    val updated: Long = 0,
+    val starred: Boolean = false,
+    val photoUri: String? = null
 )
 
 /** One phonebook entry for lists: just enough to show and find it. [number] is its main or first number. */
@@ -93,10 +95,12 @@ constructor(@ApplicationContext private val context: Context) {
     fun byKey(key: String): PhoneContact? {
         if (!allowed()) return null
         val uri = Contacts.CONTENT_LOOKUP_URI.buildUpon().appendPath(key).build()
-        val (id, updated) = resolver.query(uri, arrayOf(Contacts._ID, Contacts.CONTACT_LAST_UPDATED_TIMESTAMP), null, null, null)?.use {
-            if (it.moveToFirst()) it.getLong(0) to it.getLong(1) else null
-        } ?: return null
-        return read("${Data.CONTACT_ID} = ?", arrayOf(id.toString())).firstOrNull()?.copy(key = key, updated = updated)
+        val cols = arrayOf(Contacts._ID, Contacts.CONTACT_LAST_UPDATED_TIMESTAMP, Contacts.STARRED, Contacts.PHOTO_URI)
+        return resolver.query(uri, cols, null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return null
+            read("${Data.CONTACT_ID} = ?", arrayOf(c.getLong(0).toString())).firstOrNull()
+                ?.copy(key = key, updated = c.getLong(1), starred = c.getInt(2) == 1, photoUri = c.getString(3))
+        }
     }
 
     /** The lookup key of a contact the system picker returned. */

@@ -64,7 +64,7 @@ class SheetsTest {
 
     @Test
     fun theFilterIconCountsFilters() {
-        val actions = PeopleActions({}, {}, {}, {}, {}, {}, {})
+        val actions = PeopleActions({}, {}, {}, {}, {}, {})
         composeRule.setContent {
             BanyanTheme { PeopleContent(PeopleState(tagFilter = "t", showPhone = false, loaded = true), actions) }
         }

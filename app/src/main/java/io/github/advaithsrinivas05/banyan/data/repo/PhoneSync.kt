@@ -5,6 +5,7 @@ import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.ContactLink
+import io.github.advaithsrinivas05.banyan.data.db.Email
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
 import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
@@ -12,6 +13,7 @@ import io.github.advaithsrinivas05.banyan.data.db.InteractionType
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
+import io.github.advaithsrinivas05.banyan.data.db.Phone
 import io.github.advaithsrinivas05.banyan.data.db.SeenEventRow
 import io.github.advaithsrinivas05.banyan.data.system.CalendarReader
 import io.github.advaithsrinivas05.banyan.data.system.ContactAccount
@@ -34,6 +36,7 @@ import io.github.advaithsrinivas05.banyan.domain.birthdayValue
 import io.github.advaithsrinivas05.banyan.domain.dateSuggestions
 import io.github.advaithsrinivas05.banyan.domain.logEntries
 import io.github.advaithsrinivas05.banyan.domain.numberKey
+import io.github.advaithsrinivas05.banyan.domain.numberLinks
 import io.github.advaithsrinivas05.banyan.domain.syncWay
 import java.io.File
 import javax.inject.Inject
@@ -71,6 +74,9 @@ data class ReadResult(val calls: Int = 0, val texts: Int = 0, val people: Int = 
  * Everything read from the phone: synced copies of linked contacts, calls and texts as Activity entries, and yearly
  * dates from calendars and contacts to match. Each part does nothing unless its setting is on and Android allows it.
  */
+/** Prefix of a phone contact's key where a person id is expected, for a contact not yet saved in Banyan. */
+const val CONTACT_PREFIX = "c:"
+
 @Singleton
 class PhoneSync
 @Inject
@@ -173,16 +179,61 @@ constructor(
         }
     }
 
-    /** Before [personId] is deleted: deletes their linked contact too when [alsoPhone] and writes are on. */
-    suspend fun deleting(personId: String, alsoPhone: Boolean) = mutex.withLock {
+    /** Whether Banyan may change phone contacts at all: reading on and writing allowed. */
+    fun canChangeContacts() = contactsOn() && writer.allowed()
+
+    /** Before [personId] is deleted: deletes their linked contact too. */
+    suspend fun deleting(personId: String) = mutex.withLock {
         withContext(Dispatchers.IO) {
-            if (alsoPhone && writesOn()) links.all().filter { it.personId == personId }.forEach { written { writer.delete(it.lookupKey) } }
+            if (canChangeContacts()) links.all().filter { it.personId == personId }.forEach { written { writer.delete(it.lookupKey) } }
         }
     }
 
-    /** Stars or unstars [personId]'s linked contact while writes are on. */
+    /** Stars or unstars [personId]'s linked contact, so the phone's favourites match Banyan's. */
     suspend fun star(personId: String, on: Boolean) = withContext(Dispatchers.IO) {
-        if (writesOn()) links.all().filter { it.personId == personId }.forEach { written { writer.star(it.lookupKey, on) } }
+        if (canChangeContacts()) links.all().filter { it.personId == personId }.forEach { written { writer.star(it.lookupKey, on) } }
+    }
+
+    /** Stars or unstars contact [key], which nobody in Banyan is linked to yet. */
+    suspend fun starContact(key: String, on: Boolean) = withContext(Dispatchers.IO) {
+        if (canChangeContacts()) written { writer.star(key, on) }
+    }
+
+    /** Deletes contact [key] from the phone. */
+    suspend fun deleteContact(key: String) = withContext(Dispatchers.IO) {
+        if (canChangeContacts()) written { writer.delete(key) }
+    }
+
+    /** Whether contact [key] has a copy Banyan can change. */
+    suspend fun canWrite(key: String) = withContext(Dispatchers.IO) { contactsOn() && writer.canWrite(key) }
+
+    /** Who contact [key] is linked to, if anyone. */
+    suspend fun personFor(key: String): String? = links.all().firstOrNull { it.lookupKey == key }?.personId
+
+    /**
+     * Contact [key] shown as a person before anything saves it: what importing it would make, under the id
+     * "[CONTACT_PREFIX]<key>". Null if contacts are off or it's gone.
+     */
+    suspend fun draft(key: String): PersonDetails? = withContext(Dispatchers.IO) {
+        if (!contactsOn()) return@withContext null
+        val c = contacts.byKey(key) ?: return@withContext null
+        val id = CONTACT_PREFIX + key
+        PersonDetails(
+            Person(
+                id,
+                firstName = c.given ?: c.name.takeIf { c.family == null },
+                lastName = c.family,
+                photoPath = c.photoUri,
+                starred = c.starred
+            ),
+            phones = c.phones.map { (n, label) -> Phone(personId = id, number = n, label = label, contactKey = key) },
+            emails = c.emails.map { (a, label) -> Email(personId = id, address = a, label = label, contactKey = key) },
+            dates = listOfNotNull(
+                c.birthday?.let {
+                    ImportantDate(personId = id, type = DateType.BIRTHDAY, day = it.day, month = it.month, year = it.year, contactKey = key)
+                }
+            )
+        )
     }
 
     // Runs a write to Contacts; a failure is reported and gives null.
@@ -208,6 +259,24 @@ constructor(
         // Access turned off, here or in Android settings: the last copy stays as plain Banyan data.
         if (!contactsOn()) return dao.detach(null)
         links.upsert(links.all().mapNotNull { sync(it) })
+        linkByNumber()
+    }
+
+    // A contact that shares a number with exactly one unlinked person is them. Marked in step first, so the contact's
+    // details are copied in rather than Banyan's pushed over them.
+    private suspend fun linkByNumber() {
+        val linked = links.all()
+        val people = linked.map { it.personId }.toSet()
+        val keys = linked.map { it.lookupKey }.toSet()
+        val owners = dao.allPhones().filter { it.personId !in people }
+            .mapNotNull { p -> numberKey(p.number)?.let { it to p.personId } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { it.value.toSet() }
+        if (owners.isEmpty()) return
+        val unlinked = contacts.all().filter { it.key !in keys }.associate { c -> c.key to c.phones.map { it.first } }
+        numberLinks(unlinked, owners).forEach { (key, personId) ->
+            sync(ContactLink(personId, key, System.currentTimeMillis()))?.let { links.upsert(it) }
+        }
     }
 
     /**

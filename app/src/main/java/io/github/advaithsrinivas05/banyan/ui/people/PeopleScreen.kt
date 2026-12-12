@@ -1,10 +1,6 @@
 package io.github.advaithsrinivas05.banyan.ui.people
 
 import android.Manifest
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
-import android.provider.ContactsContract
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -22,7 +18,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -38,12 +33,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,14 +45,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,7 +68,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -93,7 +81,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
@@ -103,7 +90,6 @@ import io.github.advaithsrinivas05.banyan.domain.MatchIndex
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.ComingLater
 import io.github.advaithsrinivas05.banyan.ui.common.ContactAvatar
-import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
@@ -159,7 +145,7 @@ constructor(private val people: PersonRepository, tagDao: TagDao, private val sy
         val index = MatchIndex(sync.matchables())
         val byId = all.associateBy { it.id }
         val looks = contacts.filter { it.key !in linked }
-            .mapNotNull { c -> index.match(c.name, listOfNotNull(c.number))?.let(byId::get)?.let { c.key to it } }
+            .mapNotNull { c -> index.byName(c.name)?.let(byId::get)?.let { c.key to it } }
             .toMap()
         Triple(contacts, linked, looks)
     }.flowOn(Dispatchers.Default)
@@ -193,18 +179,6 @@ constructor(private val people: PersonRepository, tagDao: TagDao, private val sy
     fun showPhone(on: Boolean) = filters.update { it.copy(phone = on) }
 
     fun contactsAllowed() = sync.turnOnContacts()
-
-    /** Adds contact [key] to Banyan, in group [tagId] if given, and starred if [star]. */
-    fun add(key: String, tagId: String?, star: Boolean = false) {
-        viewModelScope.launch {
-            val id = sync.importContact(key, tagId, null) ?: return@launch
-            if (star) people.setStarred(id, true)
-        }
-    }
-
-    fun link(personId: String, key: String) {
-        viewModelScope.launch { sync.link(personId, key) }
-    }
 }
 
 /** The People tab, or full-screen search for picking someone on the tree when [onBack] is set. */
@@ -219,7 +193,6 @@ fun PeopleScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val askContacts = rememberPermissionAsk(Manifest.permission.READ_CONTACTS) { if (it) viewModel.contactsAllowed() }
     var filtering by remember { mutableStateOf(false) }
-    var contact by remember { mutableStateOf<Entry.Phone?>(null) }
     PeopleContent(
         state,
         PeopleActions(
@@ -228,21 +201,11 @@ fun PeopleScreen(
             onOpen = onOpen,
             onAdd = { onAdd(state.tagFilter) },
             onFilter = { filtering = true },
-            onContact = { contact = it },
             onAskContacts = askContacts
         ),
         pick = onBack != null
     )
     if (filtering) FilterSheet(state, viewModel::toggleTag, viewModel::showPhone) { filtering = false }
-    contact?.let { c ->
-        ContactSheet(
-            c,
-            state.tags.filter { it.parentTagId == null },
-            onAdd = { tag, star -> viewModel.add(c.contact.key, tag, star) },
-            onLink = { viewModel.link(it, c.contact.key) },
-            onDismiss = { contact = null }
-        )
-    }
 }
 
 @Immutable
@@ -252,7 +215,6 @@ class PeopleActions(
     val onOpen: (String) -> Unit,
     val onAdd: () -> Unit,
     val onFilter: () -> Unit,
-    val onContact: (Entry.Phone) -> Unit,
     val onAskContacts: () -> Unit
 )
 
@@ -416,7 +378,7 @@ private fun LetterCard(block: Block.Letter, actions: PeopleActions) {
             block.entries.forEach { e ->
                 when (e) {
                     is Entry.Banyan -> PersonListItem(e.row) { actions.onOpen(e.row.person.id) }
-                    is Entry.Phone -> PhoneRow(e) { actions.onContact(e) }
+                    is Entry.Phone -> PhoneRow(e) { actions.onOpen(e.key) }
                 }
             }
         }
@@ -425,26 +387,23 @@ private fun LetterCard(block: Block.Letter, actions: PeopleActions) {
 
 @Composable
 private fun PhoneRow(entry: Entry.Phone, onClick: () -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ContactAvatar(entry.contact, 44.dp, MaterialTheme.colorScheme.surfaceVariant, muted)
+        ContactAvatar(entry.contact, 44.dp)
         Column(Modifier.weight(1f)) {
-            Text(
-                entry.contact.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(entry.contact.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             entry.mightBe?.let {
-                Text("Might be ${it.displayName}", style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1)
+                Text(
+                    "Might be ${it.displayName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
             }
         }
-        OutlinedIconButton(onClick, Modifier.size(36.dp)) { Icon(Icons.Default.Add, "Add ${entry.contact.name}", Modifier.size(18.dp)) }
     }
 }
 
@@ -556,64 +515,6 @@ private fun FilterSheet(state: PeopleState, onTag: (String) -> Unit, onPhone: (B
 }
 
 /** A phone contact nobody is linked to: add them to Banyan in a group, star them, or open them in Contacts. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun ContactSheet(
-    entry: Entry.Phone,
-    groups: List<Tag>,
-    onAdd: (tagId: String?, star: Boolean) -> Unit,
-    onLink: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val c = entry.contact
-    val context = LocalContext.current
-    var group by remember { mutableStateOf<String?>(null) }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    fun done(action: () -> Unit) {
-        action()
-        scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
-    }
-    ModalBottomSheet(onDismiss, sheetState = sheet) {
-        Column(SheetPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                ContactAvatar(c, 52.dp)
-                Column {
-                    Text(c.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    c.number?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-            }
-            entry.mightBe?.let { p ->
-                OutlinedButton({ done { onLink(p.id) } }, Modifier.fillMaxWidth()) { Text("Link to ${p.displayName}") }
-            }
-            Text("Add to Banyan as", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val family = groups.filter { it.id == FAMILY_TAG_ID }
-                (family + (groups - family.toSet())).forEach { tag ->
-                    FilterChip(tag.id == group, { group = tag.id }, { Text(tag.name) })
-                }
-                FilterChip(group == null, { group = null }, { Text("No group") })
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button({ done { onAdd(group, false) } }) { Text("Add") }
-                OutlinedButton({ done { onAdd(null, true) } }) {
-                    Icon(StarIcon, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Star")
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton({
-                    try {
-                        val uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_LOOKUP_URI, c.key)
-                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    } catch (_: ActivityNotFoundException) {
-                    }
-                }) { Text("Open in Contacts") }
-            }
-        }
-    }
-}
-
 @Composable
 fun PersonListItem(row: PersonRow, onClick: () -> Unit) {
     val p = row.person
