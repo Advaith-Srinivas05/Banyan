@@ -63,6 +63,16 @@ constructor(@ApplicationContext context: Context) {
         blackFlow.value = on
     }
 
+    private val lockFlow = MutableStateFlow(prefs.getBoolean(APP_LOCK, false))
+
+    /** Whether Banyan asks for the phone's unlock when opened. Off until turned on. */
+    val appLock: StateFlow<Boolean> = lockFlow
+
+    fun setAppLock(on: Boolean) {
+        prefs.edit { putBoolean(APP_LOCK, on) }
+        lockFlow.value = on
+    }
+
     private val lines = MutableStateFlow(TreeLines.entries.firstOrNull { it.name == prefs.getString(TREE_LINES, null) } ?: TreeLines.CURVED)
 
     /** How the tree draws the lines from parents to children. */
@@ -237,6 +247,7 @@ constructor(@ApplicationContext context: Context) {
         private const val THEME = "theme"
         private const val THEME_COLORS = "theme_colors"
         private const val PURE_BLACK = "pure_black"
+        private const val APP_LOCK = "app_lock"
         private const val TREE_LINES = "tree_lines"
         private const val KEEP_IN_TOUCH = "keep_in_touch_reminders"
         private const val GROUPS_MAP = "groups_map"

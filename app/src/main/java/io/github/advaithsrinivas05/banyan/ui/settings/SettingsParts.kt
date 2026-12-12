@@ -44,6 +44,7 @@ val PaletteIcon = strokeIcon(
     "Colours",
     "M12 3a9 9 0 0 0 0 18c1.1 0 1.6-.8 1.3-1.7c-.4-1.1.3-2.3 1.5-2.3H17a4 4 0 0 0 4-4c0-5-4-10-9-10M8 10.5h.01M12 7.5h.01M16 10.5h.01"
 )
+val ShieldIcon = strokeIcon("Permissions", "M12 3l8 3v6c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V6zM9 12l2 2l4-4")
 val MoonIcon = strokeIcon("Pure black", "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5")
 val TreeLinesIcon = strokeIcon("Tree lines", "M12 3v6M5 15V9h14v6M5 15v3M19 15v3")
 val CalendarIcon = strokeIcon("Calendar", "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4")

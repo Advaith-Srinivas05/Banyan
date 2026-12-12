@@ -1,6 +1,7 @@
 package io.github.advaithsrinivas05.banyan.ui.settings
 
 import android.content.Context
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,6 +71,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
@@ -122,6 +124,10 @@ constructor(
     fun setThemeColors(colors: ThemeColors) = settings.setThemeColors(colors)
 
     fun setPureBlack(on: Boolean) = settings.setPureBlack(on)
+
+    val appLock = settings.appLock
+
+    fun setAppLock(on: Boolean) = settings.setAppLock(on)
 
     fun setTreeLines(style: TreeLines) = settings.setTreeLines(style)
 
@@ -243,7 +249,7 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
                     }
                 }
             )
-            PrivacyCard(viewModel.grants) { onOpen(PermissionStatusRoute) }
+            PrivacyCard(viewModel, { toast(it) }) { onOpen(PermissionStatusRoute) }
             if (!BuildConfig.DEBUG) Version()
         }
     }
@@ -280,15 +286,34 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
 
 /** App lock and what Android lets Banyan use. */
 @Composable
-private fun PrivacyCard(grants: List<Grant>, onPermissions: () -> Unit) {
+private fun PrivacyCard(viewModel: SettingsViewModel, toast: (String) -> Unit, onPermissions: () -> Unit) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
+    val grants = viewModel.grants
+    val lock by viewModel.appLock.collectAsStateWithLifecycle()
     var allowed by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         allowed = grants.count { it.allowed(context) }
         onPauseOrDispose {}
     }
     SettingsGroup("Privacy") {
-        ClickRow("Permissions", "$allowed of ${grants.size} allowed", LockIcon, onClick = onPermissions)
+        SwitchRow(
+            "App lock",
+            if (lock) "Asks again after a minute away. Hidden in recent apps." else "Ask for your fingerprint or screen lock",
+            lock,
+            LockIcon
+        ) { on ->
+            when {
+                activity == null -> Unit
+                !AppLock.available(context) -> toast("Set a screen lock on your phone first")
+                // Asked both ways, so nobody holding the phone can turn it off unnoticed.
+                else -> AppLock.ask(activity) {
+                    AppLock.unlocked = true
+                    viewModel.setAppLock(on)
+                }
+            }
+        }
+        ClickRow("Permissions", "$allowed of ${grants.size} allowed", ShieldIcon, onClick = onPermissions)
     }
 }
 

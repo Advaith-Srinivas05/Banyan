@@ -3,19 +3,26 @@ package io.github.advaithsrinivas05.banyan
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -24,6 +31,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
+import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
+import io.github.advaithsrinivas05.banyan.ui.lock.LockScreen
 import io.github.advaithsrinivas05.banyan.ui.nav.AppShell
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
@@ -51,6 +60,18 @@ class MainActivity : ComponentActivity() {
             val mode by settings.themeMode.collectAsStateWithLifecycle()
             val colors by settings.themeColors.collectAsStateWithLifecycle()
             val black by settings.pureBlack.collectAsStateWithLifecycle()
+            val lockOn by settings.appLock.collectAsStateWithLifecycle()
+            val locked = lockOn && !AppLock.unlocked
+            // With the lock on, the recent-apps screen shows a blank card instead of the last screen.
+            LaunchedEffect(lockOn) {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    setRecentsScreenshotEnabled(!lockOn)
+                } else if (lockOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
             val dark =
                 when (mode) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -69,14 +90,25 @@ class MainActivity : ComponentActivity() {
                 // The window colour shows before the first frame and comes from the phone's dark mode; match the theme.
                 val page = MaterialTheme.colorScheme.background
                 LaunchedEffect(page) { window.setBackgroundDrawable(ColorDrawable(page.toArgb())) }
-                AppShell(openRoute = openRoute, onRouteOpened = { openRoute = null })
+                val focus = LocalFocusManager.current
+                LaunchedEffect(locked) { if (locked) focus.clearFocus() }
+                Box(if (locked) Modifier.clearAndSetSemantics {} else Modifier) {
+                    AppShell(openRoute = openRoute, onRouteOpened = { openRoute = null })
+                }
+                if (locked) LockScreen()
             }
         }
     }
 
     override fun onStart() {
         super.onStart()
+        AppLock.returned(SystemClock.elapsedRealtime())
         lifecycleScope.launch { phoneSync.run() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) AppLock.leftAt = SystemClock.elapsedRealtime()
     }
 
     override fun onNewIntent(intent: Intent) {
