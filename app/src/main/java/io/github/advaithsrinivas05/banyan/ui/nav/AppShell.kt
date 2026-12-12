@@ -52,6 +52,7 @@ import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonScreen
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.groups.AddMembersScreen
@@ -93,7 +94,10 @@ private fun NavBackStack<NavKey>.selectTab(tab: NavKey) {
 }
 
 @HiltViewModel
-class ShellViewModel @Inject constructor(people: PersonRepository, settings: AppSettings) : ViewModel() {
+class ShellViewModel @Inject constructor(people: PersonRepository, settings: AppSettings, sync: PhoneSync) : ViewModel() {
+    /** Writes to Contacts that failed, to tell the user about. */
+    val problems = sync.problems
+
     /** Null while loading; true until the user has created their own profile. */
     val needsMe = people.me().map { it == null }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -105,6 +109,8 @@ class ShellViewModel @Inject constructor(people: PersonRepository, settings: App
 @Composable
 fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: ShellViewModel = hiltViewModel()) {
     val offered by shell.contactsOffered.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { shell.problems.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     // After the permissions step the app opens on People, where the phonebook now shows.
     var peopleNext by rememberSaveable { mutableStateOf(false) }
     when (shell.needsMe.collectAsStateWithLifecycle().value) {

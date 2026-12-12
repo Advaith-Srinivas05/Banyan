@@ -107,4 +107,22 @@ class MigrationTest {
             db.close()
         }
     }
+
+    @Test
+    fun eightToNineStartsLinksUnsynced() = runBlocking {
+        create(
+            8,
+            "v8.db",
+            listOf(
+                "INSERT INTO person (id, isMe, isDeceased, createdAt, updatedAt, starred) VALUES ('a', 0, 0, 0, 0, 1)",
+                "INSERT INTO contact_link (personId, lookupKey) VALUES ('a', 'k')"
+            )
+        )
+        val db = Room.databaseBuilder(context, BanyanDatabase::class.java, "v8.db").build()
+        try {
+            assertEquals(listOf(0L), db.contactLinkDao().all().map { it.lastSynced })
+        } finally {
+            db.close()
+        }
+    }
 }

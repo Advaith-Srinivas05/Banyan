@@ -2,6 +2,7 @@ package io.github.advaithsrinivas05.banyan.ui
 
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
+import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
@@ -17,6 +18,7 @@ import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
+import io.github.advaithsrinivas05.banyan.testSync
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
@@ -46,8 +48,15 @@ class EditPersonViewModelTest {
             .build()
     private val people = PersonRepository(db.personDao())
 
-    private fun viewModel(route: EditPersonRoute = EditPersonRoute()) =
-        EditPersonViewModel(route, people, RelationshipRepository(db), db.tagDao(), PhotoStore(ApplicationProvider.getApplicationContext()))
+    private fun viewModel(route: EditPersonRoute = EditPersonRoute()) = EditPersonViewModel(
+        route,
+        people,
+        RelationshipRepository(db),
+        db.tagDao(),
+        PhotoStore(ApplicationProvider.getApplicationContext()),
+        testSync(db),
+        AppSettings(ApplicationProvider.getApplicationContext())
+    )
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 

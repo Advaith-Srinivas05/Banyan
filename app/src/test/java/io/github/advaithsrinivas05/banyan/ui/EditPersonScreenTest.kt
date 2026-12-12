@@ -9,11 +9,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
+import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.testSync
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonScreen
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
@@ -43,7 +45,9 @@ class EditPersonScreenTest {
         PersonRepository(db.personDao()),
         RelationshipRepository(db),
         db.tagDao(),
-        PhotoStore(ApplicationProvider.getApplicationContext())
+        PhotoStore(ApplicationProvider.getApplicationContext()),
+        testSync(db),
+        AppSettings(ApplicationProvider.getApplicationContext())
     )
 
     @Test

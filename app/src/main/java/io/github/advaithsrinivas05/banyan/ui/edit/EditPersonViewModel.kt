@@ -11,6 +11,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
@@ -20,7 +21,9 @@ import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.data.system.ContactAccount
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.isValidDate
@@ -40,7 +43,9 @@ constructor(
     private val people: PersonRepository,
     private val relationships: RelationshipRepository,
     private val tagDao: TagDao,
-    private val photos: PhotoStore
+    private val photos: PhotoStore,
+    private val sync: PhoneSync,
+    private val settings: AppSettings
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -48,6 +53,15 @@ constructor(
     }
 
     val isNew = route.id == null
+
+    /** Whether edits go back to the phone contact, so rows copied from it can be changed here too. */
+    val writes = sync.writesOn()
+
+    /** The new-person card: whether to also make a phone contact, and in which account. */
+    var saveToPhone by mutableStateOf(settings.saveNewToContacts)
+    var account by mutableStateOf(settings.contactsAccount.value)
+    var accounts by mutableStateOf(emptyList<ContactAccount>())
+        private set
 
     /** Null until an existing person has loaded. */
     var form by mutableStateOf<PersonDetails?>(null)
@@ -96,6 +110,7 @@ constructor(
                     }
                 )
             original = form
+            if (writes && !route.asMe) viewModelScope.launch { accounts = sync.contactAccounts() }
         } else {
             viewModelScope.launch { form = people.details(route.id).first().also { original = it } }
         }
@@ -164,6 +179,12 @@ constructor(
             }
         }
         if (photoPath != oldPhoto) photos.delete(oldPhoto)
+        if (isNew && writes && !route.asMe) {
+            settings.setSaveNewToContacts(saveToPhone)
+            if (saveToPhone) sync.createContact(p.id, account)
+        } else if (!isNew) {
+            sync.saved(p.id)
+        }
         return p.id
     }
 

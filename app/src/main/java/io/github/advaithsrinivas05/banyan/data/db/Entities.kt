@@ -239,7 +239,12 @@ data class NudgeRule(
     primaryKeys = [PERSON_FK, "lookupKey"],
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)]
 )
-data class ContactLink(val personId: String, val lookupKey: String)
+data class ContactLink(
+    val personId: String,
+    val lookupKey: String,
+    // When the two last agreed, in millis; an edit on either side after this is what sync acts on.
+    @ColumnInfo(defaultValue = "0") val lastSynced: Long = 0
+)
 
 /** A manually dragged position of a person in one view (tree mode or groups canvas). */
 @Entity(

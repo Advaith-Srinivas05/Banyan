@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,6 +41,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -179,7 +182,10 @@ constructor(
     }
 
     fun star(on: Boolean) {
-        viewModelScope.launch { people.setStarred(id, on) }
+        viewModelScope.launch {
+            people.setStarred(id, on)
+            sync.star(id, on)
+        }
     }
 
     fun unlink(key: String) {
@@ -292,9 +298,14 @@ constructor(
         viewModelScope.launch { tagDao.removeGroupLink(id, tagId) }
     }
 
-    fun delete(onDone: () -> Unit) {
+    /** Whether edits and deletes reach the linked phone contact. */
+    val writes get() = sync.writesOn()
+
+    /** Deletes this person, and their linked phone contact too when [alsoPhone]. */
+    fun delete(alsoPhone: Boolean, onDone: () -> Unit) {
         viewModelScope.launch {
             state.value?.details?.person?.let {
+                sync.deleting(it.id, alsoPhone)
                 people.delete(it.id)
                 photos.delete(it.photoPath)
             }
@@ -418,6 +429,7 @@ fun PersonScreen(
         val d = s.details
         val p = d.person
         val context = LocalContext.current
+        val linked = viewModel.contact.collectAsStateWithLifecycle().value?.contact != null
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -443,6 +455,19 @@ fun PersonScreen(
                         "Passed away".takeIf { p.isDeceased }
                     )
                 if (sub.isNotEmpty()) Text(sub.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (linked && viewModel.writes) {
+                    AssistChip(
+                        {},
+                        { Text("Synced with Contacts") },
+                        leadingIcon = { Icon(SyncIcon, null, Modifier.size(18.dp)) },
+                        colors = AssistChipDefaults.assistChipColors(
+                            containerColor = LocalContrast.current.accentFill,
+                            labelColor = LocalContrast.current.onAccentFill,
+                            leadingIconContentColor = LocalContrast.current.onAccentFill
+                        ),
+                        border = null
+                    )
+                }
                 if (s.tags.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                         s.tags.forEach { tag ->
@@ -759,11 +784,26 @@ fun PersonScreen(
         )
     }
     if (confirmDelete && s != null) {
+        val phone = viewModel.writes && viewModel.contact.collectAsStateWithLifecycle().value?.contact != null
+        var alsoPhone by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete ${s.details.person.displayName}?") },
-            text = { Text("This removes their details and every link to other people. You can't undo it.") },
-            confirmButton = { TextButton({ viewModel.delete(onBack) }) { Text("Delete") } },
+            text = {
+                Column {
+                    Text("This removes their details and every link to other people. You can't undo it.")
+                    if (phone) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 12.dp).toggleable(alsoPhone, role = Role.Checkbox) { alsoPhone = it },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(alsoPhone, null)
+                            Text("Also delete from phone contacts", Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ viewModel.delete(alsoPhone, onBack) }) { Text("Delete") } },
             dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } }
         )
     }

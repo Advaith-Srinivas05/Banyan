@@ -252,6 +252,9 @@ interface ContactLinkDao {
     @Upsert
     suspend fun upsert(link: ContactLink)
 
+    @Upsert
+    suspend fun upsert(links: List<ContactLink>)
+
     @Query("DELETE FROM contact_link WHERE personId = :personId AND lookupKey = :lookupKey")
     suspend fun delete(personId: String, lookupKey: String)
 }

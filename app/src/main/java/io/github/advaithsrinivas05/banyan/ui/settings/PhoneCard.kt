@@ -33,6 +33,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.ReadResult
+import io.github.advaithsrinivas05.banyan.data.system.ContactAccount
 import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import javax.inject.Inject
@@ -49,6 +50,19 @@ constructor(private val settings: AppSettings, private val sync: PhoneSync, logs
     /** False in the play build, which can't read calls or texts. */
     val logsAvailable = logs.available
     val contacts = settings.contacts
+    val save = settings.saveToContacts
+    val account = settings.contactsAccount
+    val accounts = MutableStateFlow<List<ContactAccount>>(emptyList())
+
+    /** Turns saving to Contacts on (after Android allowed it) or off. */
+    fun setSave(on: Boolean) {
+        viewModelScope.launch {
+            if (on) sync.turnOnWrites() else settings.setSaveToContacts(false)
+            accounts.value = sync.contactAccounts()
+        }
+    }
+
+    fun setAccount(id: String) = settings.setContactsAccount(id)
     val callLog = settings.callLog
     val texts = settings.texts
     val sources = settings.dateSources
@@ -61,6 +75,7 @@ constructor(private val settings: AppSettings, private val sync: PhoneSync, logs
     /** Reads what the rows describe; called when the page shows, since access can change in Android settings. */
     fun refresh() {
         viewModelScope.launch {
+            accounts.value = sync.contactAccounts()
             val chosen = settings.dateSources.value
             val names = if (sync.calendarsAllowed()) {
                 sync.calendars().filter { (c, _) -> "cal:${c.id}" in chosen }.map { it.first.name }
@@ -145,6 +160,10 @@ fun PhoneCard(
     val toMatch by viewModel.toMatch.collectAsStateWithLifecycle()
     val imported by viewModel.imported.collectAsStateWithLifecycle()
     val calendarNames by viewModel.calendarNames.collectAsStateWithLifecycle()
+    val save by viewModel.save.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
+    val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    var pickAccount by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -155,6 +174,19 @@ fun PhoneCard(
     SettingsGroup("Phone") {
         PermissionSwitch("Phone contacts", "Keeps linked people up to date", ContactIcon, Manifest.permission.READ_CONTACTS, contacts) {
             viewModel.setContacts(it)
+        }
+        if (contacts) {
+            PermissionSwitch(
+                "Save changes to Contacts",
+                "Edits in Banyan update the phone contact",
+                SyncIcon,
+                Manifest.permission.WRITE_CONTACTS,
+                save,
+                viewModel::setSave
+            )
+            if (save && accounts.isNotEmpty()) {
+                ClickRow("Account for new people", accounts.firstOrNull { it.matches(account) }?.label ?: "Pick one") { pickAccount = true }
+            }
         }
         if (viewModel.logsAvailable) {
             PermissionSwitch("Read call log", "Calls show up in Activity", Icons.Default.Call, Manifest.permission.READ_CALL_LOG, calls) {
@@ -185,6 +217,10 @@ fun PhoneCard(
                 confirmDelete = true
             }
         }
+    }
+    if (pickAccount) {
+        val options = accounts.map { it.id to it.label }
+        PickDialog("Account for new people", options, account.orEmpty(), { pickAccount = false }, viewModel::setAccount)
     }
     if (confirmDelete) {
         AlertDialog(

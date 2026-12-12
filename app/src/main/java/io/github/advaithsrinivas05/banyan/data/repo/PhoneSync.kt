@@ -14,25 +14,36 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.SeenEventRow
 import io.github.advaithsrinivas05.banyan.data.system.CalendarReader
+import io.github.advaithsrinivas05.banyan.data.system.ContactAccount
 import io.github.advaithsrinivas05.banyan.data.system.ContactRow
 import io.github.advaithsrinivas05.banyan.data.system.ContactsReader
+import io.github.advaithsrinivas05.banyan.data.system.ContactsWriter
 import io.github.advaithsrinivas05.banyan.data.system.PhoneContact
 import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
+import io.github.advaithsrinivas05.banyan.domain.ContactKind
 import io.github.advaithsrinivas05.banyan.domain.DateSuggestion
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Matchable
 import io.github.advaithsrinivas05.banyan.domain.SeenEvent
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.SourceEvent
+import io.github.advaithsrinivas05.banyan.domain.SyncWay
+import io.github.advaithsrinivas05.banyan.domain.Wanted
+import io.github.advaithsrinivas05.banyan.domain.YearlyDay
+import io.github.advaithsrinivas05.banyan.domain.birthdayValue
 import io.github.advaithsrinivas05.banyan.domain.dateSuggestions
 import io.github.advaithsrinivas05.banyan.domain.logEntries
 import io.github.advaithsrinivas05.banyan.domain.numberKey
+import io.github.advaithsrinivas05.banyan.domain.syncWay
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -40,6 +51,18 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** What Banyan writes to a linked contact: name, numbers, emails, birthday and addresses. */
+fun contactWanted(d: PersonDetails): List<Wanted> = buildList {
+    val p = d.person
+    if (p.firstName != null || p.lastName != null) add(Wanted(ContactKind.NAME, "${p.firstName.orEmpty()}\n${p.lastName.orEmpty()}"))
+    d.phones.forEach { add(Wanted(ContactKind.PHONE, it.number, it.label)) }
+    d.emails.forEach { add(Wanted(ContactKind.EMAIL, it.address, it.label)) }
+    d.dates.filter { it.type == DateType.BIRTHDAY && it.month in 1..12 && it.day in 1..31 }
+        .minByOrNull { it.contactKey != null }
+        ?.let { add(Wanted(ContactKind.BIRTHDAY, birthdayValue(YearlyDay(it.month, it.day, it.year)))) }
+    d.addresses.forEach { add(Wanted(ContactKind.ADDRESS, it.value, it.label)) }
+}
 
 /** What one read added: new [calls], new days of [texts], and how many [people] they were with. */
 data class ReadResult(val calls: Int = 0, val texts: Int = 0, val people: Int = 0)
@@ -58,7 +81,8 @@ constructor(
     private val calendars: CalendarReader,
     private val logs: PhoneLogReader,
     private val photos: PhotoStore,
-    private val people: PersonRepository
+    private val people: PersonRepository,
+    private val writer: ContactsWriter
 ) {
     private val dao = db.phoneSyncDao()
     private val links = db.contactLinkDao()
@@ -97,6 +121,73 @@ constructor(
     /** Turns contacts on once Android has allowed them. */
     fun turnOnContacts() = settings.setContacts(true)
 
+    /** Whether Banyan edits go back to linked contacts: contacts on, the save setting on, and writing allowed. */
+    fun writesOn() = contactsOn() && settings.saveToContacts.value && writer.allowed()
+
+    private val writeProblems = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** Messages for writes to Contacts that failed; the Banyan change is kept and tried again on the next sync. */
+    val problems: SharedFlow<String> = writeProblems
+
+    /**
+     * Turns on saving to Contacts once Android allows writing. Every link is first marked as in step with its
+     * contact, so nothing is pushed until someone is edited, and a default account is picked if there's none.
+     */
+    suspend fun turnOnWrites() = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (contactsOn()) syncContacts()
+            if (settings.contactsAccount.value == null) writer.accounts().firstOrNull()?.let { settings.setContactsAccount(it.id) }
+            settings.setSaveToContacts(true)
+        }
+    }
+
+    /** Accounts new contacts can go in, once reading and writing are allowed. */
+    suspend fun contactAccounts(): List<ContactAccount> = withContext(Dispatchers.IO) {
+        if (contacts.allowed() && writer.allowed()) writer.accounts() else emptyList()
+    }
+
+    /** After [personId] was edited in Banyan: pushes the edit to their contact while writes are on. */
+    suspend fun saved(personId: String) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (writesOn()) links.all().filter { it.personId == personId }.forEach { l -> sync(l)?.let { links.upsert(it) } }
+        }
+    }
+
+    /** Creates a phone contact for new person [personId] in account [accountId] (the default when null), linked to them. */
+    suspend fun createContact(personId: String, accountId: String?) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (!writesOn()) return@withContext
+            val d = people.details(personId).first() ?: return@withContext
+            val all = writer.accounts()
+            val account = all.firstOrNull { it.matches(accountId ?: settings.contactsAccount.value) } ?: all.firstOrNull()
+            val photo = d.person.photoPath?.let { runCatching { File(it).readBytes() }.getOrNull() }
+            val key = written { writer.create(contactWanted(d), photo, account) } ?: return@withContext
+            val made = contacts.byKey(key)
+            links.upsert(ContactLink(personId, key, maxOf(System.currentTimeMillis(), made?.updated ?: 0)))
+            if (photo != null) made?.photoVersion?.let { dao.setPhoto(personId, d.person.photoPath, "$key:$it") }
+        }
+    }
+
+    /** Before [personId] is deleted: deletes their linked contact too when [alsoPhone] and writes are on. */
+    suspend fun deleting(personId: String, alsoPhone: Boolean) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (alsoPhone && writesOn()) links.all().filter { it.personId == personId }.forEach { written { writer.delete(it.lookupKey) } }
+        }
+    }
+
+    /** Stars or unstars [personId]'s linked contact while writes are on. */
+    suspend fun star(personId: String, on: Boolean) = withContext(Dispatchers.IO) {
+        if (writesOn()) links.all().filter { it.personId == personId }.forEach { written { writer.star(it.lookupKey, on) } }
+    }
+
+    // Runs a write to Contacts; a failure is reported and gives null.
+    private fun <T> written(write: () -> T): T? = try {
+        write()
+    } catch (e: Exception) {
+        writeProblems.tryEmit("Couldn't update Contacts. Banyan will try again next time it opens.")
+        null
+    }
+
     /** The phone contact [personId] is linked to, if contacts are on and it still exists. */
     suspend fun linkedContact(personId: String): PhoneContact? = withContext(Dispatchers.IO) {
         if (!contactsOn()) return@withContext null
@@ -111,18 +202,33 @@ constructor(
     private suspend fun syncContacts() {
         // Access turned off, here or in Android settings: the last copy stays as plain Banyan data.
         if (!contactsOn()) return dao.detach(null)
-        links.all().forEach { sync(it) }
+        links.upsert(links.all().mapNotNull { sync(it) })
     }
 
-    private suspend fun sync(link: ContactLink) {
+    /**
+     * Brings [link]'s person and contact into step: the newer edit wins (see [syncWay]). Returns the link stamped with
+     * the time they agreed, or null if the contact is gone (then unlinked) or a push failed (tried again next time).
+     */
+    private suspend fun sync(link: ContactLink): ContactLink? {
         val c = contacts.byKey(link.lookupKey)
         if (c == null) {
             dao.detach(link.lookupKey)
             links.delete(link.personId, link.lookupKey)
-            return
+            return null
+        }
+        val p = dao.person(link.personId) ?: return null
+        if (syncWay(writesOn(), p.updatedAt, c.updated, link.lastSynced) == SyncWay.PUSH) {
+            val d = people.details(p.id).first() ?: return null
+            // A photo set in Banyan goes once; after that the person carries the contact's copy.
+            val photo = p.photoPath?.takeIf { p.contactPhoto == null }?.let { runCatching { File(it).readBytes() }.getOrNull() }
+            written { writer.update(link.lookupKey, contactWanted(d), photo, settings.contactsAccount.value) } ?: return null
+            val after = contacts.byKey(link.lookupKey)
+            if (photo != null) after?.photoVersion?.let { dao.setPhoto(p.id, p.photoPath, "${link.lookupKey}:$it") }
+            return link.copy(lastSynced = maxOf(System.currentTimeMillis(), after?.updated ?: 0))
         }
         dao.syncContact(link.personId, link.lookupKey, c.phones, c.emails, c.birthday)
         syncPhoto(link, c)
+        return link.copy(lastSynced = maxOf(System.currentTimeMillis(), c.updated))
     }
 
     // shortcut: a photo removed from the contact stays in Banyan; clear it when contact photos get a "remove" path.
@@ -142,7 +248,7 @@ constructor(
         withContext(Dispatchers.IO) {
             val l = ContactLink(personId, key)
             links.upsert(l)
-            if (contactsOn()) sync(l)
+            if (contactsOn()) sync(l)?.let { links.upsert(it) }
         }
     }
 
@@ -165,7 +271,7 @@ constructor(
     private suspend fun create(c: PhoneContact, tagId: String?, sex: Sex? = null): String {
         val p = Person(firstName = c.given ?: c.name.takeIf { c.family == null }, lastName = c.family, sex = sex)
         people.save(PersonDetails(p, tags = listOfNotNull(tagId?.let { PersonTag(p.id, it) })))
-        ContactLink(p.id, c.key).also { links.upsert(it) }.let { sync(it) }
+        ContactLink(p.id, c.key).also { links.upsert(it) }.let { sync(it) }?.let { links.upsert(it) }
         return p.id
     }
 

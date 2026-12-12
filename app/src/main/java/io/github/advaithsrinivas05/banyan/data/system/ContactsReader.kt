@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
-/** A phone contact as Banyan uses it. Numbers and emails come with their label ("Mobile", "Work"). */
+/** A phone contact as Banyan uses it. Numbers and emails come with their label ("Mobile", "Work"); [updated] is its last edit, in millis. */
 data class PhoneContact(
     val key: String,
     val id: Long,
@@ -38,13 +38,14 @@ data class PhoneContact(
     val phones: List<Pair<String, String?>>,
     val emails: List<Pair<String, String?>>,
     val birthday: YearlyDay?,
-    val photoVersion: String?
+    val photoVersion: String?,
+    val updated: Long = 0
 )
 
 /** One phonebook entry for lists: just enough to show and find it. [number] is its main or first number. */
 data class ContactRow(val key: String, val name: String, val photo: String?, val starred: Boolean, val number: String?)
 
-/** Reads the phonebook. Read-only: Banyan never writes to contacts. Every call returns nothing without the permission. */
+/** Reads the phonebook; [ContactsWriter] does the writing. Every call returns nothing without the permission. */
 class ContactsReader
 @Inject
 constructor(@ApplicationContext private val context: Context) {
@@ -92,9 +93,10 @@ constructor(@ApplicationContext private val context: Context) {
     fun byKey(key: String): PhoneContact? {
         if (!allowed()) return null
         val uri = Contacts.CONTENT_LOOKUP_URI.buildUpon().appendPath(key).build()
-        val id = resolver.query(uri, arrayOf(Contacts._ID), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
-            ?: return null
-        return read("${Data.CONTACT_ID} = ?", arrayOf(id.toString())).firstOrNull()?.copy(key = key)
+        val (id, updated) = resolver.query(uri, arrayOf(Contacts._ID, Contacts.CONTACT_LAST_UPDATED_TIMESTAMP), null, null, null)?.use {
+            if (it.moveToFirst()) it.getLong(0) to it.getLong(1) else null
+        } ?: return null
+        return read("${Data.CONTACT_ID} = ?", arrayOf(id.toString())).firstOrNull()?.copy(key = key, updated = updated)
     }
 
     /** The lookup key of a contact the system picker returned. */

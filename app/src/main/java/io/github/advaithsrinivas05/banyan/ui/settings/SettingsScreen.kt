@@ -243,7 +243,7 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
 private fun Version() = SettingsGroup("About") { SettingRow("Version", BuildConfig.VERSION_NAME) }
 
 @Composable
-private fun <T> PickDialog(title: String, options: List<Pair<T, String>>, current: T, onDismiss: () -> Unit, onPick: (T) -> Unit) {
+internal fun <T> PickDialog(title: String, options: List<Pair<T, String>>, current: T, onDismiss: () -> Unit, onPick: (T) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

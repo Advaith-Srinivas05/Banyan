@@ -29,12 +29,14 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.DateRange
@@ -84,6 +86,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -106,6 +109,8 @@ import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.person.open
 import io.github.advaithsrinivas05.banyan.ui.photo.CropDialog
 import io.github.advaithsrinivas05.banyan.ui.settings.LockIcon
+import io.github.advaithsrinivas05.banyan.ui.settings.PickDialog
+import io.github.advaithsrinivas05.banyan.ui.settings.SyncIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
@@ -221,17 +226,18 @@ fun EditPersonScreen(viewModel: EditPersonViewModel, onBack: () -> Unit, onSaved
                             SexField(form, viewModel)
                         }
                         NameCard(form, viewModel)
-                        DatesCard(form, viewModel::update, viewModel.dateError)
+                        DatesCard(form, viewModel::update, viewModel.dateError, locked = !viewModel.writes)
                         if (!form.person.isMe) {
                             PassedAwayCard(form.person.isDeceased) { v ->
                                 viewModel.updatePerson { it.copy(isDeceased = v) }
                             }
                         }
+                        if (viewModel.isNew && viewModel.accounts.isNotEmpty()) SaveToPhoneCard(viewModel)
                     }
                     EditTab.CONTACT -> {
-                        SyncedNote(form)
-                        PhoneCard(form, viewModel::update)
-                        EmailCard(form, viewModel::update)
+                        if (!viewModel.writes) SyncedNote(form)
+                        PhoneCard(form, viewModel::update, locked = !viewModel.writes)
+                        EmailCard(form, viewModel::update, locked = !viewModel.writes)
                         AddressCard(form, viewModel::update)
                         SocialCard(form, viewModel::update)
                     }
@@ -384,6 +390,39 @@ private fun LockedField(label: String, value: String) = FieldFrame(
     }
 ) { Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
+/** For a new person while saving to Contacts is on: whether to make a phone contact too, and in which account. */
+@Composable
+private fun SaveToPhoneCard(viewModel: EditPersonViewModel) {
+    var picking by remember { mutableStateOf(false) }
+    FieldCard(rememberVectorPainter(SyncIcon)) {
+        Row(
+            Modifier.fillMaxWidth().toggleable(viewModel.saveToPhone, role = Role.Switch) { viewModel.saveToPhone = it }
+                .padding(top = 8.dp, bottom = 8.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Save to phone contacts", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(viewModel.saveToPhone, null)
+        }
+        if (viewModel.saveToPhone) {
+            val label = viewModel.accounts.firstOrNull { it.matches(viewModel.account) }?.label ?: viewModel.accounts.first().label
+            Row(
+                Modifier.fillMaxWidth().clickable { picking = true }.padding(top = 4.dp, bottom = 12.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    FieldLabel("Account")
+                    Text(label, style = MaterialTheme.typography.bodyLarge)
+                }
+                Icon(Icons.Default.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (picking) {
+        val options = viewModel.accounts.map { it.id to it.label }
+        PickDialog("Account", options, viewModel.account.orEmpty(), { picking = false }, { viewModel.account = it })
+    }
+}
+
 @Composable
 private fun SyncedNote(form: PersonDetails) {
     val key = (form.phones.map { it.contactKey } + form.emails.map { it.contactKey }).firstNotNullOfOrNull { it } ?: return
@@ -421,14 +460,14 @@ private fun <T> ListCard(
 }
 
 @Composable
-private fun PhoneCard(form: PersonDetails, update: Update) = ListCard(
+private fun PhoneCard(form: PersonDetails, update: Update, locked: Boolean) = ListCard(
     rememberVectorPainter(Icons.Default.Phone),
     "Add phone",
     form.phones,
     { it.id },
     onAdd = { update { it.copy(phones = it.phones + Phone(personId = it.person.id, number = "", label = "Mobile")) } }
 ) { row ->
-    if (row.contactKey != null) {
+    if (row.contactKey != null && locked) {
         LockedField(row.label ?: "Mobile", row.number)
     } else {
         UnderlineField(
@@ -448,14 +487,14 @@ private fun PhoneCard(form: PersonDetails, update: Update) = ListCard(
 }
 
 @Composable
-private fun EmailCard(form: PersonDetails, update: Update) = ListCard(
+private fun EmailCard(form: PersonDetails, update: Update, locked: Boolean) = ListCard(
     rememberVectorPainter(Icons.Default.Email),
     "Add email",
     form.emails,
     { it.id },
     onAdd = { update { it.copy(emails = it.emails + Email(personId = it.person.id, address = "", label = "Personal")) } }
 ) { row ->
-    if (row.contactKey != null) {
+    if (row.contactKey != null && locked) {
         LockedField(row.label ?: "Personal", row.address)
     } else {
         UnderlineField(
@@ -588,13 +627,13 @@ private val dateTypeNames = mapOf(
 
 /** Dates show as one line each; tapping opens the wheel picker. On first run only the birthday shows. */
 @Composable
-private fun DatesCard(form: PersonDetails, update: Update, error: Boolean, birthdayOnly: Boolean = false) {
+private fun DatesCard(form: PersonDetails, update: Update, error: Boolean, birthdayOnly: Boolean = false, locked: Boolean = true) {
     var picking by remember { mutableStateOf<ImportantDate?>(null) }
     val locale = LocalConfiguration.current.locales[0]
     FieldCard(rememberVectorPainter(Icons.Default.DateRange)) {
         form.dates.forEach { d ->
             key(d.id) {
-                if (d.contactKey != null) {
+                if (d.contactKey != null && locked) {
                     LockedField(dateTypeNames[d.type] ?: d.label ?: "Other", formatDate(d.day, d.month, d.year, locale))
                 } else {
                     FieldFrame(

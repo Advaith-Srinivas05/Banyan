@@ -1,0 +1,84 @@
+package io.github.advaithsrinivas05.banyan.domain
+
+/** The kinds of phone contact row Banyan writes. */
+enum class ContactKind { NAME, PHONE, EMAIL, BIRTHDAY, ADDRESS }
+
+/**
+ * A value Banyan wants on the phone contact. A [ContactKind.NAME] is "given\nfamily", a birthday is "yyyy-MM-dd" or
+ * "--MM-dd". [label] is the phone, email or address label.
+ */
+data class Wanted(val kind: ContactKind, val value: String, val label: String? = null)
+
+/** A row already on the contact, in the same form as [Wanted.value]; [writable] when its raw contact can be changed. */
+data class ExistingRow(val id: Long, val kind: ContactKind, val value: String, val writable: Boolean)
+
+/** What to do to the contact's rows: [insert] goes in the raw contact Banyan writes to. */
+data class WritePlan(val delete: List<Long>, val update: List<Pair<Long, Wanted>>, val insert: List<Wanted>) {
+    val isEmpty get() = delete.isEmpty() && update.isEmpty() && insert.isEmpty()
+}
+
+fun birthdayValue(day: YearlyDay) = (day.year?.toString()?.padStart(4, '0') ?: "-") + "-%02d-%02d".format(day.month, day.day)
+
+private fun same(kind: ContactKind, a: String, b: String): Boolean = when (kind) {
+    ContactKind.PHONE -> (numberKey(a) ?: a.filter(Char::isDigit)) == (numberKey(b) ?: b.filter(Char::isDigit))
+    ContactKind.EMAIL -> a.trim().equals(b.trim(), ignoreCase = true)
+    ContactKind.ADDRESS -> a.split(Regex("\\s+")).joinToString(" ").trim().equals(b.split(Regex("\\s+")).joinToString(" ").trim(), true)
+    ContactKind.BIRTHDAY -> (parseContactDate(a) ?: a) == (parseContactDate(b) ?: b)
+    ContactKind.NAME -> a.trim() == b.trim()
+}
+
+/**
+ * Makes the contact match [wanted], touching only writable rows. Phones, emails and the birthday are copied into
+ * Banyan when it reads the contact, so one missing from [wanted] was removed in Banyan and goes from the phone too.
+ * Addresses aren't read, so they're only added. A name is never removed. A value already on any row, writable or not,
+ * isn't added again.
+ */
+fun planWrite(wanted: List<Wanted>, rows: List<ExistingRow>): WritePlan {
+    val delete = mutableListOf<Long>()
+    val update = mutableListOf<Pair<Long, Wanted>>()
+    val insert = mutableListOf<Wanted>()
+    for (kind in ContactKind.entries) {
+        val want = wanted.filter { it.kind == kind }
+        val have = rows.filter { it.kind == kind }
+        when (kind) {
+            ContactKind.PHONE, ContactKind.EMAIL, ContactKind.ADDRESS -> {
+                if (kind != ContactKind.ADDRESS) {
+                    have.filter { r -> r.writable && want.none { same(kind, it.value, r.value) } }.forEach { delete += it.id }
+                }
+                want.filter { w -> have.none { same(kind, w.value, it.value) } }
+                    .distinctBy { it.value.lowercase() }
+                    .forEach { insert += it }
+            }
+            ContactKind.NAME -> {
+                val w = want.firstOrNull() ?: continue
+                if (have.isEmpty()) insert += w
+                have.filter { it.writable && !same(kind, w.value, it.value) }.forEach { update += it.id to w }
+            }
+            ContactKind.BIRTHDAY -> {
+                val w = want.firstOrNull()
+                val writable = have.filter { it.writable }
+                when {
+                    w == null -> writable.forEach { delete += it.id }
+                    have.any { same(kind, w.value, it.value) } ->
+                        writable.filterNot { same(kind, w.value, it.value) }.forEach { delete += it.id }
+                    writable.isEmpty() -> insert += w
+                    else -> {
+                        update += writable.first().id to w
+                        writable.drop(1).forEach { delete += it.id }
+                    }
+                }
+            }
+        }
+    }
+    return WritePlan(delete, update, insert)
+}
+
+/** Which way a linked person and contact sync: push Banyan's copy, pull the phone's, or nothing to do. */
+enum class SyncWay { PUSH, PULL }
+
+/**
+ * The newer edit wins. [writes] is whether Banyan may write to Contacts; without it, it always pulls, as a read-only
+ * sync does. Banyan pushes only when the person changed after [lastSynced] and after the contact last did.
+ */
+fun syncWay(writes: Boolean, personUpdated: Long, contactUpdated: Long, lastSynced: Long): SyncWay =
+    if (writes && personUpdated > lastSynced && personUpdated >= contactUpdated) SyncWay.PUSH else SyncWay.PULL
