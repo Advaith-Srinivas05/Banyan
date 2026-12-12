@@ -12,6 +12,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
+import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.DateType
@@ -20,13 +21,13 @@ import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Fold
 import io.github.advaithsrinivas05.banyan.domain.FoldCutter
 import io.github.advaithsrinivas05.banyan.domain.Link
+import io.github.advaithsrinivas05.banyan.domain.RelationChoice
 import io.github.advaithsrinivas05.banyan.domain.RelationType
+import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.descendantsOf
 import io.github.advaithsrinivas05.banyan.domain.familyMembers
 import io.github.advaithsrinivas05.banyan.domain.layoutFamily
 import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
-import io.github.advaithsrinivas05.banyan.ui.person.RelationChoice
-import io.github.advaithsrinivas05.banyan.ui.person.link
 import io.github.advaithsrinivas05.banyan.ui.person.roleLabel
 import javax.inject.Inject
 import kotlin.math.abs
@@ -100,7 +101,8 @@ constructor(
     private val relationships: RelationshipRepository,
     tagDao: TagDao,
     private val positionDao: LayoutPositionDao,
-    settings: AppSettings
+    settings: AppSettings,
+    private val connections: ConnectionSaver
 ) : ViewModel() {
     val lines = settings.treeLines
 
@@ -253,14 +255,14 @@ constructor(
     }
 
     /**
-     * Links [a] to [b] as the relation sheet chose. When both are in placed small trees, [a]'s gives up its spot,
-     * so the joined tree stays where [b]'s was. Returns an error to show, or null.
+     * Links [a] to [b] as the relation sheet chose, keeping a [sex] picked with the relation. When both are in placed
+     * small trees, [a]'s gives up its spot, so the joined tree stays where [b]'s was. Returns an error to show, or null.
      */
-    suspend fun link(a: String, b: String, choice: RelationChoice, also: List<Link>): String? {
+    suspend fun link(a: Person, b: String, choice: RelationChoice, sex: Sex?, also: List<Link>): String? {
         val s = state.value
-        val from = s?.smallTrees?.get(a)
+        val from = s?.smallTrees?.get(a.id)
         val to = s?.smallTrees?.get(b)
-        val error = relationships.link(a, b, choice, also)
+        val error = connections.link(a, b, choice, sex, also)
         if (error == null && from != null && to != null && from !== to && to.at != null) positionDao.delete(SMALL_TREES, from.members)
         return error
     }

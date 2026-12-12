@@ -5,13 +5,17 @@ import android.content.ActivityNotFoundException
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,15 +26,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -42,19 +48,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.data.db.Person
-import io.github.advaithsrinivas05.banyan.data.db.Relationship
-import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.data.system.PhoneContact
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
-import io.github.advaithsrinivas05.banyan.domain.LinkProblem
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
+import io.github.advaithsrinivas05.banyan.domain.RelationChoice
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
-import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.RelationType.ADOPTED_CHILD
 import io.github.advaithsrinivas05.banyan.domain.RelationType.ADOPTIVE_PARENT
 import io.github.advaithsrinivas05.banyan.domain.RelationType.CHILD
@@ -72,30 +82,35 @@ import io.github.advaithsrinivas05.banyan.domain.RelationType.STEP_SIBLING
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.followOnLinks
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
-import io.github.advaithsrinivas05.banyan.ui.common.SexPicker
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.people.ContactsBookIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import kotlinx.coroutines.launch
 
-/** How the other person relates to the profile: the type from their side, plus ex status. */
-data class RelationChoice(val type: RelationType, val status: RelationStatus? = null)
+/** One word to pick: a relation, and the sex it implies (null for neutral words). */
+data class RelationWord(val choice: RelationChoice, val sex: Sex?) {
+    val label get() = roleLabel(choice.type, choice.status, sex)
+}
 
-private val choiceGroups =
-    listOf(
-        "Family" to listOf(PARENT, CHILD, SPOUSE, SIBLING).map { RelationChoice(it) },
-        "Extended family" to
-            listOf(STEP_PARENT, STEP_CHILD, ADOPTIVE_PARENT, ADOPTED_CHILD, HALF_SIBLING, STEP_SIBLING)
-                .plus(listOf(PARENT_IN_LAW, CHILD_IN_LAW, SIBLING_IN_LAW))
-                .map { RelationChoice(it) }
-                .plus(listOf(RelationChoice(SPOUSE, RelationStatus.EX), RelationChoice(SPOUSE, RelationStatus.DIVORCED))),
-        "Not family" to listOf(RelationChoice(KNOWS))
-    )
+private val common = listOf(PARENT, SIBLING, SPOUSE, CHILD)
+private val rarer = listOf(STEP_PARENT, STEP_CHILD, ADOPTIVE_PARENT, ADOPTED_CHILD, HALF_SIBLING, STEP_SIBLING)
+    .plus(listOf(PARENT_IN_LAW, CHILD_IN_LAW, SIBLING_IN_LAW))
+    .map { RelationChoice(it) } + RelationChoice(SPOUSE, RelationStatus.DIVORCED)
+
+private fun sexes(known: Sex?) = known?.let(::listOf) ?: listOf(Sex.MALE, Sex.FEMALE)
+
+/** The tiles: the four common relations in [known]'s words, or in both when the sex isn't known. */
+fun commonWords(known: Sex?) = common.flatMap { t -> sexes(known).map { RelationWord(RelationChoice(t), it) } }
+
+/** Behind "More": the rarer relations the same way, ex-partner, knows, and neutral words when the sex isn't known. */
+fun moreWords(known: Sex?) = rarer.flatMap { c -> sexes(known).map { RelationWord(c, it) } } +
+    listOf(RelationWord(RelationChoice(SPOUSE, RelationStatus.EX), null), RelationWord(RelationChoice(KNOWS), null)) +
+    if (known == null) common.map { RelationWord(RelationChoice(it), null) } else emptyList()
 
 /**
- * Picks a person (or "New person", passed to [onSave] as null, with an optional sex), then how they relate to
- * [profile], plus any follow-on links worked out from [links] that are still ticked. When [editing] is set, the
+ * Picks a person (or "New person", passed to [onSave] as null), then how they relate to [profile] as one word, which
+ * also gives their sex unless it's a neutral word, plus any follow-on links worked out from [links] that are still ticked. When [editing] is set, the
  * person is fixed and only the relation changes. [onSave] returns an error to show, or null to close.
  *
  * "From contacts" opens the phone's contact picker: [pickContact] turns its answer into the contact and the person
@@ -122,9 +137,9 @@ fun ConnectionSheet(
     var other by remember { mutableStateOf(editing?.other ?: start) }
     var isNew by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var choice by remember { mutableStateOf(editing?.choice) }
+    var word by remember { mutableStateOf(editing?.let { RelationWord(it.choice, it.other.sex) }) }
+    var more by remember { mutableStateOf(word != null && word !in commonWords(editing?.other?.sex)) }
     var error by remember { mutableStateOf<String?>(null) }
-    var newSex by remember { mutableStateOf<Sex?>(null) }
     // Follow-on links whose tick the user flipped from its default.
     var flipped by remember { mutableStateOf(setOf<Link>()) }
     val first = profile.displayName.substringBefore(' ')
@@ -195,60 +210,74 @@ fun ConnectionSheet(
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             } else {
-                val name = (other?.displayName ?: contact?.name)?.substringBefore(' ')
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "How is ${name ?: "the new person"} related to $first?",
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (isNew) SexPicker(newSex, { newSex = it })
-                }
-                val otherSex = other?.sex ?: newSex
-                val picked = choice
+                val known = other?.sex
+                val pick = word
                 // Only when adding a current relation; changing an existing one never adds others.
                 val suggestions =
-                    if (editing != null || picked == null || picked.status != null) {
+                    if (editing != null || pick == null || pick.choice.status != null) {
                         emptyList()
                     } else {
-                        followOnLinks(other?.id ?: NEW_PERSON, profile.id, picked.type, links)
+                        followOnLinks(other?.id ?: NEW_PERSON, profile.id, pick.choice.type, links)
                     }
                 val scroll = rememberScrollState()
-                // The suggestions sit below every chip, so bring them into view when they appear.
+                // The suggestions sit below the tiles, so bring them into view when they appear.
                 LaunchedEffect(suggestions) { if (suggestions.isNotEmpty()) scroll.animateScrollTo(scroll.maxValue) }
+                Sentence(other, contact?.name, first, pick?.label)
                 Column(
                     Modifier.weight(1f, fill = false).verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    choiceGroups.forEach { (title, choices) ->
-                        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            choices.forEach { c ->
-                                FilterChip(
-                                    selected = c == choice,
-                                    onClick = {
-                                        choice = c
-                                        error = null
-                                    },
-                                    label = { Text(roleLabel(c.type, c.status, otherSex)) }
-                                )
-                            }
+                    val choose = { w: RelationWord ->
+                        word = w
+                        error = null
+                    }
+                    commonWords(known).chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { w -> WordTile(w.label, w == pick, { choose(w) }, Modifier.weight(1f).height(52.dp)) }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "More: step, half, adopted, in-law, ex, knows",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Icon(
+                            if (more) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (more) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            moreWords(known).forEach { w -> WordTile(w.label, w == pick, { choose(w) }, Modifier.height(40.dp)) }
                         }
                     }
                     if (suggestions.isNotEmpty()) {
                         Text("Also", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        suggestions.forEach { sug ->
-                            val ticked = sug.on != (sug.link in flipped)
-                            Row(
-                                Modifier.fillMaxWidth().toggleable(ticked, role = Role.Checkbox) {
-                                    flipped =
-                                        flipped.symmetricToggle(sug.link)
-                                },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(ticked, null)
-                                Text(describe(sug.link, byId, otherSex), Modifier.padding(start = 8.dp))
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer).padding(vertical = 4.dp)
+                        ) {
+                            suggestions.forEach { sug ->
+                                val ticked = sug.on != (sug.link in flipped)
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .toggleable(ticked, role = Role.Checkbox) { flipped = flipped.symmetricToggle(sug.link) }
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(ticked, null)
+                                    Text(
+                                        describe(sug.link, byId, pick?.sex ?: known),
+                                        Modifier.padding(start = 4.dp, end = 12.dp),
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
                             }
                         }
                     }
@@ -258,12 +287,12 @@ fun ConnectionSheet(
                     {
                         scope.launch {
                             val also = suggestions.filter { it.on != (it.link in flipped) }.map { it.link }
-                            error = onSave(other, picked!!, newSex.takeIf { isNew }, also, contact)
+                            error = onSave(other, pick!!.choice, pick.sex, also, contact)
                             if (error == null) sheet.hide().also { onDismiss() }
                         }
                     },
-                    Modifier.fillMaxWidth(),
-                    enabled = picked != null,
+                    Modifier.fillMaxWidth().height(48.dp),
+                    enabled = pick != null,
                     colors = accentButtonColors()
                 ) { Text(if (isNew && contact == null) "Next" else "Save") }
             }
@@ -271,27 +300,40 @@ fun ConnectionSheet(
     }
 }
 
-/**
- * Saves "[a] is [choice] of [b]", replacing [existing] when editing, then the ticked follow-on links [also].
- * Returns an error message, or null when saved.
- */
-internal suspend fun RelationshipRepository.link(
-    a: String,
-    b: String,
-    choice: RelationChoice,
-    also: List<Link>,
-    existing: Relationship? = null
-): String? {
-    val r = (existing ?: Relationship(personA = a, personB = b, type = choice.type))
-        .copy(personA = a, personB = b, type = choice.type, status = choice.status)
-    val problem = save(r)
-    // Follow-ons were checked against existing links when offered; a clash now just skips that one.
-    if (problem == null) also.forEach { save(Relationship(personA = it.from, personB = it.to, type = it.type)) }
-    return when (problem) {
-        null -> null
-        LinkProblem.DUPLICATE -> "They're already linked this way."
-        LinkProblem.CONTRADICTION -> "They're already linked the other way round."
-        LinkProblem.SELF_LINK -> "A person can't be linked to themselves."
+/** "Ravi is Amma's brother", with the role word picked so far (or "…") underlined. */
+@Composable
+private fun Sentence(other: Person?, contactName: String?, to: String, role: String?) {
+    val name = other?.displayName?.substringBefore(' ') ?: contactName?.substringBefore(' ') ?: "The new person"
+    val positive = MaterialTheme.colorScheme.tertiary
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        other?.let { Avatar(it, 40.dp) }
+        Text(
+            buildAnnotatedString {
+                append("$name is $to's ")
+                withStyle(SpanStyle(color = positive, textDecoration = TextDecoration.Underline)) {
+                    append(role?.lowercase() ?: "\u2026")
+                }
+            },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun WordTile(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        onClick,
+        modifier.semantics { this.selected = selected },
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) c.primaryContainer else c.surfaceContainerLow,
+        contentColor = if (selected) c.onPrimaryContainer else c.onSurface,
+        border = if (selected) BorderStroke(1.5.dp, c.primary) else BorderStroke(1.dp, c.outlineVariant)
+    ) {
+        Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = if (selected) FontWeight.SemiBold else null)
+        }
     }
 }
 

@@ -10,6 +10,7 @@ import androidx.room3.Transaction
 import androidx.room3.Upsert
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.RelationType
+import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.YearlyDay
 import io.github.advaithsrinivas05.banyan.domain.numberKey
 import kotlinx.coroutines.flow.Flow
@@ -73,6 +74,9 @@ abstract class PersonDao {
 
     @Query("DELETE FROM person WHERE id = :id")
     abstract suspend fun delete(id: String)
+
+    @Query("UPDATE person SET sex = :sex WHERE id = :id")
+    abstract suspend fun setSex(id: String, sex: Sex)
 
     /** Replaces the person and all their field rows. Saving someone as "me" unsets the previous one. */
     @Transaction

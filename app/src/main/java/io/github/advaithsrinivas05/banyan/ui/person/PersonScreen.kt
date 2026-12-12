@@ -99,6 +99,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
+import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
@@ -107,6 +108,7 @@ import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
+import io.github.advaithsrinivas05.banyan.domain.RelationChoice
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
@@ -162,6 +164,7 @@ constructor(
     private val tagDao: TagDao,
     private val photos: PhotoStore,
     private val sync: PhoneSync,
+    private val connections: ConnectionSaver,
     settings: AppSettings
 ) : ViewModel() {
     private val id = route.id
@@ -269,11 +272,18 @@ constructor(
 
     /**
      * Links [other] to this person, replacing [existing] when editing, then adds the ticked follow-on links [also].
+     * A [sex] picked with the relation is kept when [other] had none.
      * Returns an error message, or null when saved.
      */
-    suspend fun saveLink(other: Person, choice: RelationChoice, existing: Relationship?, also: List<Link> = emptyList()): String? {
+    suspend fun saveLink(
+        other: Person,
+        choice: RelationChoice,
+        sex: Sex?,
+        existing: Relationship?,
+        also: List<Link> = emptyList()
+    ): String? {
         val me = state.value?.details?.person ?: return null
-        return relationships.link(other.id, me.id, choice, also, existing)
+        return connections.link(other, me.id, choice, sex, also, existing)
     }
 
     fun removeLink(id: String) {
@@ -351,7 +361,6 @@ fun PersonScreen(
     onOpenPerson: (String) -> Unit,
     onAddPerson: (NewLink) -> Unit,
     onOpenGroup: (String) -> Unit,
-    startAdding: Boolean = false,
     startActivity: Boolean = false,
     startLogging: Boolean = false
 ) {
@@ -363,23 +372,14 @@ fun PersonScreen(
     var removingGroup by remember { mutableStateOf<Tag?>(null) }
     // 0 About, 1 Connections, 2 Activity.
     var tab by rememberSaveable {
-        mutableIntStateOf(
-            if (startAdding) {
-                1
-            } else if (startActivity || startLogging) {
-                2
-            } else {
-                0
-            }
-        )
+        mutableIntStateOf(if (startActivity || startLogging) 2 else 0)
     }
     var logging by remember { mutableStateOf(false) }
     var editingLog by remember { mutableStateOf<Interaction?>(null) }
-    // Opened to add a connection (from the tree): show the sheet once, not again on coming back.
+    // Opened from a reminder to log: show the sheet once, not again on coming back.
     var startHandled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!startHandled) {
-            if (startAdding) sheetFor = Unit
             if (startLogging) logging = true
             startHandled = true
         }
@@ -698,7 +698,7 @@ fun PersonScreen(
             editing,
             onSave = { other, choice, sex, also, contact ->
                 when {
-                    other != null -> viewModel.saveLink(other, choice, editing?.link, also)
+                    other != null -> viewModel.saveLink(other, choice, sex, editing?.link, also)
                     contact != null -> viewModel.addFromContact(contact.key, choice, sex, also)
                     else -> {
                         onAddPerson(NewLink(s.details.person.id, choice.type, choice.status, sex, also))

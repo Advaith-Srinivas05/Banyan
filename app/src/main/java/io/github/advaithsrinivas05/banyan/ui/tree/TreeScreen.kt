@@ -48,6 +48,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -131,6 +134,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.initials
 import io.github.advaithsrinivas05.banyan.ui.common.pill
 import io.github.advaithsrinivas05.banyan.ui.common.rememberCirclePhotos
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import io.github.advaithsrinivas05.banyan.ui.person.ConnectionSheet
 import io.github.advaithsrinivas05.banyan.ui.person.PeekAction
 import io.github.advaithsrinivas05.banyan.ui.person.PersonPeek
@@ -292,11 +296,13 @@ private class Morph(private var origin: Offset = Offset.Zero, private var anchor
 @Composable
 fun TreeScreen(
     onOpenPerson: (String) -> Unit,
-    onAddRelative: (String) -> Unit,
+    onNewPerson: (NewLink) -> Unit,
     onOpenActivity: (String) -> Unit,
     onFind: () -> Unit = {},
     jumpTo: String? = null,
     onJumpHandled: () -> Unit = {},
+    added: String? = null,
+    onAddedHandled: () -> Unit = {},
     viewModel: TreeViewModel = hiltViewModel()
 ) {
     val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
@@ -318,6 +324,11 @@ fun TreeScreen(
     // Who was dropped on whom, for the relation sheet: the first is linked to the second.
     var linking by remember { mutableStateOf<Pair<String, String>?>(null) }
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    // Whose "Add relative" sheet is open, and someone just added, to glide to and name.
+    var adding by rememberSaveable { mutableStateOf<String?>(null) }
+    var announce by rememberSaveable { mutableStateOf<String?>(null) }
+    var ring by remember { mutableStateOf<String?>(null) }
+    val snackbar = remember { SnackbarHostState() }
     var drawerBounds by remember { mutableStateOf(Rect.Zero) }
     var box by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val r = with(density) { Radius.toPx() }
@@ -474,6 +485,41 @@ fun TreeScreen(
         }
     }
 
+    LaunchedEffect(added) {
+        if (added != null) {
+            announce = added
+            onAddedHandled()
+        }
+    }
+    LaunchedEffect(announce, state, size) {
+        val id = announce ?: return@LaunchedEffect
+        val person = state.people.firstOrNull { it.id == id }
+        if (size == IntSize.Zero || person == null) return@LaunchedEffect
+        announce = null
+        // Clearing announce restarts this effect, so the work runs in the screen's scope.
+        scope.launch {
+            if (id in state.nodes) {
+                if (id !in named) named = named + id
+                ring = id
+                launch {
+                    // Let the tree finish making room for them before checking where they ended up.
+                    delay(400)
+                    val c = liveGeo.centre(id)
+                    val at = Offset(c.x * camera.scale + camera.ox, c.y * camera.scale + camera.oy)
+                    val edge = with(density) { 72.dp.toPx() }
+                    if (at.x !in edge..size.width - edge || at.y !in edge..size.height - edge) {
+                        val (sc, x, y) = look(id, 0.4f, camera.scale.coerceAtLeast(LABEL_MIN_SCALE))
+                        camera.glide(sc, x, y)
+                    }
+                    delay(1_500)
+                    if (ring == id) ring = null
+                }
+            }
+            val shown = snackbar.showSnackbar("Added ${person.displayName}", "Open profile", withDismissAction = true)
+            if (shown == SnackbarResult.ActionPerformed) onOpenPerson(id)
+        }
+    }
+
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }.onGloballyPositioned { box = it }) {
         TreeCanvas(
             state,
@@ -536,6 +582,18 @@ fun TreeScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
             )
         }
+        ring?.takeIf { it in state.nodes }?.let { id ->
+            val tint = MaterialTheme.colorScheme.tertiary
+            Canvas(Modifier.fillMaxSize()) {
+                val c = geo.centre(id)
+                drawCircle(
+                    tint,
+                    r * camera.scale + 6.dp.toPx(),
+                    Offset(c.x * camera.scale + camera.ox, c.y * camera.scale + camera.oy),
+                    style = Stroke(3.dp.toPx())
+                )
+            }
+        }
         // The canvas runs under the status bar; keep the clock readable over it.
         Box(
             Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
@@ -564,6 +622,8 @@ fun TreeScreen(
                 modifier = Modifier.fillMaxSize()
             )
         }
+        // Above the toolbar.
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
     }
 
     linking?.let { (a, b) ->
@@ -576,11 +636,29 @@ fun TreeScreen(
                 state.people,
                 state.links,
                 editing = null,
-                onSave = { _, choice, _, also, _ -> viewModel.link(a, b, choice, also) },
+                onSave = { _, choice, sex, also, _ -> viewModel.link(other, b, choice, sex, also) },
                 onDismiss = { linking = null },
                 start = other
             )
         }
+    }
+
+    adding?.let { id -> state.people.firstOrNull { it.id == id } }?.let { profile ->
+        ConnectionSheet(
+            profile,
+            state.people,
+            state.links,
+            editing = null,
+            onSave = { other, choice, sex, also, _ ->
+                if (other != null) {
+                    viewModel.link(other, profile.id, choice, sex, also).also { if (it == null) announce = other.id }
+                } else {
+                    onNewPerson(NewLink(profile.id, choice.type, choice.status, sex, also))
+                    null
+                }
+            },
+            onDismiss = { adding = null }
+        )
     }
 
     val node = selected?.let { id -> state.nodes[id] ?: state.drawer.firstOrNull { it.person.id == id } }
@@ -601,7 +679,7 @@ fun TreeScreen(
                 },
                 onAddRelative = {
                     selected = null
-                    onAddRelative(node.person.id)
+                    adding = node.person.id
                 },
                 pin = { morph.pin = node.person.id },
                 onToggleLine = {

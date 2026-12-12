@@ -153,6 +153,8 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     val open: (NavKey) -> Unit = { backStack.add(it) }
     // Someone picked in the Tree tab's search, for the tree to jump to.
     var jump by rememberSaveable { mutableStateOf<String?>(null) }
+    // Someone just added from the tree, for it to glide to and name.
+    var added by rememberSaveable { mutableStateOf<String?>(null) }
     val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     // On a tab the first back only warns, so an edge swipe while panning the tree can't close the app. A second back
     // within two seconds goes to the system, which leaves with its usual animation.
@@ -201,11 +203,13 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                 TabFrame(TreeRoute) {
                     TreeScreen(
                         onOpenPerson = { open(PersonRoute(it)) },
-                        onAddRelative = { open(PersonRoute(it, addConnection = true)) },
+                        onNewPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) },
                         onOpenActivity = { open(PersonRoute(it, activity = true)) },
                         onFind = { open(SearchRoute(pick = true)) },
                         jumpTo = jump,
-                        onJumpHandled = { jump = null }
+                        onJumpHandled = { jump = null },
+                        added = added,
+                        onAddedHandled = { added = null }
                     )
                 }
             }
@@ -275,7 +279,6 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     onOpenPerson = { open(PersonRoute(it)) },
                     onAddPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) },
                     onOpenGroup = { open(GroupRoute(it)) },
-                    startAdding = key.addConnection,
                     startActivity = key.activity,
                     startLogging = key.log
                 )
@@ -286,7 +289,12 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     onBack = back,
                     onSaved = { id ->
                         back()
-                        if (key.id == null) open(PersonRoute(id))
+                        // A relative added from the tree goes back to the tree, which shows them.
+                        when {
+                            key.id != null -> Unit
+                            backStack.last() == TreeRoute -> added = id
+                            else -> open(PersonRoute(id))
+                        }
                     }
                 )
             }

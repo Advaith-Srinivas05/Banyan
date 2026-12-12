@@ -54,6 +54,9 @@ enum class Sex { MALE, FEMALE }
 /** Ex-partners are a SPOUSE link with status EX or DIVORCED. */
 enum class RelationStatus { CURRENT, EX, DIVORCED }
 
+/** How one person relates to another: the type from their side, plus ex status. */
+data class RelationChoice(val type: RelationType, val status: RelationStatus? = null)
+
 @Serializable
 data class Link(val from: String, val to: String, val type: RelationType) {
     fun canonical(): Link = when {

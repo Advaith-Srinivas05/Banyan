@@ -11,15 +11,16 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
+import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Fold
+import io.github.advaithsrinivas05.banyan.domain.RelationChoice
 import io.github.advaithsrinivas05.banyan.domain.RelationType.KNOWS
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SIBLING
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SPOUSE
-import io.github.advaithsrinivas05.banyan.ui.person.RelationChoice
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeMode
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeViewModel
 import io.github.advaithsrinivas05.banyan.ui.tree.treeLabel
@@ -51,8 +52,14 @@ class TreeViewModelTest {
     private val people = PersonRepository(db.personDao())
     private val links = RelationshipRepository(db)
 
-    private fun treeViewModel() =
-        TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao(), AppSettings(ApplicationProvider.getApplicationContext()))
+    private fun treeViewModel() = TreeViewModel(
+        people,
+        links,
+        db.tagDao(),
+        db.layoutPositionDao(),
+        AppSettings(ApplicationProvider.getApplicationContext()),
+        ConnectionSaver(links, db.personDao())
+    )
 
     // The view model's own writes run on Main, which a blocked test thread never gets to.
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -142,7 +149,7 @@ class TreeViewModelTest {
         assertTrue(placed.drawer.isEmpty())
         assertEquals(5f to 2f, placed.positions[x.id])
 
-        assertEquals(null, vm.link(x.id, me.id, RelationChoice(SIBLING), emptyList()))
+        assertEquals(null, vm.link(x, me.id, RelationChoice(SIBLING), null, emptyList()))
         val joined = withTimeout(5_000) { vm.state.filterNotNull().first { x.id in it.family } }
         assertTrue(joined.smallTrees.isEmpty())
         assertEquals(setOf(me.id, x.id, y.id), joined.layout.x.keys)

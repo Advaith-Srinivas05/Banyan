@@ -37,9 +37,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class AddMembersRoute(val tagId: String) : NavKey
 
-/** [addConnection] opens the add-connection sheet straight away; [log] opens the Activity tab's log sheet. */
+/** [activity] opens the Activity tab; [log] also opens its log sheet. */
 @Serializable
-data class PersonRoute(val id: String, val addConnection: Boolean = false, val activity: Boolean = false, val log: Boolean = false) : NavKey
+data class PersonRoute(val id: String, val activity: Boolean = false, val log: Boolean = false) : NavKey
 
 /**
  * Adds a person when [id] is null. [tagId] pre-selects a tag on a new person; [asMe] is the first-run "about you" form.

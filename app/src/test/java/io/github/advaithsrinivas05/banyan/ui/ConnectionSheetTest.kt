@@ -8,11 +8,14 @@ import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
+import io.github.advaithsrinivas05.banyan.domain.RelationChoice
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.ui.person.ConnectionSheet
-import io.github.advaithsrinivas05.banyan.ui.person.RelationChoice
+import io.github.advaithsrinivas05.banyan.ui.person.RelationWord
+import io.github.advaithsrinivas05.banyan.ui.person.commonWords
+import io.github.advaithsrinivas05.banyan.ui.person.moreWords
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -54,21 +57,23 @@ class ConnectionSheetTest {
     }
 
     @Test
-    fun picksPersonThenRelation() {
+    fun picksPersonThenARarerRelationWhichSetsTheirSex() {
         show()
         composeRule.onNodeWithText("Ravi").performClick()
-        composeRule.onNodeWithText("Ex-spouse").performClick()
+        composeRule.onNodeWithText("Ravi is Lakshmi's \u2026").assertExists()
+        composeRule.onNodeWithText("More: step, half, adopted, in-law, ex, knows").performClick()
+        composeRule.onNodeWithText("Ex-wife").performScrollTo().performClick()
+        composeRule.onNodeWithText("Ravi is Lakshmi's ex-wife").assertExists()
         composeRule.onNodeWithText("Save").performClick()
         composeRule.waitForIdle()
         assertEquals(ravi to RelationChoice(RelationType.SPOUSE, RelationStatus.DIVORCED), saved)
+        assertEquals(Sex.FEMALE, savedSex)
     }
 
     @Test
     fun aNewSisterGetsTheParentUnlessUnticked() {
         show()
         composeRule.onNodeWithText("New person").performClick()
-        composeRule.onNodeWithText("Sex").performClick()
-        composeRule.onNodeWithText("Female").assertExists()
         composeRule.onNodeWithText("Sister").performClick()
         composeRule.onNodeWithText("Suresh is the new person's father").assertExists()
         composeRule.onNodeWithText("Next").performClick()
@@ -77,12 +82,32 @@ class ConnectionSheetTest {
     }
 
     @Test
-    fun knowsIsTheNonFamilyChoiceAndErrorsShow() {
+    fun aKnownSexShowsOnlyTheirWords() {
+        show()
+        composeRule.onNodeWithText("Suresh").performClick()
+        composeRule.onNodeWithText("Brother").assertExists()
+        composeRule.onNodeWithText("Mother").assertDoesNotExist()
+    }
+
+    @Test
+    fun knowsIsBehindMoreAndErrorsShow() {
         show(error = "They're already linked this way.")
         composeRule.onNodeWithText("New person").performClick()
+        composeRule.onNodeWithText("More: step, half, adopted, in-law, ex, knows").performClick()
         composeRule.onNodeWithText("Knows").performScrollTo().performClick()
         composeRule.onNodeWithText("Next").performClick()
         composeRule.onNodeWithText("They're already linked this way.").assertExists()
         assertEquals(null to RelationChoice(RelationType.KNOWS), saved)
+        assertEquals(null, savedSex)
+    }
+
+    @Test
+    fun wordsFollowTheKnownSex() {
+        assertEquals(8, commonWords(null).size)
+        assertEquals(listOf("Father", "Brother", "Husband", "Son"), commonWords(Sex.MALE).map { it.label })
+        val neutral = listOf("Parent", "Sibling", "Spouse", "Child")
+        assertEquals(neutral, moreWords(null).takeLast(4).map { it.label })
+        assert(moreWords(Sex.FEMALE).none { it.label in neutral })
+        assert(RelationWord(RelationChoice(RelationType.KNOWS), null) in moreWords(Sex.MALE))
     }
 }
