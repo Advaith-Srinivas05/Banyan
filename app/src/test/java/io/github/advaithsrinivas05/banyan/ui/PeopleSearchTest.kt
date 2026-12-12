@@ -79,7 +79,7 @@ class PeopleSearchTest {
         var asked: Entry.Phone? = null
         val list = peopleList(rows, contacts, emptyMap(), emptyMap(), searching = false, phone = true)
         val state = PeopleState(me = me, list = list, contactsOn = true, loaded = true)
-        val actions = PeopleActions({}, { searching = it }, {}, {}, {}, {}, { asked = it }, {})
+        val actions = PeopleActions({}, { searching = it }, {}, {}, {}, { asked = it }, {})
         composeRule.setContent { BanyanTheme { PeopleContent(state, actions) } }
 
         composeRule.onNodeWithText("Your profile").assertIsDisplayed()

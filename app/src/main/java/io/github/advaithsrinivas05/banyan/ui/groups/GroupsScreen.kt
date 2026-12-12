@@ -148,6 +148,7 @@ fun GroupsScreen(
     onOpenGroup: (String) -> Unit,
     onOpenPerson: (String) -> Unit,
     onOpenActivity: (String) -> Unit,
+    onAddPeople: (String) -> Unit,
     viewModel: GroupsViewModel = hiltViewModel()
 ) {
     val showMap by viewModel.showMap.collectAsStateWithLifecycle()
@@ -202,8 +203,8 @@ fun GroupsScreen(
     if (creating) {
         val tags = viewModel.cards.collectAsStateWithLifecycle().value.orEmpty().map { it.tag }
         NewTagDialog(tags, onDismiss = { creating = false }, noun = "group") { name, color, parent ->
-            viewModel.create(name, color, parent)
             creating = false
+            onAddPeople(viewModel.create(name, color, parent))
         }
     }
 }

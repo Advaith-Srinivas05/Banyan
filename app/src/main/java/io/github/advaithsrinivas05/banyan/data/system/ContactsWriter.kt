@@ -27,7 +27,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** An account phone contacts can live in. [type] and [name] are both null for this phone's own storage on stock Android. */
-data class ContactAccount(val type: String?, val name: String?, val label: String) {
+data class ContactAccount(val type: String?, val name: String?, val label: String, val detail: String? = null) {
     val id get() = "${type.orEmpty()}/${name.orEmpty()}"
 
     fun matches(id: String?) = id == this.id
@@ -59,25 +59,27 @@ constructor(@ApplicationContext private val context: Context) {
 
     private fun local(type: String?) = type == null || type in LOCAL_TYPES
 
-    /** Writable accounts that already hold contacts, plus this phone's own storage, labelled for people. */
-    fun accounts(): List<ContactAccount> {
+    private fun found(): Set<Pair<String?, String?>> {
         val found = LinkedHashSet<Pair<String?, String?>>()
         val columns = arrayOf(RawContacts.ACCOUNT_TYPE, RawContacts.ACCOUNT_NAME)
         resolver.query(RawContacts.CONTENT_URI, columns, "${RawContacts.DELETED} = 0", null, null)
             ?.use { c -> while (c.moveToNext()) found += c.getString(0) to c.getString(1) }
-        val kept = found.filter { writable(it.first) }.toMutableList()
+        return found
+    }
+
+    private fun label(type: String?): String = when {
+        local(type) -> "This phone only"
+        type == "com.google" -> "Google account"
+        else -> AccountManager.get(context).authenticatorTypes.firstOrNull { it.type == type }?.let {
+            runCatching { context.packageManager.getResourcesForApplication(it.packageName).getString(it.labelId) }.getOrNull()
+        } ?: "Other account"
+    }
+
+    /** Writable accounts that already hold contacts, plus this phone's own storage, labelled for people. */
+    fun accounts(): List<ContactAccount> {
+        val kept = found().filter { writable(it.first) }.toMutableList()
         if (kept.none { local(it.first) }) kept += null to null
-        val authenticators = AccountManager.get(context).authenticatorTypes.associateBy { it.type }
-        fun label(type: String?) = when {
-            local(type) -> "This phone only"
-            type == "com.google" -> "Google account"
-            else -> authenticators[type]?.let {
-                runCatching { context.packageManager.getResourcesForApplication(it.packageName).getString(it.labelId) }.getOrNull()
-            } ?: "Other account"
-        }
-        val labelled = kept.map { (t, n) -> ContactAccount(t, n, label(t)) }
-        val shared = labelled.groupBy { it.label }.filterValues { it.size > 1 }.keys
-        return labelled.map { if (it.label in shared && it.name != null) it.copy(label = "${it.label} (${it.name})") else it }
+        return kept.map { (t, n) -> ContactAccount(t, n, label(t), n.takeUnless { local(t) }) }
             .sortedBy {
                 when {
                     it.type == "com.google" -> 0
@@ -86,6 +88,9 @@ constructor(@ApplicationContext private val context: Context) {
                 }
             }
     }
+
+    /** Labels of accounts holding contacts that Banyan can only read, such as WhatsApp's. */
+    fun readOnly(): List<String> = found().map { it.first }.filterNot(::writable).distinct().map(::label).distinct()
 
     /** Creates a contact in [account] holding [wanted] and [photo]; returns its lookup key, or null if it couldn't. */
     fun create(wanted: List<Wanted>, photo: ByteArray?, account: ContactAccount?): String? {

@@ -144,8 +144,11 @@ constructor(
         viewModelScope.launch { if (on) groups.linkToGroup(personId, tagId) else groups.unlinkFromGroup(personId, tagId) }
     }
 
-    fun create(name: String, color: Int, parentId: String?) {
-        viewModelScope.launch { groups.save(Tag(name = name, color = color, parentTagId = parentId)) }
+    /** Saves a new group and returns its id. */
+    fun create(name: String, color: Int, parentId: String?): String {
+        val tag = Tag(name = name, color = color, parentTagId = parentId)
+        viewModelScope.launch { groups.save(tag) }
+        return tag.id
     }
 }
 

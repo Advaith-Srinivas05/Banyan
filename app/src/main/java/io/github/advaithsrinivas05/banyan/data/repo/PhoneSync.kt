@@ -146,6 +146,11 @@ constructor(
         if (contacts.allowed() && writer.allowed()) writer.accounts() else emptyList()
     }
 
+    /** Labels of accounts on the phone Banyan can't write to. */
+    suspend fun readOnlyAccounts(): List<String> = withContext(Dispatchers.IO) {
+        if (contacts.allowed()) writer.readOnly() else emptyList()
+    }
+
     /** After [personId] was edited in Banyan: pushes the edit to their contact while writes are on. */
     suspend fun saved(personId: String) = mutex.withLock {
         withContext(Dispatchers.IO) {

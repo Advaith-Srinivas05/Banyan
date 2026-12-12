@@ -98,6 +98,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Interaction
 import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
+import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
@@ -123,6 +124,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellRingIcon
 import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
 import io.github.advaithsrinivas05.banyan.ui.people.PhoneContactsViewModel
@@ -155,7 +157,8 @@ data class ProfileState(
     val connections: List<Connection>,
     val people: List<Person>,
     val links: List<FamilyLink>,
-    val groups: GroupConnections = GroupConnections()
+    val groups: GroupConnections = GroupConnections(),
+    val allGroups: List<Tag> = emptyList()
 )
 
 @HiltViewModel(assistedFactory = PersonViewModel.Factory::class)
@@ -257,7 +260,8 @@ constructor(
                     byId,
                     connections.map { it.other.id }.toSet(),
                     allLinks.filter { it.type == RelationType.NOT_KNOWS }.map { it.personA to it.personB }
-                )
+                ),
+                tags.sortedBy { it.name.lowercase() }
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -291,6 +295,14 @@ constructor(
                 relationships.unlink(id, other, RelationType.NOT_KNOWS)
             }
         }
+    }
+
+    fun createGroup(tag: Tag) {
+        viewModelScope.launch { tagDao.upsert(tag) }
+    }
+
+    fun addToGroups(ids: Set<String>) {
+        viewModelScope.launch { tagDao.addMembers(ids.map { PersonTag(id, it) }) }
     }
 
     fun removeGroupLink(tagId: String) {
@@ -368,6 +380,7 @@ fun PersonScreen(
     var sheetFor by remember { mutableStateOf<Any?>(null) }
     var removing by remember { mutableStateOf<Connection?>(null) }
     var removingGroup by remember { mutableStateOf<Tag?>(null) }
+    var addingGroup by remember { mutableStateOf(false) }
     // 0 About, 1 Connections, 2 Activity.
     var tab by rememberSaveable {
         mutableIntStateOf(if (startActivity || startLogging) 2 else 0)
@@ -468,18 +481,21 @@ fun PersonScreen(
                         border = null
                     )
                 }
-                if (s.tags.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                        s.tags.forEach { tag ->
-                            val detail = d.tags.firstOrNull { it.tagId == tag.id }?.detail
-                            AssistChip(
-                                {},
-                                { Text(listOfNotNull(tag.name, detail).joinToString(": ")) },
-                                colors = AssistChipDefaults.assistChipColors(containerColor = Color(tag.color), labelColor = Color.White),
-                                border = null
-                            )
-                        }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    s.tags.forEach { tag ->
+                        val detail = d.tags.firstOrNull { it.tagId == tag.id }?.detail
+                        AssistChip(
+                            {},
+                            { Text(listOfNotNull(tag.name, detail).joinToString(": ")) },
+                            colors = AssistChipDefaults.assistChipColors(containerColor = Color(tag.color), labelColor = Color.White),
+                            border = null
+                        )
                     }
+                    AssistChip(
+                        { addingGroup = true },
+                        { Text(if (s.tags.isEmpty()) "Add to a group" else "Group") },
+                        leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) }
+                    )
                 }
             }
             SecondaryTabRow(
@@ -754,6 +770,13 @@ fun PersonScreen(
                 if (snackbar.showSnackbar("Log entry deleted.", "Undo", withDismissAction = true) == SnackbarResult.ActionPerformed) undo()
             }
         })
+    }
+    if (addingGroup && s != null) {
+        val mine = s.tags.map { it.id }.toSet()
+        AddToGroupSheet(1, s.allGroups.filter { it.id !in mine }, viewModel::createGroup, { addingGroup = false }) {
+            viewModel.addToGroups(it)
+            addingGroup = false
+        }
     }
     removingGroup?.let { t ->
         AlertDialog(

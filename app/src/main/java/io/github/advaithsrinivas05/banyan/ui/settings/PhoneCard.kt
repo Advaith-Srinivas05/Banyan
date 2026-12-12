@@ -53,6 +53,7 @@ constructor(private val settings: AppSettings, private val sync: PhoneSync, logs
     val save = settings.saveToContacts
     val account = settings.contactsAccount
     val accounts = MutableStateFlow<List<ContactAccount>>(emptyList())
+    val readOnly = MutableStateFlow<List<String>>(emptyList())
 
     /** Turns saving to Contacts on (after Android allowed it) or off. */
     fun setSave(on: Boolean) {
@@ -76,6 +77,7 @@ constructor(private val settings: AppSettings, private val sync: PhoneSync, logs
     fun refresh() {
         viewModelScope.launch {
             accounts.value = sync.contactAccounts()
+            readOnly.value = sync.readOnlyAccounts()
             val chosen = settings.dateSources.value
             val names = if (sync.calendarsAllowed()) {
                 sync.calendars().filter { (c, _) -> "cal:${c.id}" in chosen }.map { it.first.name }
@@ -163,6 +165,7 @@ fun PhoneCard(
     val save by viewModel.save.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
+    val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
     var pickAccount by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableIntStateOf(0) }
@@ -219,8 +222,15 @@ fun PhoneCard(
         }
     }
     if (pickAccount) {
-        val options = accounts.map { it.id to it.label }
-        PickDialog("Account for new people", options, account.orEmpty(), { pickAccount = false }, viewModel::setAccount)
+        val options = accounts.map { PickOption(it.id, it.label, it.detail) } +
+            readOnly.map { PickOption(it, it, "Banyan can't write here", enabled = false) }
+        PickSheet(
+            "Account for new people",
+            options,
+            account.orEmpty(),
+            { pickAccount = false },
+            footer = "People you add in Banyan are saved to Contacts here."
+        ) { viewModel.setAccount(it) }
     }
     if (confirmDelete) {
         AlertDialog(

@@ -111,8 +111,6 @@ fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: S
     val offered by shell.contactsOffered.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(Unit) { shell.problems.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
-    // After the permissions step the app opens on People, where the phonebook now shows.
-    var peopleNext by rememberSaveable { mutableStateOf(false) }
     when (shell.needsMe.collectAsStateWithLifecycle().value) {
         null -> Unit
         true ->
@@ -127,12 +125,9 @@ fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: S
             )
         false ->
             if (!offered) {
-                PermissionsScreen(onDone = { peopleNext = true })
+                PermissionsScreen(onDone = {})
             } else {
-                Tabs(openRoute ?: PeopleRoute.takeIf { peopleNext }) {
-                    peopleNext = false
-                    onRouteOpened()
-                }
+                Tabs(openRoute, onRouteOpened)
             }
     }
 }
@@ -141,10 +136,7 @@ fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: S
 private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     val backStack = rememberNavBackStack(HomeRoute)
     LaunchedEffect(openRoute) {
-        if (openRoute == PeopleRoute) {
-            backStack.selectTab(PeopleRoute)
-            onRouteOpened()
-        } else if (openRoute != null) {
+        if (openRoute != null) {
             backStack.selectTab(HomeRoute)
             backStack.add(openRoute)
             onRouteOpened()
@@ -227,7 +219,8 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     GroupsScreen(
                         onOpenGroup = { open(GroupRoute(it)) },
                         onOpenPerson = { open(PersonRoute(it)) },
-                        onOpenActivity = { open(PersonRoute(it, activity = true)) }
+                        onOpenActivity = { open(PersonRoute(it, activity = true)) },
+                        onAddPeople = { open(AddMembersRoute(it)) }
                     )
                 }
             }

@@ -41,7 +41,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -140,7 +139,8 @@ data class PeopleState(
     val loaded: Boolean = false
 ) {
     val count get() = list.sections.sumOf { it.entries.size }
-    val filtered get() = tagFilter != null || !showPhone
+    val filters get() = listOf(tagFilter != null, !showPhone).count { it }
+    val filtered get() = filters > 0
 }
 
 private data class Filters(val query: String, val searching: Boolean, val tag: String?, val phone: Boolean, val banyanOnly: Boolean)
@@ -192,8 +192,6 @@ constructor(private val people: PersonRepository, tagDao: TagDao, private val sy
 
     fun showPhone(on: Boolean) = filters.update { it.copy(phone = on) }
 
-    fun clearFilter() = filters.update { it.copy(tag = null, phone = true) }
-
     fun contactsAllowed() = sync.turnOnContacts()
 
     /** Adds contact [key] to Banyan, in group [tagId] if given, and starred if [star]. */
@@ -230,7 +228,6 @@ fun PeopleScreen(
             onOpen = onOpen,
             onAdd = { onAdd(state.tagFilter) },
             onFilter = { filtering = true },
-            onClearFilter = viewModel::clearFilter,
             onContact = { contact = it },
             onAskContacts = askContacts
         ),
@@ -255,7 +252,6 @@ class PeopleActions(
     val onOpen: (String) -> Unit,
     val onAdd: () -> Unit,
     val onFilter: () -> Unit,
-    val onClearFilter: () -> Unit,
     val onContact: (Entry.Phone) -> Unit,
     val onAskContacts: () -> Unit
 )
@@ -278,10 +274,6 @@ private sealed interface Block {
         override val key = "header"
     }
 
-    data object Filtered : Block {
-        override val key = "filtered"
-    }
-
     data class You(val me: Person) : Block {
         override val key = "you"
     }
@@ -301,7 +293,6 @@ private sealed interface Block {
 
 private fun blocks(state: PeopleState, pick: Boolean) = buildList {
     if (!state.searching) add(Block.Header)
-    if (state.filtered && !pick) add(Block.Filtered)
     if (!state.searching) state.me?.let { add(Block.You(it)) }
     if (state.list.favourites.isNotEmpty()) add(Block.Letter(STAR, state.list.favourites))
     state.list.sections.forEach { add(Block.Letter(it.letter, it.entries)) }
@@ -322,16 +313,7 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(blocks, key = { it.key }) { b ->
                     when (b) {
-                        Block.Header -> TabTitle("People") { Icons(state.filtered, actions) }
-                        Block.Filtered -> {
-                            val name = state.tags.firstOrNull { it.id == state.tagFilter }?.name ?: "No phone contacts"
-                            AssistChip(
-                                actions.onClearFilter,
-                                { Text("Filtered: $name") },
-                                Modifier.padding(horizontal = 16.dp),
-                                trailingIcon = { Icon(Icons.Default.Clear, "Clear filter", Modifier.size(18.dp)) }
-                            )
-                        }
+                        Block.Header -> TabTitle("People") { Icons(state.filters, actions) }
                         is Block.You -> YouCard(b.me) { actions.onOpen(b.me.id) }
                         is Block.Letter -> LetterCard(b, actions)
                         Block.ContactsOff -> ContactsOffRow(actions.onAskContacts)
@@ -348,7 +330,7 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     border = LocalContrast.current.cardBorder ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     shadowElevation = 3.dp
-                ) { Row { Icons(state.filtered, actions) } }
+                ) { Row { Icons(state.filters, actions) } }
             }
         }
         val letters = blocks.mapIndexedNotNull { i, b -> (b as? Block.Letter)?.let { it.letter to i } }.toMap()
@@ -361,11 +343,13 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
 }
 
 @Composable
-private fun Icons(filtered: Boolean, actions: PeopleActions) {
+private fun Icons(filters: Int, actions: PeopleActions) {
     IconButton(actions.onAdd) { Icon(NewPersonIcon, "Add person") }
     IconButton({ actions.onSearch(true) }) { Icon(Icons.Default.Search, "Search people") }
     IconButton(actions.onFilter) {
-        BadgedBox({ if (filtered) Badge() }) { Icon(FilterIcon, "Filter") }
+        BadgedBox({ if (filters > 0) Badge { Text("$filters") } }) {
+            Icon(FilterIcon, if (filters > 0) "Filter, $filters on" else "Filter")
+        }
     }
 }
 
@@ -494,6 +478,7 @@ private fun LetterStrip(letters: Set<String>, modifier: Modifier, onLetter: (Str
     Box(modifier) {
         Column(
             Modifier
+                .align(Alignment.TopEnd)
                 .width(24.dp)
                 .onSizeChanged { height = it.height.coerceAtLeast(1) }
                 .pointerInput(letters) {
@@ -518,9 +503,11 @@ private fun LetterStrip(letters: Set<String>, modifier: Modifier, onLetter: (Str
         }
         held?.let { l ->
             val density = LocalDensity.current
+            // Pinned to the strip's right edge so the bubble widening the box doesn't shift the letters.
             Box(
                 Modifier
-                    .offset { IntOffset(-with(density) { 72.dp.roundToPx() }, (y - with(density) { 28.dp.toPx() }).toInt()) }
+                    .align(Alignment.TopEnd)
+                    .offset { IntOffset(-with(density) { 40.dp.roundToPx() }, (y - with(density) { 28.dp.toPx() }).toInt()) }
                     .size(56.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.tertiary),

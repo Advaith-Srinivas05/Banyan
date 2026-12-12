@@ -109,7 +109,8 @@ import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.person.open
 import io.github.advaithsrinivas05.banyan.ui.photo.CropDialog
 import io.github.advaithsrinivas05.banyan.ui.settings.LockIcon
-import io.github.advaithsrinivas05.banyan.ui.settings.PickDialog
+import io.github.advaithsrinivas05.banyan.ui.settings.PickOption
+import io.github.advaithsrinivas05.banyan.ui.settings.PickSheet
 import io.github.advaithsrinivas05.banyan.ui.settings.SyncIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
@@ -418,8 +419,8 @@ private fun SaveToPhoneCard(viewModel: EditPersonViewModel) {
         }
     }
     if (picking) {
-        val options = viewModel.accounts.map { it.id to it.label }
-        PickDialog("Account", options, viewModel.account.orEmpty(), { picking = false }, { viewModel.account = it })
+        val options = viewModel.accounts.map { PickOption(it.id, it.label, it.detail) }
+        PickSheet("Account", options, viewModel.account.orEmpty(), { picking = false }) { viewModel.account = it }
     }
 }
 

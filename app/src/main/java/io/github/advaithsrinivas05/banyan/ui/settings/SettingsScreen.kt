@@ -1,25 +1,28 @@
 package io.github.advaithsrinivas05.banyan.ui.settings
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.SnackbarHost
@@ -40,8 +43,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -62,10 +65,12 @@ import io.github.advaithsrinivas05.banyan.data.repo.ReadResult
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.ReminderOptionsRoute
+import io.github.advaithsrinivas05.banyan.ui.theme.Espresso
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import javax.inject.Inject
@@ -218,10 +223,12 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
         }
     }
     if (pickTheme) {
-        PickDialog("Theme", ThemeMode.entries.map { it to it.label }, themeMode, { pickTheme = false }, viewModel::setThemeMode)
+        val options = ThemeMode.entries.map { PickOption(it, it.label, it.detail) { ThemeSwatch(it) } }
+        PickSheet("Theme", options, themeMode, { pickTheme = false }) { viewModel.setThemeMode(it) }
     }
     if (pickLines) {
-        PickDialog("Tree lines", TreeLines.entries.map { it to it.label }, treeLines, { pickLines = false }, viewModel::setTreeLines)
+        val options = TreeLines.entries.map { PickOption(it, it.label) { LinesPreview(it) } }
+        PickSheet("Tree lines", options, treeLines, { pickLines = false }) { viewModel.setTreeLines(it) }
     }
     if (confirmSample) {
         AlertDialog(
@@ -242,30 +249,29 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
 @Composable
 private fun Version() = SettingsGroup("About") { SettingRow("Version", BuildConfig.VERSION_NAME) }
 
+private val ThemeMode.detail get() = if (this == ThemeMode.SYSTEM) "Light by day, dark at night" else null
+
+/** The page and brand colours of [mode]; following the system shows light beside dark. */
 @Composable
-internal fun <T> PickDialog(title: String, options: List<Pair<T, String>>, current: T, onDismiss: () -> Unit, onPick: (T) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                options.forEach { (option, label) ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .selectable(option == current, role = Role.RadioButton) {
-                                onPick(option)
-                                onDismiss()
-                            }.padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(option == current, null)
-                        Text(label, Modifier.padding(start = 16.dp))
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } }
-    )
+private fun ThemeSwatch(mode: ThemeMode) {
+    val light = Espresso.light
+    val dark = Espresso.dark
+    val (a, b) = when (mode) {
+        ThemeMode.SYSTEM -> light.scheme.background to dark.brand.container
+        ThemeMode.LIGHT -> light.scheme.background to light.brand.container
+        ThemeMode.DARK -> dark.scheme.background to dark.brand.container
+    }
+    val shape = RoundedCornerShape(8.dp)
+    Row(Modifier.size(56.dp, 40.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
+        Box(Modifier.weight(1f).fillMaxHeight().background(a))
+        Box(Modifier.weight(1f).fillMaxHeight().background(b))
+    }
 }
+
+private val CurvedLinesIcon = strokeIcon("Curved", "M12 3v5c0 5-7 3-7 10M12 8c0 5 7 3 7 10")
+
+@Composable
+private fun LinesPreview(lines: TreeLines) = Box(
+    Modifier.size(56.dp, 40.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+    contentAlignment = Alignment.Center
+) { Icon(if (lines == TreeLines.CURVED) CurvedLinesIcon else TreeLinesIcon, null, tint = MaterialTheme.colorScheme.primary) }
