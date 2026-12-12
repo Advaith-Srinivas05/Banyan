@@ -76,7 +76,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -106,8 +105,10 @@ import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.MatchIndex
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
+import io.github.advaithsrinivas05.banyan.ui.common.BarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.ComingLater
 import io.github.advaithsrinivas05.banyan.ui.common.ContactAvatar
+import io.github.advaithsrinivas05.banyan.ui.common.FloatingBar
 import io.github.advaithsrinivas05.banyan.ui.common.LocalBarHidden
 import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
@@ -468,7 +469,7 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
                 FloatingPill { if (selecting) SelectIcons(state.filters, actions) else Icons(state.filters, actions) }
             }
         }
-        if (selecting) PickedBar(actions, Modifier.align(Alignment.BottomCenter))
+        if (selecting) PickedBar(actions, state.selected.isNotEmpty(), Modifier.align(Alignment.BottomCenter))
         val letters = blocks.mapIndexedNotNull { i, b -> (b as? Block.Letter)?.let { it.letter to i } }.toMap()
         if (!state.searching && state.count >= 30) {
             LetterStrip(letters.keys, Modifier.align(Alignment.CenterEnd)) { l ->
@@ -560,30 +561,12 @@ private fun Pick(on: Boolean, size: Dp) {
 
 /** What select mode can do with the picked people, floating over the list. */
 @Composable
-private fun PickedBar(actions: PeopleActions, modifier: Modifier) {
-    Surface(
-        modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = LocalContrast.current.cardBorder,
-        shadowElevation = 6.dp
-    ) {
-        Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            BarAction(painterResource(R.drawable.ic_nav_groups), "Add to group", actions.onGroupPicked)
-            BarAction(rememberVectorPainter(StarIcon), "Favourite", actions.onStarPicked)
-            BarAction(rememberVectorPainter(Icons.Default.Delete), "Delete", actions.onDeletePicked, MaterialTheme.colorScheme.error)
-        }
-    }
-}
-
-@Composable
-private fun BarAction(icon: Painter, label: String, onClick: () -> Unit, color: Color = MaterialTheme.colorScheme.onSurface) {
-    Column(
-        Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(icon, null, tint = color)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = color)
+private fun PickedBar(actions: PeopleActions, any: Boolean, modifier: Modifier) {
+    FloatingBar(modifier) {
+        BarIcon(painterResource(R.drawable.ic_nav_groups), "Add to group", actions.onGroupPicked, enabled = any)
+        BarIcon(rememberVectorPainter(StarIcon), "Favourite", actions.onStarPicked, enabled = any)
+        val delete = rememberVectorPainter(Icons.Default.Delete)
+        BarIcon(delete, "Delete", actions.onDeletePicked, enabled = any, tint = MaterialTheme.colorScheme.error)
     }
 }
 

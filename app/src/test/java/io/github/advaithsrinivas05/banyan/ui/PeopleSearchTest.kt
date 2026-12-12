@@ -120,7 +120,7 @@ class PeopleSearchTest {
         composeRule.onNodeWithText("Zoya").performClick()
         assertEquals(listOf("Rahul", "Zoya"), picked)
         assertEquals(null, opened)
-        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.onNodeWithContentDescription("Delete").performClick()
         assertEquals(true, deleting)
         // Unpicking everyone stays in select mode until it's cancelled.
         state.value = state.value.copy(selected = emptySet(), selectMode = true)

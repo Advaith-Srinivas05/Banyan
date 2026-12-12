@@ -3,8 +3,9 @@ package io.github.advaithsrinivas05.banyan.ui.nav
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,13 +13,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -29,12 +26,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -55,6 +50,7 @@ import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.ui.common.LocalBarHidden
+import io.github.advaithsrinivas05.banyan.ui.common.TabBar
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonScreen
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.groups.AddMembersScreen
@@ -72,9 +68,7 @@ import io.github.advaithsrinivas05.banyan.ui.phone.DatesToMatchScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.PermissionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.ReminderOptionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
-import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
-import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.touch.OverdueScreen
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeScreen
 import javax.inject.Inject
@@ -175,12 +169,16 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     }
 
     // Each tab brings its own bottom bar, so a back-swipe preview of a tab shows it too. Tabs draw their own headers.
+    // The bottom of the stack is always a tab. Every bar draws its highlight from this one position, so the
+    // outgoing and incoming bars of a tab switch agree while they crossfade.
+    val tab = TABS.indexOf(backStack.first()).coerceAtLeast(0)
+    val highlight = animateFloatAsState(tab.toFloat(), spring(stiffness = 800f), label = "tab")
     val barHidden = remember { mutableStateOf(false) }
 
     @Composable
-    fun TabFrame(tab: NavKey, content: @Composable () -> Unit) = CompositionLocalProvider(LocalBarHidden provides barHidden) {
+    fun TabFrame(content: @Composable () -> Unit) = CompositionLocalProvider(LocalBarHidden provides barHidden) {
         Scaffold(
-            bottomBar = { if (!barHidden.value) BottomBar(tab) { backStack.selectTab(it) } },
+            bottomBar = { if (!barHidden.value) BottomBar(tab, { highlight.value }) { backStack.selectTab(TABS[it]) } },
             contentWindowInsets = WindowInsets(0)
         ) { padding -> Box(Modifier.padding(padding)) { content() } }
     }
@@ -197,7 +195,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
         entryProvider =
         entryProvider {
             entry<HomeRoute> {
-                TabFrame(HomeRoute) {
+                TabFrame {
                     HomeScreen(
                         onOpenPerson = { open(PersonRoute(it)) },
                         onSeeOverdue = { open(OverdueRoute) },
@@ -207,7 +205,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                 }
             }
             entry<TreeRoute> {
-                TabFrame(TreeRoute) {
+                TabFrame {
                     TreeScreen(
                         onOpenPerson = { open(PersonRoute(it)) },
                         onNewPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) },
@@ -221,7 +219,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                 }
             }
             entry<GroupsRoute> {
-                TabFrame(GroupsRoute) {
+                TabFrame {
                     GroupsScreen(
                         onOpenGroup = { open(GroupRoute(it)) },
                         onOpenPerson = { open(PersonRoute(it)) },
@@ -247,7 +245,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                 )
             }
             entry<PeopleRoute> {
-                TabFrame(PeopleRoute) {
+                TabFrame {
                     PeopleScreen(
                         onOpen = { open(PersonRoute(it)) },
                         onAdd = { open(EditPersonRoute(tagId = it)) }
@@ -271,7 +269,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
             entry<UpcomingRoute> { UpcomingScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<OverdueRoute> { OverdueScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<SettingsRoute> {
-                TabFrame(SettingsRoute) { SettingsScreen(onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
+                TabFrame { SettingsScreen(onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
             }
             entry<ReminderOptionsRoute> { ReminderOptionsScreen(onBack = back) }
             entry<CalendarsRoute> { CalendarsScreen(onBack = back) }
@@ -307,30 +305,17 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     )
 }
 
+private val TABS = listOf(HomeRoute, TreeRoute, GroupsRoute, PeopleRoute, SettingsRoute)
+
 @Composable
-private fun BottomBar(current: NavKey, onSelect: (NavKey) -> Unit) {
-    val items: List<Triple<NavKey, String, Painter>> =
+private fun BottomBar(selected: Int, highlight: () -> Float, onSelect: (Int) -> Unit) {
+    val items =
         listOf(
-            Triple(HomeRoute, "Home", rememberVectorPainter(Icons.Default.Home)),
-            Triple(TreeRoute, "Tree", painterResource(R.drawable.ic_nav_tree)),
-            Triple(GroupsRoute, "Groups", painterResource(R.drawable.ic_nav_groups)),
-            Triple(PeopleRoute, "People", rememberVectorPainter(Icons.Default.Person)),
-            Triple(SettingsRoute, "Settings", rememberVectorPainter(Icons.Default.Settings))
+            "Home" to rememberVectorPainter(Icons.Default.Home),
+            "Tree" to painterResource(R.drawable.ic_nav_tree),
+            "Groups" to painterResource(R.drawable.ic_nav_groups),
+            "People" to rememberVectorPainter(Icons.Default.Person),
+            "Settings" to rememberVectorPainter(Icons.Default.Settings)
         )
-    val bar = LocalContrast.current.bar ?: MaterialTheme.colorScheme.surfaceContainerHigh
-    Surface(color = bar, shadowElevation = 8.dp) {
-        Column {
-            BarEdge()
-            NavigationBar(containerColor = bar, tonalElevation = 0.dp) {
-                items.forEach { (route, label, icon) ->
-                    NavigationBarItem(
-                        selected = current == route,
-                        onClick = { onSelect(route) },
-                        icon = { Icon(icon, null) },
-                        label = { Text(label) }
-                    )
-                }
-            }
-        }
-    }
+    TabBar(items, selected, highlight, onSelect)
 }

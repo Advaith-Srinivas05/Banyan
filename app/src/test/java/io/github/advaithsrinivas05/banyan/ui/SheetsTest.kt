@@ -1,12 +1,17 @@
 package io.github.advaithsrinivas05.banyan.ui
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import io.github.advaithsrinivas05.banyan.data.db.Tag
+import io.github.advaithsrinivas05.banyan.ui.common.TabBar
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleActions
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleContent
@@ -69,5 +74,22 @@ class SheetsTest {
             BanyanTheme { PeopleContent(PeopleState(tagFilter = "t", showPhone = false, loaded = true), actions) }
         }
         composeRule.onNodeWithContentDescription("Filter, 2 on").assertExists()
+    }
+
+    @Test
+    fun everyTabGetsAnEqualShareOfTheTabBar() {
+        val tabs = listOf("Home", "Tree", "Groups", "People", "Settings")
+        var opened: Int? = null
+        composeRule.setContent {
+            BanyanTheme {
+                val icon = rememberVectorPainter(Icons.Default.Home)
+                TabBar(tabs.map { it to icon }, selected = 3, position = { 3f }, onSelect = { opened = it })
+            }
+        }
+        val widths = tabs.map { composeRule.onNodeWithContentDescription(it).fetchSemanticsNode().size.width }
+        assertTrue(widths.toString(), widths.min() > 0 && widths.max() - widths.min() <= 1)
+        composeRule.onNodeWithContentDescription("People").assertIsSelected()
+        composeRule.onNodeWithContentDescription("Groups").performClick()
+        assertEquals(2, opened)
     }
 }
