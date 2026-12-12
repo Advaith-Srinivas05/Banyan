@@ -11,6 +11,15 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class ThemeMode(val label: String) { SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark") }
 
+/** The colour themes; each has a light and a dark mode. */
+enum class ThemeColors(val label: String, val detail: String) {
+    ESPRESSO("Espresso", "Coffee browns, Banyan's own"),
+    FOREST("Forest", "Moss and pine greens"),
+    OCEAN("Ocean", "Harbour blues"),
+    SUNSET("Sunset", "Burnt orange and plum"),
+    MATERIAL_YOU("Material You", "Colours from your wallpaper")
+}
+
 enum class TreeLines(val label: String) { CURVED("Curved"), SQUARE("Square") }
 
 enum class NotifyStyle(val label: String, val detail: String) {
@@ -31,6 +40,27 @@ constructor(@ApplicationContext context: Context) {
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit { putString(THEME, mode.name) }
         theme.value = mode
+    }
+
+    private val colorsFlow = MutableStateFlow(
+        ThemeColors.entries.firstOrNull { it.name == prefs.getString(THEME_COLORS, null) } ?: ThemeColors.ESPRESSO
+    )
+
+    val themeColors: StateFlow<ThemeColors> = colorsFlow
+
+    fun setThemeColors(colors: ThemeColors) {
+        prefs.edit { putString(THEME_COLORS, colors.name) }
+        colorsFlow.value = colors
+    }
+
+    private val blackFlow = MutableStateFlow(prefs.getBoolean(PURE_BLACK, false))
+
+    /** Whether dark mode uses true black, for OLED screens. */
+    val pureBlack: StateFlow<Boolean> = blackFlow
+
+    fun setPureBlack(on: Boolean) {
+        prefs.edit { putBoolean(PURE_BLACK, on) }
+        blackFlow.value = on
     }
 
     private val lines = MutableStateFlow(TreeLines.entries.firstOrNull { it.name == prefs.getString(TREE_LINES, null) } ?: TreeLines.CURVED)
@@ -205,6 +235,8 @@ constructor(@ApplicationContext context: Context) {
         const val CONTACT_BIRTHDAYS = "contacts"
 
         private const val THEME = "theme"
+        private const val THEME_COLORS = "theme_colors"
+        private const val PURE_BLACK = "pure_black"
         private const val TREE_LINES = "tree_lines"
         private const val KEEP_IN_TOUCH = "keep_in_touch_reminders"
         private const val GROUPS_MAP = "groups_map"

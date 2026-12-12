@@ -24,6 +24,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object ReminderOptionsRoute : NavKey
 
+@Serializable data object PermissionStatusRoute : NavKey
+
 /** [tagId] is the group the import screen starts with. */
 
 @Serializable data object CalendarsRoute : NavKey

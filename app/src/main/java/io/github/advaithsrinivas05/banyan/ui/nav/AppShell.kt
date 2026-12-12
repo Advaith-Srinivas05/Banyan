@@ -70,6 +70,7 @@ import io.github.advaithsrinivas05.banyan.ui.person.PersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.phone.CalendarsScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.DatesToMatchScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.PermissionsScreen
+import io.github.advaithsrinivas05.banyan.ui.settings.PermissionStatusScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.ReminderOptionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
@@ -277,6 +278,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
             }
             entry<ReminderOptionsRoute> { ReminderOptionsScreen(onBack = back) }
             entry<CalendarsRoute> { CalendarsScreen(onBack = back) }
+            entry<PermissionStatusRoute> { PermissionStatusScreen(onBack = back) }
             entry<DatesToMatchRoute> { DatesToMatchScreen(onBack = back) }
             entry<PersonRoute> { key ->
                 PersonScreen(

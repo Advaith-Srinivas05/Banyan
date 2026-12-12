@@ -45,10 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
@@ -57,11 +59,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.BuildConfig
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.SampleFamily
+import io.github.advaithsrinivas05.banyan.data.ThemeColors
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
 import io.github.advaithsrinivas05.banyan.data.TreeLines
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.ReadResult
+import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
@@ -69,9 +73,11 @@ import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.PermissionStatusRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.ReminderOptionsRoute
-import io.github.advaithsrinivas05.banyan.ui.theme.Espresso
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
+import io.github.advaithsrinivas05.banyan.ui.theme.materialYouAvailable
+import io.github.advaithsrinivas05.banyan.ui.theme.paletteFor
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -86,9 +92,12 @@ constructor(
     people: PersonRepository,
     private val sample: SampleFamily,
     private val settings: AppSettings,
-    private val phoneSync: PhoneSync
+    private val phoneSync: PhoneSync,
+    logs: PhoneLogReader
 ) : ViewModel() {
     val themeMode = settings.themeMode
+    val themeColors = settings.themeColors
+    val pureBlack = settings.pureBlack
     val treeLines = settings.treeLines
 
     val keepInTouch = settings.keepInTouchReminders
@@ -110,7 +119,13 @@ constructor(
 
     fun setThemeMode(mode: ThemeMode) = settings.setThemeMode(mode)
 
+    fun setThemeColors(colors: ThemeColors) = settings.setThemeColors(colors)
+
+    fun setPureBlack(on: Boolean) = settings.setPureBlack(on)
+
     fun setTreeLines(style: TreeLines) = settings.setTreeLines(style)
+
+    val grants = grants(logs.available)
 
     val me = people.me().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -136,6 +151,9 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
     var confirmSample by remember { mutableStateOf(false) }
     var pickTheme by remember { mutableStateOf(false) }
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    var pickColors by remember { mutableStateOf(false) }
+    val themeColors by viewModel.themeColors.collectAsStateWithLifecycle()
+    val pureBlack by viewModel.pureBlack.collectAsStateWithLifecycle()
     var pickLines by remember { mutableStateOf(false) }
     val treeLines by viewModel.treeLines.collectAsStateWithLifecycle()
     // 0 General, 1 Debug; release builds have no tabs.
@@ -203,7 +221,13 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
                 }
             }
             SettingsGroup("Look") {
-                ClickRow("Theme", themeMode.label, SunIcon) { pickTheme = true }
+                ClickRow("Colours", themeColors.label, PaletteIcon) { pickColors = true }
+                ClickRow("Light or dark", themeMode.label, SunIcon) { pickTheme = true }
+                if (themeMode != ThemeMode.LIGHT) {
+                    SwitchRow("Pure black", "Black pages in dark mode. Saves battery on OLED screens.", pureBlack, MoonIcon) {
+                        viewModel.setPureBlack(it)
+                    }
+                }
                 ClickRow("Tree lines", treeLines.label, TreeLinesIcon) { pickLines = true }
             }
             RemindersCard(viewModel) { onOpen(ReminderOptionsRoute) }
@@ -219,12 +243,20 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
                     }
                 }
             )
+            PrivacyCard(viewModel.grants) { onOpen(PermissionStatusRoute) }
             if (!BuildConfig.DEBUG) Version()
         }
     }
+    if (pickColors) {
+        val options = ThemeColors.entries.map {
+            val available = it != ThemeColors.MATERIAL_YOU || materialYouAvailable()
+            PickOption(it, it.label, if (available) it.detail else "Needs Android 12 or later", available) { ColoursSwatch(it) }
+        }
+        PickSheet("Colours", options, themeColors, { pickColors = false }) { viewModel.setThemeColors(it) }
+    }
     if (pickTheme) {
-        val options = ThemeMode.entries.map { PickOption(it, it.label, it.detail) { ThemeSwatch(it) } }
-        PickSheet("Theme", options, themeMode, { pickTheme = false }) { viewModel.setThemeMode(it) }
+        val options = ThemeMode.entries.map { PickOption(it, it.label, it.detail) { ThemeSwatch(it, themeColors) } }
+        PickSheet("Light or dark", options, themeMode, { pickTheme = false }) { viewModel.setThemeMode(it) }
     }
     if (pickLines) {
         val options = TreeLines.entries.map { PickOption(it, it.label) { LinesPreview(it) } }
@@ -246,25 +278,50 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
     }
 }
 
+/** App lock and what Android lets Banyan use. */
+@Composable
+private fun PrivacyCard(grants: List<Grant>, onPermissions: () -> Unit) {
+    val context = LocalContext.current
+    var allowed by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        allowed = grants.count { it.allowed(context) }
+        onPauseOrDispose {}
+    }
+    SettingsGroup("Privacy") {
+        ClickRow("Permissions", "$allowed of ${grants.size} allowed", LockIcon, onClick = onPermissions)
+    }
+}
+
 @Composable
 private fun Version() = SettingsGroup("About") { SettingRow("Version", BuildConfig.VERSION_NAME) }
 
 private val ThemeMode.detail get() = if (this == ThemeMode.SYSTEM) "Light by day, dark at night" else null
 
-/** The page and brand colours of [mode]; following the system shows light beside dark. */
+/** The page and brand colours of [mode] in [colors]; following the system shows light beside dark. */
 @Composable
-private fun ThemeSwatch(mode: ThemeMode) {
-    val light = Espresso.light
-    val dark = Espresso.dark
-    val (a, b) = when (mode) {
-        ThemeMode.SYSTEM -> light.scheme.background to dark.brand.container
-        ThemeMode.LIGHT -> light.scheme.background to light.brand.container
-        ThemeMode.DARK -> dark.scheme.background to dark.brand.container
+private fun ThemeSwatch(mode: ThemeMode, colors: ThemeColors) {
+    val palette = paletteFor(colors)
+    val light = palette.light
+    val dark = palette.dark
+    when (mode) {
+        ThemeMode.SYSTEM -> Swatch(listOf(light.scheme.background, dark.brand.container))
+        ThemeMode.LIGHT -> Swatch(listOf(light.scheme.background, light.brand.container))
+        ThemeMode.DARK -> Swatch(listOf(dark.scheme.background, dark.brand.container))
     }
+}
+
+/** [colors] at a glance: the light page, the brand band and the dark mode's accent fill. */
+@Composable
+private fun ColoursSwatch(colors: ThemeColors) {
+    val palette = paletteFor(colors)
+    Swatch(listOf(palette.light.scheme.background, palette.light.brand.container, palette.dark.contrast.accentFill))
+}
+
+@Composable
+private fun Swatch(stripes: List<Color>) {
     val shape = RoundedCornerShape(8.dp)
     Row(Modifier.size(56.dp, 40.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
-        Box(Modifier.weight(1f).fillMaxHeight().background(a))
-        Box(Modifier.weight(1f).fillMaxHeight().background(b))
+        stripes.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(it)) }
     }
 }
 

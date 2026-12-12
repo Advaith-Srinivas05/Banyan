@@ -49,6 +49,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openRoute = intent.route()
         setContent {
             val mode by settings.themeMode.collectAsStateWithLifecycle()
+            val colors by settings.themeColors.collectAsStateWithLifecycle()
+            val black by settings.pureBlack.collectAsStateWithLifecycle()
             val dark =
                 when (mode) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -63,7 +65,7 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose {}
             }
-            BanyanTheme(darkTheme = dark) {
+            BanyanTheme(darkTheme = dark, colors = colors, pureBlack = black) {
                 // The window colour shows before the first frame and comes from the phone's dark mode; match the theme.
                 val page = MaterialTheme.colorScheme.background
                 LaunchedEffect(page) { window.setBackgroundDrawable(ColorDrawable(page.toArgb())) }

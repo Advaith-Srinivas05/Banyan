@@ -40,6 +40,11 @@ val SunIcon = strokeIcon(
     "Theme",
     "M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"
 )
+val PaletteIcon = strokeIcon(
+    "Colours",
+    "M12 3a9 9 0 0 0 0 18c1.1 0 1.6-.8 1.3-1.7c-.4-1.1.3-2.3 1.5-2.3H17a4 4 0 0 0 4-4c0-5-4-10-9-10M8 10.5h.01M12 7.5h.01M16 10.5h.01"
+)
+val MoonIcon = strokeIcon("Pure black", "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5")
 val TreeLinesIcon = strokeIcon("Tree lines", "M12 3v6M5 15V9h14v6M5 15v3M19 15v3")
 val CalendarIcon = strokeIcon("Calendar", "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4")
 val ClockIcon = strokeIcon("Keep in touch", "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 7v5l3 2")

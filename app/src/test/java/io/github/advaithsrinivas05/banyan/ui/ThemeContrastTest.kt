@@ -1,0 +1,55 @@
+package io.github.advaithsrinivas05.banyan.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import io.github.advaithsrinivas05.banyan.ui.theme.Espresso
+import io.github.advaithsrinivas05.banyan.ui.theme.Forest
+import io.github.advaithsrinivas05.banyan.ui.theme.Ocean
+import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
+import io.github.advaithsrinivas05.banyan.ui.theme.Sunset
+import io.github.advaithsrinivas05.banyan.ui.theme.pureBlack
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Every built-in palette keeps text readable (WCAG AA: 4.5 for text, 3 for large text and icons). */
+class ThemeContrastTest {
+    private fun ratio(a: Color, b: Color): Double {
+        val (hi, lo) = listOf(a.luminance() + 0.05, b.luminance() + 0.05).sortedDescending()
+        return hi / lo
+    }
+
+    private val modes = listOf("Espresso" to Espresso, "Forest" to Forest, "Ocean" to Ocean, "Sunset" to Sunset).flatMap { (name, p) ->
+        listOf("$name light" to p.light, "$name dark" to p.dark, "$name black" to p.dark.pureBlack())
+    }
+
+    private val failures = mutableListOf<String>()
+
+    private fun check(what: String, min: Double, pick: PaletteMode.() -> Pair<Color, Color>) {
+        modes.forEach { (name, mode) ->
+            val (a, b) = mode.pick()
+            ratio(a, b).takeIf { it < min }?.let { failures += "$what, $name: %.2f".format(it) }
+        }
+    }
+
+    @Test
+    fun text() {
+        check("text on page", 4.5) { scheme.onBackground to scheme.background }
+        check("muted on page", 4.5) { scheme.onSurfaceVariant to scheme.background }
+        check("muted on card", 4.5) { scheme.onSurfaceVariant to scheme.surfaceContainerLow }
+        check("accent text on page", 4.5) { scheme.primary to scheme.background }
+        check("accent text on card", 4.5) { scheme.primary to scheme.surfaceContainerLow }
+        check("error on card", 4.5) { scheme.error to scheme.surfaceContainerLow }
+        check("selected text", 4.5) { scheme.onSecondaryContainer to scheme.secondaryContainer }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun fillsAndBrand() {
+        check("text on accent fill", 4.5) { contrast.onAccentFill to contrast.accentFill }
+        check("brand text", 4.5) { brand.content to brand.container }
+        check("brand muted", 3.0) { brand.muted to brand.container }
+        check("initials on avatar", 3.0) { scheme.onSecondary to scheme.secondary }
+        check("highlight on card", 3.0) { scheme.tertiary to scheme.surfaceContainerLow }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+}
