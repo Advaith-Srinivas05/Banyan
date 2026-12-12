@@ -10,16 +10,19 @@ import java.text.Normalizer
 sealed interface Entry {
     val name: String
     val key: String
+    val starred: Boolean
 
     data class Banyan(val row: PersonRow) : Entry {
         override val name get() = row.person.displayName
         override val key get() = row.person.id
+        override val starred get() = row.person.starred
     }
 
     /** [mightBe] is the Banyan person this contact looks like by name, shown in search and Favourites. */
     data class Phone(val contact: ContactRow, val mightBe: Person? = null) : Entry {
         override val name get() = contact.name
         override val key get() = CONTACT_PREFIX + contact.key
+        override val starred get() = contact.starred
     }
 }
 
@@ -82,3 +85,10 @@ fun searchContacts(contacts: List<ContactRow>, query: String): List<ContactRow> 
         it.name.contains(q, true) || (digits.length >= 3 && it.number?.filter(Char::isDigit)?.contains(digits) == true)
     }
 }
+
+/** Everyone [list] shows who can be picked in select mode: all but you. */
+fun pickable(list: PeopleList): List<Entry> =
+    (list.favourites + list.sections.flatMap { it.entries }).distinctBy { it.key }.filterNot { it is Entry.Banyan && it.row.person.isMe }
+
+/** Favourite in select mode stars everyone picked, unless they all are already; then it unstars them. */
+fun starsPicked(picked: Collection<Entry>) = !picked.all { it.starred }

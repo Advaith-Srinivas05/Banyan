@@ -6,8 +6,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -29,12 +32,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
@@ -49,7 +56,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -62,18 +71,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -81,7 +96,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.advaithsrinivas05.banyan.R
+import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
@@ -90,10 +108,13 @@ import io.github.advaithsrinivas05.banyan.domain.MatchIndex
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.ComingLater
 import io.github.advaithsrinivas05.banyan.ui.common.ContactAvatar
+import io.github.advaithsrinivas05.banyan.ui.common.LocalBarHidden
+import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import javax.inject.Inject
@@ -122,8 +143,12 @@ data class PeopleState(
     val me: Person? = null,
     val list: PeopleList = PeopleList(emptyList(), emptyList()),
     val contactsOn: Boolean = false,
-    val loaded: Boolean = false
+    val loaded: Boolean = false,
+    val selected: Set<String> = emptySet(),
+    val allSelected: Boolean = false,
+    val selectMode: Boolean = false
 ) {
+    val selecting get() = selectMode || selected.isNotEmpty()
     val count get() = list.sections.sumOf { it.entries.size }
     val filters get() = listOf(tagFilter != null, !showPhone).count { it }
     val filtered get() = filters > 0
@@ -135,7 +160,16 @@ private data class Filters(val query: String, val searching: Boolean, val tag: S
 @HiltViewModel
 class PeopleViewModel
 @Inject
-constructor(private val people: PersonRepository, tagDao: TagDao, private val sync: PhoneSync) : ViewModel() {
+constructor(
+    private val people: PersonRepository,
+    private val tagDao: TagDao,
+    private val sync: PhoneSync,
+    private val photos: PhotoStore
+) : ViewModel() {
+    // Picked rows, kept as they were when picked so a filter or search that hides them doesn't drop them. Null outside
+    // select mode, which stays on with nobody picked until it's cancelled.
+    private val picked = MutableStateFlow<Map<String, Entry>?>(null)
+
     private val filters = MutableStateFlow(Filters("", searching = false, tag = null, phone = true, banyanOnly = false))
 
     private val results = filters.map { it.query to it.tag }.distinctUntilChanged().flatMapLatest { (q, t) -> people.search(q, t) }
@@ -158,13 +192,27 @@ constructor(private val people: PersonRepository, tagDao: TagDao, private val sy
     }
 
     val state =
-        combine(filters, rows, phonebook, people.me()) { f, (tags, found), book, me ->
+        combine(filters, rows, phonebook, people.me(), picked) { f, (tags, found), book, me, sel ->
             val (contacts, linked, looks) = book
             val on = sync.contactsOn()
             val phone = f.phone && f.tag == null && !f.banyanOnly
             val shown = if (phone) searchContacts(contacts, if (f.searching) f.query else "") else emptyList()
             val list = peopleList(found, shown, linked, looks, f.searching, phone)
-            PeopleState(f.query, f.searching, f.tag, f.phone, tags, me, list, on, loaded = true)
+            val all = pickable(list).map { it.key }
+            PeopleState(
+                f.query,
+                f.searching,
+                f.tag,
+                f.phone,
+                tags,
+                me,
+                list,
+                on,
+                loaded = true,
+                selected = sel?.keys.orEmpty(),
+                allSelected = all.isNotEmpty() && sel.orEmpty().keys.containsAll(all),
+                selectMode = sel != null
+            )
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleState())
 
     fun setQuery(q: String) = filters.update { it.copy(query = q) }
@@ -179,6 +227,73 @@ constructor(private val people: PersonRepository, tagDao: TagDao, private val sy
     fun showPhone(on: Boolean) = filters.update { it.copy(phone = on) }
 
     fun contactsAllowed() = sync.turnOnContacts()
+
+    fun toggle(e: Entry) = picked.update {
+        val sel = it.orEmpty()
+        if (e.key in sel) sel - e.key else sel + (e.key to e)
+    }
+
+    /** Picks everyone shown, or nobody when everyone shown is already picked. */
+    fun toggleAll() {
+        val shown = pickable(state.value.list)
+        picked.update {
+            val sel = it.orEmpty()
+            if (shown.all { e -> e.key in sel }) sel - shown.map { e -> e.key }.toSet() else sel + shown.associateBy { e -> e.key }
+        }
+    }
+
+    fun clearSelection() = picked.update { null }
+
+    /** Whether Android must first let Banyan change contacts before starring or deleting what's picked. */
+    fun needsWrite() = sync.contactsOn() && !sync.canChangeContacts()
+
+    fun createGroup(tag: Tag) {
+        viewModelScope.launch { tagDao.upsert(tag) }
+    }
+
+    /** Adds everyone picked to [groups]; phone contacts are saved into Banyan first. */
+    fun addPickedTo(groups: Set<String>) = act { all ->
+        val ids = all.mapNotNull { e ->
+            when (e) {
+                is Entry.Banyan -> e.row.person.id
+                is Entry.Phone -> sync.importContact(e.contact.key, null, null)
+            }
+        }
+        groups.forEach { g -> tagDao.addMembers(ids.map { PersonTag(it, g) }) }
+    }
+
+    fun starPicked() = act { all ->
+        val on = starsPicked(all)
+        all.forEach { e ->
+            when (e) {
+                is Entry.Banyan -> {
+                    people.setStarred(e.row.person.id, on)
+                    sync.star(e.row.person.id, on)
+                }
+                is Entry.Phone -> sync.starContact(e.contact.key, on)
+            }
+        }
+    }
+
+    /** Deletes everyone picked from Banyan and from the phone's Contacts. */
+    fun deletePicked() = act { all ->
+        all.forEach { e ->
+            when (e) {
+                is Entry.Banyan -> {
+                    sync.deleting(e.row.person.id)
+                    people.delete(e.row.person.id)
+                    photos.delete(e.row.person.photoPath)
+                }
+                is Entry.Phone -> sync.deleteContact(e.contact.key)
+            }
+        }
+    }
+
+    private fun act(block: suspend (Collection<Entry>) -> Unit) {
+        val all = picked.value.orEmpty().values
+        picked.value = null
+        viewModelScope.launch { block(all) }
+    }
 }
 
 /** The People tab, or full-screen search for picking someone on the tree when [onBack] is set. */
@@ -193,6 +308,25 @@ fun PeopleScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val askContacts = rememberPermissionAsk(Manifest.permission.READ_CONTACTS) { if (it) viewModel.contactsAllowed() }
     var filtering by remember { mutableStateOf(false) }
+    var grouping by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    // Starring or deleting phone contacts needs Android's leave to change them; asked the first time.
+    var afterWrite by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val askWrite = rememberPermissionAsk(Manifest.permission.WRITE_CONTACTS) { ok ->
+        if (ok) afterWrite?.invoke()
+        afterWrite = null
+    }
+    fun onPhone(action: () -> Unit) {
+        if (viewModel.needsWrite()) {
+            afterWrite = action
+            askWrite()
+        } else {
+            action()
+        }
+    }
+    val bar = LocalBarHidden.current
+    LaunchedEffect(state.selecting) { bar.value = state.selecting }
+    DisposableEffect(Unit) { onDispose { bar.value = false } }
     PeopleContent(
         state,
         PeopleActions(
@@ -201,11 +335,38 @@ fun PeopleScreen(
             onOpen = onOpen,
             onAdd = { onAdd(state.tagFilter) },
             onFilter = { filtering = true },
-            onAskContacts = askContacts
+            onAskContacts = askContacts,
+            onSelect = viewModel::toggle,
+            onSelectAll = viewModel::toggleAll,
+            onClearSelection = viewModel::clearSelection,
+            onGroupPicked = { grouping = true },
+            onStarPicked = { onPhone(viewModel::starPicked) },
+            onDeletePicked = { deleting = true }
         ),
         pick = onBack != null
     )
     if (filtering) FilterSheet(state, viewModel::toggleTag, viewModel::showPhone) { filtering = false }
+    if (grouping) {
+        AddToGroupSheet(state.selected.size, state.tags.sortedBy { it.name.lowercase() }, viewModel::createGroup, { grouping = false }) {
+            viewModel.addPickedTo(it)
+            grouping = false
+        }
+    }
+    if (deleting) {
+        val n = state.selected.size
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text(if (n == 1) "Delete 1 person?" else "Delete $n people?") },
+            text = { Text("They'll be deleted from Banyan and from your phone's Contacts. You can't undo it.") },
+            confirmButton = {
+                TextButton({
+                    deleting = false
+                    onPhone(viewModel::deletePicked)
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } }
+        )
+    }
 }
 
 @Immutable
@@ -215,7 +376,13 @@ class PeopleActions(
     val onOpen: (String) -> Unit,
     val onAdd: () -> Unit,
     val onFilter: () -> Unit,
-    val onAskContacts: () -> Unit
+    val onAskContacts: () -> Unit,
+    val onSelect: (Entry) -> Unit = {},
+    val onSelectAll: () -> Unit = {},
+    val onClearSelection: () -> Unit = {},
+    val onGroupPicked: () -> Unit = {},
+    val onStarPicked: () -> Unit = {},
+    val onDeletePicked: () -> Unit = {}
 )
 
 private val NewPersonIcon = strokeIcon("New person", "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21c1-4 4-6 8-6c2 0 3.5.5 5 1.5M19 14v6M16 17h6")
@@ -269,15 +436,21 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
     val list = rememberLazyListState()
     val blocks = blocks(state, pick)
     val scope = rememberCoroutineScope()
+    val selecting = state.selecting && !pick
+    BackHandler(selecting && !state.searching) { actions.onClearSelection() }
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             if (state.searching) SearchField(state.query, actions)
-            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = if (selecting) 104.dp else 24.dp)) {
                 items(blocks, key = { it.key }) { b ->
                     when (b) {
-                        Block.Header -> TabTitle("People") { Icons(state.filters, actions) }
-                        is Block.You -> YouCard(b.me) { actions.onOpen(b.me.id) }
-                        is Block.Letter -> LetterCard(b, actions)
+                        Block.Header -> if (selecting) {
+                            SelectHeader(state, actions)
+                        } else {
+                            TabTitle("People") { Icons(state.filters, actions) }
+                        }
+                        is Block.You -> YouCard(b.me, enabled = !selecting) { actions.onOpen(b.me.id) }
+                        is Block.Letter -> LetterCard(b, actions, state.selected, selecting, pick)
                         Block.ContactsOff -> ContactsOffRow(actions.onAskContacts)
                         is Block.Empty -> ComingLater(b.text)
                     }
@@ -286,15 +459,16 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
         }
         if (!state.searching) {
             val show by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+            if (selecting) {
+                AnimatedVisibility(show, Modifier.align(Alignment.TopStart).padding(8.dp), enter = fadeIn(), exit = fadeOut()) {
+                    FloatingPill { AllCircle(state.allSelected, "${state.selected.size}", actions.onSelectAll, inline = true) }
+                }
+            }
             AnimatedVisibility(show, Modifier.align(Alignment.TopEnd).padding(8.dp), enter = fadeIn(), exit = fadeOut()) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = LocalContrast.current.cardBorder ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    shadowElevation = 3.dp
-                ) { Row { Icons(state.filters, actions) } }
+                FloatingPill { if (selecting) SelectIcons(state.filters, actions) else Icons(state.filters, actions) }
             }
         }
+        if (selecting) PickedBar(actions, Modifier.align(Alignment.BottomCenter))
         val letters = blocks.mapIndexedNotNull { i, b -> (b as? Block.Letter)?.let { it.letter to i } }.toMap()
         if (!state.searching && state.count >= 30) {
             LetterStrip(letters.keys, Modifier.align(Alignment.CenterEnd)) { l ->
@@ -308,10 +482,108 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
 private fun Icons(filters: Int, actions: PeopleActions) {
     IconButton(actions.onAdd) { Icon(NewPersonIcon, "Add person") }
     IconButton({ actions.onSearch(true) }) { Icon(Icons.Default.Search, "Search people") }
-    IconButton(actions.onFilter) {
-        BadgedBox({ if (filters > 0) Badge { Text("$filters") } }) {
-            Icon(FilterIcon, if (filters > 0) "Filter, $filters on" else "Filter")
+    FilterButton(filters, actions.onFilter)
+}
+
+@Composable
+private fun FloatingPill(content: @Composable () -> Unit) = Surface(
+    shape = CircleShape,
+    color = MaterialTheme.colorScheme.surfaceContainer,
+    border = LocalContrast.current.cardBorder ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    shadowElevation = 3.dp
+) { Row(verticalAlignment = Alignment.CenterVertically) { content() } }
+
+@Composable
+private fun FilterButton(filters: Int, onClick: () -> Unit) = IconButton(onClick) {
+    BadgedBox({ if (filters > 0) Badge { Text("$filters") } }) {
+        Icon(FilterIcon, if (filters > 0) "Filter, $filters on" else "Filter")
+    }
+}
+
+/** The select-mode header: an "All" circle, the count, then Cancel, search and filter. */
+@Composable
+private fun SelectHeader(state: PeopleState, actions: PeopleActions) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AllCircle(state.allSelected, "All", actions.onSelectAll)
+        Text(
+            if (state.selected.isEmpty()) "Select people" else "${state.selected.size} selected",
+            Modifier.weight(1f).padding(start = 8.dp),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        SelectIcons(state.filters, actions)
+    }
+}
+
+@Composable
+private fun SelectIcons(filters: Int, actions: PeopleActions) {
+    TextButton(actions.onClearSelection) { Text("Cancel") }
+    IconButton({ actions.onSearch(true) }) { Icon(Icons.Default.Search, "Search people") }
+    FilterButton(filters, actions.onFilter)
+}
+
+/** A circle that picks everyone shown, ticked once they all are, with [label] under it. */
+@Composable
+private fun AllCircle(all: Boolean, label: String, onClick: () -> Unit, inline: Boolean = false) {
+    val modifier = Modifier
+        .clip(RoundedCornerShape(12.dp))
+        .toggleable(all, role = Role.Checkbox) { onClick() }
+        .padding(horizontal = 10.dp, vertical = 4.dp)
+    if (inline) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pick(all, 22.dp)
+            Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
+    } else {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            Pick(all, 22.dp)
+            Text(label, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+/** A tick in the accent fill when [on], else an empty ring. */
+@Composable
+private fun Pick(on: Boolean, size: Dp) {
+    val fill = LocalContrast.current
+    if (on) {
+        Box(Modifier.size(size).clip(CircleShape).background(fill.accentFill), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Check, null, Modifier.size(size * 0.6f), tint = fill.onAccentFill)
+        }
+    } else {
+        Box(Modifier.size(size).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
+    }
+}
+
+/** What select mode can do with the picked people, floating over the list. */
+@Composable
+private fun PickedBar(actions: PeopleActions, modifier: Modifier) {
+    Surface(
+        modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = LocalContrast.current.cardBorder,
+        shadowElevation = 6.dp
+    ) {
+        Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            BarAction(painterResource(R.drawable.ic_nav_groups), "Add to group", actions.onGroupPicked)
+            BarAction(rememberVectorPainter(StarIcon), "Favourite", actions.onStarPicked)
+            BarAction(rememberVectorPainter(Icons.Default.Delete), "Delete", actions.onDeletePicked, MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+@Composable
+private fun BarAction(icon: Painter, label: String, onClick: () -> Unit, color: Color = MaterialTheme.colorScheme.onSurface) {
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, null, tint = color)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = color)
     }
 }
 
@@ -346,11 +618,11 @@ private fun PeopleCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun YouCard(me: Person, onClick: () -> Unit) {
-    Column(Modifier.padding(bottom = 8.dp)) {
+private fun YouCard(me: Person, enabled: Boolean = true, onClick: () -> Unit) {
+    Column(Modifier.padding(bottom = 8.dp).alpha(if (enabled) 1f else 0.45f)) {
         PeopleCard {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp),
+                Modifier.fillMaxWidth().clickable(enabled, onClick = onClick).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -365,7 +637,7 @@ private fun YouCard(me: Person, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LetterCard(block: Block.Letter, actions: PeopleActions) {
+private fun LetterCard(block: Block.Letter, actions: PeopleActions, selected: Set<String>, selecting: Boolean, pick: Boolean) {
     Column {
         Text(
             if (block.letter == STAR) "$STAR  Favourites" else block.letter,
@@ -376,9 +648,12 @@ private fun LetterCard(block: Block.Letter, actions: PeopleActions) {
         )
         PeopleCard {
             block.entries.forEach { e ->
+                val on = e.key in selected
+                val tap = { if (selecting) actions.onSelect(e) else actions.onOpen(e.key) }
+                val hold = if (pick) null else ({ actions.onSelect(e) })
                 when (e) {
-                    is Entry.Banyan -> PersonListItem(e.row) { actions.onOpen(e.row.person.id) }
-                    is Entry.Phone -> PhoneRow(e) { actions.onOpen(e.key) }
+                    is Entry.Banyan -> PersonListItem(e.row, on, hold, tap)
+                    is Entry.Phone -> PhoneRow(e, on, hold, tap)
                 }
             }
         }
@@ -386,13 +661,13 @@ private fun LetterCard(block: Block.Letter, actions: PeopleActions) {
 }
 
 @Composable
-private fun PhoneRow(entry: Entry.Phone, onClick: () -> Unit) {
+private fun PhoneRow(entry: Entry.Phone, selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.pickRow(selected, onLongClick, onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ContactAvatar(entry.contact, 44.dp)
+        if (selected) Pick(true, 44.dp) else ContactAvatar(entry.contact, 44.dp)
         Column(Modifier.weight(1f)) {
             Text(entry.contact.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             entry.mightBe?.let {
@@ -514,16 +789,25 @@ private fun FilterSheet(state: PeopleState, onTag: (String) -> Unit, onPhone: (B
     }
 }
 
-/** A phone contact nobody is linked to: add them to Banyan in a group, star them, or open them in Contacts. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PersonListItem(row: PersonRow, onClick: () -> Unit) {
+private fun Modifier.pickRow(selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit) = fillMaxWidth()
+    .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+    .combinedClickable(onLongClick = onLongClick, onClick = onClick)
+
+@Composable
+private fun PersonListItem(row: PersonRow, selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit) {
     val p = row.person
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.pickRow(selected, onLongClick, onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Avatar(p, 44.dp, color = row.tags.firstOrNull()?.let { Color(it.color) } ?: MaterialTheme.colorScheme.secondary)
+        if (selected) {
+            Pick(true, 44.dp)
+        } else {
+            Avatar(p, 44.dp, color = row.tags.firstOrNull()?.let { Color(it.color) } ?: MaterialTheme.colorScheme.secondary)
+        }
         Column(Modifier.weight(1f)) {
             val muted = MaterialTheme.colorScheme.onSurfaceVariant
             val nickname = p.nicknames?.takeIf { p.firstName != null || p.lastName != null }

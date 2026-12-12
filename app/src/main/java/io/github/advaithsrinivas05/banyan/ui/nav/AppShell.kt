@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,7 @@ import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
+import io.github.advaithsrinivas05.banyan.ui.common.LocalBarHidden
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonScreen
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.groups.AddMembersScreen
@@ -173,11 +175,15 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     }
 
     // Each tab brings its own bottom bar, so a back-swipe preview of a tab shows it too. Tabs draw their own headers.
+    val barHidden = remember { mutableStateOf(false) }
+
     @Composable
-    fun TabFrame(tab: NavKey, content: @Composable () -> Unit) = Scaffold(
-        bottomBar = { BottomBar(tab) { backStack.selectTab(it) } },
-        contentWindowInsets = WindowInsets(0)
-    ) { padding -> Box(Modifier.padding(padding)) { content() } }
+    fun TabFrame(tab: NavKey, content: @Composable () -> Unit) = CompositionLocalProvider(LocalBarHidden provides barHidden) {
+        Scaffold(
+            bottomBar = { if (!barHidden.value) BottomBar(tab) { backStack.selectTab(it) } },
+            contentWindowInsets = WindowInsets(0)
+        ) { padding -> Box(Modifier.padding(padding)) { content() } }
+    }
 
     NavDisplay(
         backStack = backStack,

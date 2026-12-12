@@ -6,7 +6,9 @@ import io.github.advaithsrinivas05.banyan.ui.people.Entry
 import io.github.advaithsrinivas05.banyan.ui.people.PersonRow
 import io.github.advaithsrinivas05.banyan.ui.people.letterOf
 import io.github.advaithsrinivas05.banyan.ui.people.peopleList
+import io.github.advaithsrinivas05.banyan.ui.people.pickable
 import io.github.advaithsrinivas05.banyan.ui.people.searchContacts
+import io.github.advaithsrinivas05.banyan.ui.people.starsPicked
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -70,5 +72,22 @@ class PeopleListTest {
         assertEquals(listOf("a"), searchContacts(c, "meen").map { it.key })
         assertEquals(listOf("a"), searchContacts(c, "432").map { it.key })
         assertEquals(emptyList<String>(), searchContacts(c, "12").map { it.key })
+    }
+
+    @Test
+    fun selectAllSkipsYouAndCountsFavouritesOnce() {
+        val starredRows = rows + PersonRow(Person(firstName = "Zoya", starred = true), emptyList())
+        val meena = listOf(contact("m", "Meena", starred = true))
+        val list = peopleList(starredRows, meena, emptyMap(), emptyMap(), searching = false, phone = true)
+        val keys = pickable(list).map { it.name }.sorted()
+        assertEquals(listOf("9 to 5 Ravi", "Meena", "Suresh", "Zoya", "asha"), keys)
+    }
+
+    @Test
+    fun favouriteStarsThePickedUnlessTheyAllAre() {
+        val list = peopleList(rows, listOf(contact("m", "Meena", starred = true)), emptyMap(), emptyMap(), searching = false, phone = true)
+        val all = pickable(list)
+        assertEquals(true, starsPicked(all))
+        assertEquals(false, starsPicked(all.filter { it.starred }))
     }
 }

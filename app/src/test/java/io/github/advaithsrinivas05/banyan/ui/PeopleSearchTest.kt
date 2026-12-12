@@ -1,12 +1,15 @@
 package io.github.advaithsrinivas05.banyan.ui
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
@@ -88,5 +91,42 @@ class PeopleSearchTest {
         assertEquals(true, searching)
         composeRule.onNodeWithText("Meena Iyer").performScrollTo().performClick()
         assertEquals("c:k1", opened)
+    }
+
+    @Test
+    fun longPressPicksAndSelectModeTapsPickInsteadOfOpening() {
+        val rows = listOf(Person(firstName = "Rahul"), Person(firstName = "Zoya")).map { PersonRow(it, emptyList()) }
+        val list = peopleList(rows, emptyList(), emptyMap(), emptyMap(), searching = false, phone = true)
+        val picked = mutableListOf<String>()
+        var opened: String? = null
+        var deleting = false
+        val actions = PeopleActions(
+            onQuery = {},
+            onSearch = {},
+            onOpen = { opened = it },
+            onAdd = {},
+            onFilter = {},
+            onAskContacts = {},
+            onSelect = { picked += it.name },
+            onDeletePicked = { deleting = true }
+        )
+        val state = mutableStateOf(PeopleState(list = list, loaded = true))
+        composeRule.setContent { BanyanTheme { PeopleContent(state.value, actions) } }
+
+        composeRule.onNodeWithText("Rahul").performTouchInput { longClick() }
+        assertEquals(listOf("Rahul"), picked)
+        state.value = state.value.copy(selected = setOf(rows[0].person.id))
+        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+        composeRule.onNodeWithText("Zoya").performClick()
+        assertEquals(listOf("Rahul", "Zoya"), picked)
+        assertEquals(null, opened)
+        composeRule.onNodeWithText("Delete").performClick()
+        assertEquals(true, deleting)
+        // Unpicking everyone stays in select mode until it's cancelled.
+        state.value = state.value.copy(selected = emptySet(), selectMode = true)
+        composeRule.onNodeWithText("Select people").assertIsDisplayed()
+        composeRule.onNodeWithText("Rahul").performClick()
+        assertEquals(listOf("Rahul", "Zoya", "Rahul"), picked)
+        assertEquals(null, opened)
     }
 }
