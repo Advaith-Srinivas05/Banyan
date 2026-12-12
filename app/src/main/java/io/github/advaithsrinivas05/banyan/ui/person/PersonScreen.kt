@@ -140,7 +140,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Another person linked to this one, with their role from this person's side ("Mom · Parent"). */
-data class Connection(val other: Person, val role: String, val choice: RelationChoice, val link: Relationship)
+data class Connection(val other: Person, val role: String, val choice: RelationChoice, val link: Relationship?)
 
 /** [people] is everyone and [links] every stored link, for the add-connection picker and its follow-on suggestions. */
 data class ProfileState(
@@ -239,10 +239,20 @@ constructor(
                         )
                     }
                 }
+            // Children of exactly the same parents are siblings even without a saved link; listed but not editable.
+            val parentsOf = allLinks.filter { it.type == RelationType.PARENT }
+                .groupBy({ it.personB }, { it.personA })
+                .mapValues { it.value.toSet() }
+            val linked = connections.map { it.other.id }.toSet()
+            val shared = parentsOf[route.id]?.let { mine ->
+                parentsOf.filter { (kid, ps) -> ps == mine && kid != route.id && kid !in linked }.keys.mapNotNull(byId::get).map {
+                    Connection(it, roleLabel(RelationType.SIBLING, null, it.sex), RelationChoice(RelationType.SIBLING), null)
+                }
+            }.orEmpty()
             ProfileState(
                 d,
                 d.tags.mapNotNull { tagById[it.tagId] },
-                connections,
+                connections + shared,
                 all,
                 allLinks.map { it.asFamilyLink() },
                 groupConnections(
@@ -486,18 +496,22 @@ fun PersonScreen(
                         headlineContent = { Text(c.other.displayName) },
                         supportingContent = { Text(c.role) },
                         leadingContent = { Avatar(c.other, 40.dp) },
-                        trailingContent = {
-                            Box {
-                                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Options for ${c.other.displayName}") }
-                                DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem({ Text("Change relation") }, {
-                                        menu = false
-                                        sheetFor = c
-                                    })
-                                    DropdownMenuItem({ Text("Remove link") }, {
-                                        menu = false
-                                        removing = c
-                                    })
+                        trailingContent = if (c.link == null) {
+                            null
+                        } else {
+                            {
+                                Box {
+                                    IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Options for ${c.other.displayName}") }
+                                    DropdownMenu(menu, { menu = false }) {
+                                        DropdownMenuItem({ Text("Change relation") }, {
+                                            menu = false
+                                            sheetFor = c
+                                        })
+                                        DropdownMenuItem({ Text("Remove link") }, {
+                                            menu = false
+                                            removing = c
+                                        })
+                                    }
                                 }
                             }
                         },
@@ -507,12 +521,12 @@ fun PersonScreen(
                 }
                 if (family.isNotEmpty()) {
                     Heading("Family")
-                    Section(null) { family.forEach { key(it.link.id) { ConnectionRow(it) } } }
+                    Section(null) { family.forEach { key(it.link?.id ?: it.other.id) { ConnectionRow(it) } } }
                 }
                 if (knows.isNotEmpty() || g.linked.isNotEmpty()) {
                     Heading("Knows")
                     Section(null) {
-                        knows.forEach { key(it.link.id) { ConnectionRow(it) } }
+                        knows.forEach { key(it.link?.id ?: it.other.id) { ConnectionRow(it) } }
                         g.linked.forEach { (t, n) ->
                             GroupRow(t, "Everyone in ${t.name}", people(n), { onOpenGroup(t.id) }) {
                                 IconButton({ removingGroup = t }) { Icon(Icons.Default.Close, "Remove link to ${t.name}") }
@@ -739,7 +753,7 @@ fun PersonScreen(
             text = { Text("Only the link goes. ${c.other.displayName} stays in People.") },
             confirmButton = {
                 TextButton({
-                    viewModel.removeLink(c.link.id)
+                    c.link?.let { viewModel.removeLink(it.id) }
                     removing = null
                 }) { Text("Remove") }
             },

@@ -62,4 +62,27 @@ class FollowOnTest {
         val links = listOf(FamilyLink("me", "sis", SIBLING))
         assertEquals(listOf(Suggestion(Link("bro", "sis", SIBLING))), followOnLinks("bro", "me", SIBLING, links))
     }
+
+    @Test
+    fun aNewSiblingIsOfferedAsSiblingOfEveryChildOfTheSameParents() {
+        val links = family + FamilyLink("mom", "sis", PARENT) + FamilyLink("dad", "sis", PARENT)
+        assertEquals(
+            listOf(
+                Suggestion(Link("mom", NEW_PERSON, PARENT)),
+                Suggestion(Link("dad", NEW_PERSON, PARENT)),
+                Suggestion(Link(NEW_PERSON, "sis", SIBLING))
+            ),
+            followOnLinks(NEW_PERSON, "me", SIBLING, links)
+        )
+    }
+
+    @Test
+    fun aNewChildIsOfferedAsSiblingOfTheCouplesOtherChildrenButNotHalfSiblings() {
+        val links = family + listOf("me", "wife").map { FamilyLink(it, "kid", PARENT) } +
+            FamilyLink("me", "half", PARENT) + FamilyLink("ex", "half", PARENT)
+        assertEquals(
+            listOf(Suggestion(Link("wife", "new", PARENT)), Suggestion(Link("new", "kid", SIBLING))),
+            followOnLinks("new", "me", CHILD, links)
+        )
+    }
 }

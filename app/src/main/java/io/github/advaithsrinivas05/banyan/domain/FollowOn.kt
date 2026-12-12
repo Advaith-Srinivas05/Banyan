@@ -23,6 +23,12 @@ fun followOnLinks(other: String, profile: String, type: RelationType, links: Lis
     fun across(l: FamilyLink, x: String) = if (l.from == x) l.to else l.from
     fun siblings(x: String) = links.filter { it.type == SIBLING && (it.from == x || it.to == x) }.map { across(it, x) }
     fun currentPartners(x: String) = links.filter { it.type == SPOUSE && !it.ex && (it.from == x || it.to == x) }.map { across(it, x) }
+    fun sameParents(x: String) = parents(x).toSet().takeIf { it.isNotEmpty() }?.let { ps ->
+        ps.flatMap(::children).filter { parents(it).toSet() == ps }
+    }.orEmpty()
+    fun asSiblings(others: List<String>) = others.distinct()
+        .filter { it != other && it != profile && !linked(it, other, SIBLING) }
+        .map { Suggestion(Link(other, it, SIBLING)) }
 
     return when (type) {
         PARENT -> {
@@ -30,17 +36,15 @@ fun followOnLinks(other: String, profile: String, type: RelationType, links: Lis
             val coParent = (parents(profile) - other).singleOrNull()?.takeUnless { linked(it, other, SPOUSE) }
             toSiblings + listOfNotNull(coParent?.let { Suggestion(Link(it, other, SPOUSE)) })
         }
-        CHILD ->
-            currentPartners(profile).singleOrNull()?.takeIf { it !in parents(other) }?.let { listOf(Suggestion(Link(it, other, PARENT))) }
-                .orEmpty()
-        SIBLING -> {
-            val myParents = parents(profile)
-            if (myParents.isNotEmpty()) {
-                myParents.filter { it !in parents(other) }.map { Suggestion(Link(it, other, PARENT)) }
-            } else {
-                (siblings(profile) - other).filter { !linked(it, other, SIBLING) }.map { Suggestion(Link(other, it, SIBLING)) }
-            }
+        CHILD -> {
+            val partner = currentPartners(profile).singleOrNull()
+            val coParent = partner?.takeIf { it !in parents(other) }?.let { Suggestion(Link(it, other, PARENT)) }
+            // Only children of this same couple: a child with another parent would be a half-sibling.
+            val brood = setOfNotNull(profile, partner)
+            listOfNotNull(coParent) + asSiblings(children(profile).filter { parents(it).toSet() == brood })
         }
+        SIBLING -> parents(profile).filter { it !in parents(other) }.map { Suggestion(Link(it, other, PARENT)) } +
+            asSiblings(siblings(profile) + sameParents(profile))
         // Their children with no other parent may be step-children, so this one starts unticked.
         SPOUSE -> children(profile).filter { parents(it) == listOf(profile) }.map { Suggestion(Link(other, it, PARENT), on = false) }
         else -> emptyList()
