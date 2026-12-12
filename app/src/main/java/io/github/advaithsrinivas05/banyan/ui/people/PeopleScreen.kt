@@ -73,9 +73,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -213,10 +218,18 @@ constructor(
                 selected = sel?.keys.orEmpty(),
                 allSelected = all.isNotEmpty() && sel.orEmpty().keys.containsAll(all),
                 selectMode = sel != null
-            )
+            ).also {
+                if (f == Filters("", searching = false, tag = null, phone = true, banyanOnly = false) && sel == null) lastTab = it
+            }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleState())
 
     fun setQuery(q: String) = filters.update { it.copy(query = q) }
+
+    companion object {
+        /** The People tab as last shown with no search, filter or picks. */
+        @Volatile
+        var lastTab: PeopleState? = null
+    }
 
     fun search(on: Boolean) = filters.update { it.copy(searching = on, query = "") }
 
@@ -306,7 +319,9 @@ fun PeopleScreen(
     viewModel: PeopleViewModel = hiltViewModel()
 ) {
     if (onBack != null) LaunchedEffect(Unit) { viewModel.pickOnly() }
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val live by viewModel.state.collectAsStateWithLifecycle()
+    // The tab opens on its last list while this visit's loads, so it fades in filled instead of filling mid-fade.
+    val state = if (!live.loaded && onBack == null) PeopleViewModel.lastTab ?: live else live
     val askContacts = rememberPermissionAsk(Manifest.permission.READ_CONTACTS) { if (it) viewModel.contactsAllowed() }
     var filtering by remember { mutableStateOf(false) }
     var grouping by remember { mutableStateOf(false) }
@@ -408,8 +423,13 @@ private sealed interface Block {
         override val key = "you"
     }
 
-    data class Letter(val letter: String, val entries: List<Entry>) : Block {
+    data class Letter(val letter: String) : Block {
         override val key = "L$letter"
+    }
+
+    /** One row of [letter]'s card; rows are separate list items so only the visible ones are built. */
+    data class Item(val letter: String, val entry: Entry, val first: Boolean, val last: Boolean) : Block {
+        override val key = "$letter/${entry.key}"
     }
 
     data object ContactsOff : Block {
@@ -424,8 +444,13 @@ private sealed interface Block {
 private fun blocks(state: PeopleState, pick: Boolean) = buildList {
     if (!state.searching) add(Block.Header)
     if (!state.searching) state.me?.let { add(Block.You(it)) }
-    if (state.list.favourites.isNotEmpty()) add(Block.Letter(STAR, state.list.favourites))
-    state.list.sections.forEach { add(Block.Letter(it.letter, it.entries)) }
+    fun section(letter: String, entries: List<Entry>) {
+        if (entries.isEmpty()) return
+        add(Block.Letter(letter))
+        entries.forEachIndexed { i, e -> add(Block.Item(letter, e, i == 0, i == entries.lastIndex)) }
+    }
+    section(STAR, state.list.favourites)
+    state.list.sections.forEach { section(it.letter, it.entries) }
     if (state.loaded && state.count == 0 && state.list.favourites.isEmpty()) {
         add(Block.Empty(if (state.searching || state.filtered) "No matches." else "No one here yet. Tap + to add someone."))
     }
@@ -451,7 +476,8 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
                             TabTitle("People") { Icons(state.filters, actions) }
                         }
                         is Block.You -> YouCard(b.me, enabled = !selecting) { actions.onOpen(b.me.id) }
-                        is Block.Letter -> LetterCard(b, actions, state.selected, selecting, pick)
+                        is Block.Letter -> LetterLabel(b.letter)
+                        is Block.Item -> PersonRow(b, actions, b.entry.key in state.selected, selecting, pick)
                         Block.ContactsOff -> ContactsOffRow(actions.onAskContacts)
                         is Block.Empty -> ComingLater(b.text)
                     }
@@ -620,25 +646,45 @@ private fun YouCard(me: Person, enabled: Boolean = true, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LetterCard(block: Block.Letter, actions: PeopleActions, selected: Set<String>, selecting: Boolean, pick: Boolean) {
-    Column {
-        Text(
-            if (block.letter == STAR) "$STAR  Favourites" else block.letter,
-            Modifier.padding(start = 28.dp, top = 12.dp, bottom = 6.dp),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        PeopleCard {
-            block.entries.forEach { e ->
-                val on = e.key in selected
-                val tap = { if (selecting) actions.onSelect(e) else actions.onOpen(e.key) }
-                val hold = if (pick) null else ({ actions.onSelect(e) })
-                when (e) {
-                    is Entry.Banyan -> PersonListItem(e.row, on, hold, tap)
-                    is Entry.Phone -> PhoneRow(e, on, hold, tap)
-                }
-            }
+private fun LetterLabel(letter: String) = Text(
+    if (letter == STAR) "$STAR  Favourites" else letter,
+    Modifier.padding(start = 28.dp, top = 12.dp, bottom = 6.dp),
+    style = MaterialTheme.typography.labelLarge,
+    fontWeight = FontWeight.SemiBold,
+    color = MaterialTheme.colorScheme.primary
+)
+
+@Composable
+private fun PersonRow(block: Block.Item, actions: PeopleActions, on: Boolean, selecting: Boolean, pick: Boolean) {
+    val e = block.entry
+    val tap = { if (selecting) actions.onSelect(e) else actions.onOpen(e.key) }
+    val hold = if (pick) null else ({ actions.onSelect(e) })
+    Box(Modifier.padding(start = 16.dp, end = 28.dp).cardSlice(block.first, block.last)) {
+        when (e) {
+            is Entry.Banyan -> PersonListItem(e.row, on, hold, tap)
+            is Entry.Phone -> PhoneRow(e, on, hold, tap)
+        }
+    }
+}
+
+// This row's part of its section's card: the card's rounded rect, run past the row's top or bottom where the card goes
+// on, and cut to the row. Rows stacked this way look like one card.
+@Composable
+private fun Modifier.cardSlice(first: Boolean, last: Boolean): Modifier {
+    val fill = MaterialTheme.colorScheme.surfaceContainer
+    val border = LocalContrast.current.cardBorder
+    val corner = 12.dp
+    val upper = if (first) corner else 0.dp
+    val lower = if (last) corner else 0.dp
+    return clip(RoundedCornerShape(upper, upper, lower, lower)).drawBehind {
+        val r = corner.toPx()
+        val top = if (first) 0f else -r
+        val bottom = if (last) size.height else size.height + r
+        drawRoundRect(fill, Offset(0f, top), Size(size.width, bottom - top), CornerRadius(r))
+        border?.let {
+            val w = it.width.toPx()
+            val inset = Offset(w / 2, top + w / 2)
+            drawRoundRect(it.brush, inset, Size(size.width - w, bottom - top - w), CornerRadius(r - w / 2), style = Stroke(w))
         }
     }
 }

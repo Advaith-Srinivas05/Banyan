@@ -5,6 +5,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -194,7 +198,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
         ),
         entryProvider =
         entryProvider {
-            entry<HomeRoute> {
+            entry<HomeRoute>(metadata = tabFade) {
                 TabFrame {
                     HomeScreen(
                         onOpenPerson = { open(PersonRoute(it)) },
@@ -204,7 +208,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     )
                 }
             }
-            entry<TreeRoute> {
+            entry<TreeRoute>(metadata = tabFade) {
                 TabFrame {
                     TreeScreen(
                         onOpenPerson = { open(PersonRoute(it)) },
@@ -218,7 +222,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     )
                 }
             }
-            entry<GroupsRoute> {
+            entry<GroupsRoute>(metadata = tabFade) {
                 TabFrame {
                     GroupsScreen(
                         onOpenGroup = { open(GroupRoute(it)) },
@@ -244,7 +248,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     onBack = back
                 )
             }
-            entry<PeopleRoute> {
+            entry<PeopleRoute>(metadata = tabFade) {
                 TabFrame {
                     PeopleScreen(
                         onOpen = { open(PersonRoute(it)) },
@@ -268,7 +272,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
             }
             entry<UpcomingRoute> { UpcomingScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<OverdueRoute> { OverdueScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
-            entry<SettingsRoute> {
+            entry<SettingsRoute>(metadata = tabFade) {
                 TabFrame { SettingsScreen(onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
             }
             entry<ReminderOptionsRoute> { ReminderOptionsScreen(onBack = back) }
@@ -306,6 +310,9 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
 }
 
 private val TABS = listOf(HomeRoute, TreeRoute, GroupsRoute, PeopleRoute, SettingsRoute)
+
+// Switching tabs fades quicker than the library's 700 ms, which felt slow; pages opened over a tab keep the default.
+private val tabFade = NavDisplay.transitionSpec { fadeIn(tween(250)) togetherWith fadeOut(tween(250)) }
 
 @Composable
 private fun BottomBar(selected: Int, highlight: () -> Float, onSelect: (Int) -> Unit) {

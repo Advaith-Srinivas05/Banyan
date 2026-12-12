@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
 /** A phone contact as Banyan uses it. Numbers and emails come with their label ("Mobile", "Work"); [updated] is its last edit, in millis. */
 data class PhoneContact(
@@ -87,7 +88,7 @@ constructor(@ApplicationContext private val context: Context) {
         return rows
     }
 
-    /** [list], again whenever the phonebook changes. */
+    /** [list] at once, then again whenever the phonebook changes. Only the changes wait out the debounce. */
     @OptIn(FlowPreview::class)
     fun observe(): Flow<List<ContactRow>> = callbackFlow {
         val observer = object : ContentObserver(null) {
@@ -96,9 +97,8 @@ constructor(@ApplicationContext private val context: Context) {
             }
         }
         resolver.registerContentObserver(Contacts.CONTENT_URI, true, observer)
-        trySend(Unit)
         awaitClose { resolver.unregisterContentObserver(observer) }
-    }.conflate().debounce(300).map { list() }.flowOn(Dispatchers.IO)
+    }.conflate().debounce(300).map { list() }.onStart { emit(list()) }.flowOn(Dispatchers.IO)
 
     /**
      * The contact [key] points to, or null if it's gone. Lookup keys survive the contact being edited or merged, but
