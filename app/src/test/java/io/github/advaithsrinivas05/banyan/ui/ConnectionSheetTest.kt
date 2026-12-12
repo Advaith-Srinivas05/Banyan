@@ -4,7 +4,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.system.ContactRow
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
@@ -34,6 +36,8 @@ class ConnectionSheetTest {
     private var saved: Pair<Person?, RelationChoice>? = null
     private var savedSex: Sex? = null
     private var savedAlso: List<Link> = emptyList()
+    private var savedContact: ContactRow? = null
+    private val meena = ContactRow("k1", "Meena Iyer", null, false, "98765 43210")
 
     private fun show(error: String? = null) = composeRule.setContent {
         BanyanTheme {
@@ -42,16 +46,15 @@ class ConnectionSheetTest {
                 listOf(mom, ravi, dad),
                 listOf(FamilyLink(dad.id, mom.id, RelationType.PARENT)),
                 null,
-                onSave = { p, c, sex, also, _ ->
+                onSave = { p, c, sex, also, contact ->
                     saved = p to c
+                    savedContact = contact
                     savedSex = sex
                     savedAlso = also
                     error
                 },
                 onDismiss = {},
-                contactsOn = { false },
-                onContactsAnswer = {},
-                pickContact = { null }
+                contacts = listOf(meena)
             )
         }
     }
@@ -79,6 +82,20 @@ class ConnectionSheetTest {
         composeRule.onNodeWithText("Next").performClick()
         assertEquals(Sex.FEMALE, savedSex)
         assertEquals(listOf(Link(dad.id, NEW_PERSON, RelationType.PARENT)), savedAlso)
+    }
+
+    @Test
+    fun searchFindsPhoneContactsByNameOrNumberAndSavesThePickedOne() {
+        show()
+        composeRule.onNodeWithText("Meena Iyer").assertDoesNotExist()
+        composeRule.onNodeWithText("Search people").performTextInput("43210")
+        composeRule.onNodeWithText("On your phone").assertExists()
+        composeRule.onNodeWithText("Meena Iyer").performClick()
+        composeRule.onNodeWithText("Sister").performClick()
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.waitForIdle()
+        assertEquals(null to RelationChoice(RelationType.SIBLING), saved)
+        assertEquals(meena, savedContact)
     }
 
     @Test

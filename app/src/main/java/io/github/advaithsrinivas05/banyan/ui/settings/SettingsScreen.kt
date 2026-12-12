@@ -64,7 +64,6 @@ import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.ImportContactsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.ReminderOptionsRoute
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
@@ -204,7 +203,6 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
             }
             RemindersCard(viewModel) { onOpen(ReminderOptionsRoute) }
             PhoneCard(
-                onImport = { onOpen(ImportContactsRoute()) },
                 onCalendars = { onOpen(CalendarsRoute) },
                 onDatesToMatch = { onOpen(DatesToMatchRoute) },
                 onRead = { r ->

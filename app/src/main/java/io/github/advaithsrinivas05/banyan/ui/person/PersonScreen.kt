@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -89,7 +90,6 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
-import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
 import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
@@ -107,7 +107,6 @@ import io.github.advaithsrinivas05.banyan.data.system.PhoneContact
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
-import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.RelationChoice
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
@@ -119,9 +118,11 @@ import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellRingIcon
+import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
+import io.github.advaithsrinivas05.banyan.ui.people.PhoneContactsViewModel
 import io.github.advaithsrinivas05.banyan.ui.settings.ContactIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.SyncIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
@@ -177,28 +178,12 @@ constructor(
         viewModelScope.launch { sync.linkPicked(id, uri) }
     }
 
+    fun star(on: Boolean) {
+        viewModelScope.launch { people.setStarred(id, on) }
+    }
+
     fun unlink(key: String) {
         viewModelScope.launch { sync.unlink(id, key) }
-    }
-
-    fun contactsOn() = sync.contactsOn()
-
-    fun contactsAnswered(granted: Boolean) {
-        if (granted) sync.turnOnContacts()
-    }
-
-    suspend fun pickedContact(uri: Uri) = sync.picked(uri)
-
-    /** Adds contact [key] as a new person related to this one, as [saveLink] does; [NEW_PERSON] in [also] is them. */
-    suspend fun addFromContact(key: String, choice: RelationChoice, sex: Sex?, also: List<Link>): String? {
-        val me = state.value?.details?.person ?: return null
-        val tag = FAMILY_TAG_ID.takeIf { choice.type.isFamily }
-        val added = sync.importContact(key, tag, sex) ?: return "That contact is no longer on your phone."
-        fun String.orNew() = if (this == NEW_PERSON) added else this
-        // A brand-new person has no other links, so these can't clash.
-        relationships.save(Relationship(personA = added, personB = me.id, type = choice.type, status = choice.status))
-        also.forEach { relationships.save(Relationship(personA = it.from.orNew(), personB = it.to.orNew(), type = it.type)) }
-        return null
     }
 
     /** Null while date reminders are off in Settings, so the About tab shows no bells. */
@@ -362,9 +347,11 @@ fun PersonScreen(
     onAddPerson: (NewLink) -> Unit,
     onOpenGroup: (String) -> Unit,
     startActivity: Boolean = false,
-    startLogging: Boolean = false
+    startLogging: Boolean = false,
+    phone: PhoneContactsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val phoneContacts by phone.unlinked.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
     // The sheet is open when this is non-null; Unit means adding, a Connection means editing it.
     var sheetFor by remember { mutableStateOf<Any?>(null) }
@@ -396,6 +383,16 @@ fun PersonScreen(
                     navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                     actions = {
                         if (s != null) {
+                            val p = s.details.person
+                            if (!p.isMe) {
+                                IconButton({ viewModel.star(!p.starred) }) {
+                                    if (p.starred) {
+                                        Icon(Icons.Default.Star, "Remove from favourites", tint = MaterialTheme.colorScheme.tertiary)
+                                    } else {
+                                        Icon(StarIcon, "Add to favourites")
+                                    }
+                                }
+                            }
                             IconButton({ onEdit(s.details.person.id) }) { Icon(Icons.Default.Edit, "Edit") }
                             if (!s.details.person.isMe) IconButton({ confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete") }
                         }
@@ -699,7 +696,10 @@ fun PersonScreen(
             onSave = { other, choice, sex, also, contact ->
                 when {
                     other != null -> viewModel.saveLink(other, choice, sex, editing?.link, also)
-                    contact != null -> viewModel.addFromContact(contact.key, choice, sex, also)
+                    contact != null ->
+                        phone.addAsRelative(contact.key, s.details.person.id, choice, sex, also).let {
+                            if (it == null) "That contact is no longer on your phone." else null
+                        }
                     else -> {
                         onAddPerson(NewLink(s.details.person.id, choice.type, choice.status, sex, also))
                         null
@@ -707,9 +707,7 @@ fun PersonScreen(
                 }
             },
             onDismiss = { sheetFor = null },
-            contactsOn = viewModel::contactsOn,
-            onContactsAnswer = viewModel::contactsAnswered,
-            pickContact = viewModel::pickedContact
+            contacts = phoneContacts
         )
     }
     val phoneEntry = editingLog?.takeIf { it.source != InteractionSource.MANUAL }

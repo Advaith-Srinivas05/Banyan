@@ -77,11 +77,12 @@ class PhoneMatchTest {
 
     @Test
     fun contactsMatchByFullNameNicknameOrNumber() {
-        assertEquals(listOf("asha"), matchContact("asha  rao", emptyList(), people))
-        assertEquals(listOf("asha"), matchContact("Office", listOf("09845012345"), people))
-        assertEquals(listOf("ravi"), matchContact("Appa", emptyList(), people))
+        val index = MatchIndex(people)
+        assertEquals("asha", index.match("asha  rao", emptyList()))
+        assertEquals("asha", index.match("Office", listOf("09845012345")))
+        assertEquals("ravi", index.match("Appa", emptyList()))
         // A first name alone is too loose for contacts.
-        assertEquals(emptyList<String>(), matchContact("Asha", emptyList(), people))
+        assertEquals(null, index.match("Asha", emptyList()))
     }
 
     @Test

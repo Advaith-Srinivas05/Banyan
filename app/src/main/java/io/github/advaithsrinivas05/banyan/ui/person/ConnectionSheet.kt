@@ -1,10 +1,5 @@
 package io.github.advaithsrinivas05.banyan.ui.person
 
-import android.Manifest
-import android.content.ActivityNotFoundException
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,7 +54,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.data.db.Person
-import io.github.advaithsrinivas05.banyan.data.system.PhoneContact
+import io.github.advaithsrinivas05.banyan.data.system.ContactRow
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
@@ -82,9 +77,9 @@ import io.github.advaithsrinivas05.banyan.domain.RelationType.STEP_SIBLING
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.followOnLinks
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
+import io.github.advaithsrinivas05.banyan.ui.common.ContactAvatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
-import io.github.advaithsrinivas05.banyan.ui.people.ContactsBookIcon
-import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
+import io.github.advaithsrinivas05.banyan.ui.people.searchContacts
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import kotlinx.coroutines.launch
 
@@ -113,10 +108,8 @@ fun moreWords(known: Sex?) = rarer.flatMap { c -> sexes(known).map { RelationWor
  * also gives their sex unless it's a neutral word, plus any follow-on links worked out from [links] that are still ticked. When [editing] is set, the
  * person is fixed and only the relation changes. [onSave] returns an error to show, or null to close.
  *
- * "From contacts" opens the phone's contact picker: [pickContact] turns its answer into the contact and the person
- * already linked to it. An unlinked contact is passed to [onSave] with a null person, to be added on save.
- * [contactsOn] says whether contacts can be read; [onContactsAnswer] gets Android's answer when they can't.
- * Without [pickContact] there's no "From contacts" row. [start] skips the person step, linking them as new.
+ * [contacts] are phone contacts nobody is linked to yet; the search lists them under "On your phone". One picked is
+ * passed to [onSave] with a null person, to be added on save. [start] skips the person step.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -125,11 +118,9 @@ fun ConnectionSheet(
     people: List<Person>,
     links: List<FamilyLink>,
     editing: Connection?,
-    onSave: suspend (Person?, RelationChoice, Sex?, List<Link>, PhoneContact?) -> String?,
+    onSave: suspend (Person?, RelationChoice, Sex?, List<Link>, ContactRow?) -> String?,
     onDismiss: () -> Unit,
-    contactsOn: () -> Boolean = { false },
-    onContactsAnswer: (Boolean) -> Unit = {},
-    pickContact: (suspend (Uri) -> Pair<PhoneContact, String?>?)? = null,
+    contacts: List<ContactRow> = emptyList(),
     start: Person? = null
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -144,35 +135,7 @@ fun ConnectionSheet(
     var flipped by remember { mutableStateOf(setOf<Link>()) }
     val first = profile.displayName.substringBefore(' ')
     val byId = remember(people) { people.associateBy { it.id } }
-    var contact by remember { mutableStateOf<PhoneContact?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val (c, linked) = pickContact?.invoke(uri) ?: return@launch run { error = "Couldn't read that contact." }
-                when (val p = linked?.let(byId::get)) {
-                    null -> {
-                        contact = c
-                        isNew = true
-                    }
-                    profile -> error = "That contact is $first's own."
-                    else -> other = p
-                }
-            }
-        }
-    }
-    val openPicker = {
-        error = null
-        // No contacts app on the phone: nothing to pick from.
-        try {
-            picker.launch(null)
-        } catch (_: ActivityNotFoundException) {
-            error = "No contacts app found."
-        }
-    }
-    val ask = rememberPermissionAsk(Manifest.permission.READ_CONTACTS) { granted ->
-        onContactsAnswer(granted)
-        if (granted) openPicker()
-    }
+    var contact by remember { mutableStateOf<ContactRow?>(null) }
 
     ModalBottomSheet(onDismiss, sheetState = sheet) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -199,14 +162,24 @@ fun ConnectionSheet(
                             Icon(Icons.Default.Add, null, Modifier.size(40.dp).padding(8.dp))
                         }
                     }
-                    if (pickContact != null) {
+                    items(matches, key = { it.id }) { p -> PickRow({ other = p }, p) }
+                    val phone = if (q.isEmpty()) emptyList() else searchContacts(contacts, q).take(50)
+                    if (phone.isNotEmpty()) {
                         item {
-                            PickRow({ if (contactsOn()) openPicker() else ask() }, label = "From contacts") {
-                                Icon(ContactsBookIcon, null, Modifier.size(40.dp).padding(8.dp))
-                            }
+                            Text(
+                                "On your phone",
+                                Modifier.padding(top = 12.dp, bottom = 4.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        items(phone, key = { "c" + it.key }) { c ->
+                            PickRow({
+                                contact = c
+                                isNew = true
+                            }, label = c.name) { ContactAvatar(c, 40.dp) }
                         }
                     }
-                    items(matches, key = { it.id }) { p -> PickRow({ other = p }, p) }
                 }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             } else {

@@ -55,14 +55,12 @@ constructor(private val settings: AppSettings, private val sync: PhoneSync, logs
     val toMatch = sync.dateSuggestions
     val imported = sync.importedCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    /** Contacts that look like someone already in Banyan, and the chosen calendars' names; null until read. */
-    val lookalikes = MutableStateFlow<Int?>(null)
+    /** The chosen calendars' names; null until read. */
     val calendarNames = MutableStateFlow<String?>(null)
 
     /** Reads what the rows describe; called when the page shows, since access can change in Android settings. */
     fun refresh() {
         viewModelScope.launch {
-            lookalikes.value = sync.contactCandidates().count { it.matches.isNotEmpty() }
             val chosen = settings.dateSources.value
             val names = if (sync.calendarsAllowed()) {
                 sync.calendars().filter { (c, _) -> "cal:${c.id}" in chosen }.map { it.first.name }
@@ -135,7 +133,6 @@ private fun PermissionSwitch(title: String, detail: String, icon: ImageVector, p
 /** Settings for everything Banyan reads from the phone, and deleting what it read. */
 @Composable
 fun PhoneCard(
-    onImport: () -> Unit,
     onCalendars: () -> Unit,
     onDatesToMatch: () -> Unit,
     onRead: (ReadResult) -> Unit,
@@ -147,7 +144,6 @@ fun PhoneCard(
     val sources by viewModel.sources.collectAsStateWithLifecycle()
     val toMatch by viewModel.toMatch.collectAsStateWithLifecycle()
     val imported by viewModel.imported.collectAsStateWithLifecycle()
-    val lookalikes by viewModel.lookalikes.collectAsStateWithLifecycle()
     val calendarNames by viewModel.calendarNames.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableIntStateOf(0) }
@@ -159,11 +155,6 @@ fun PhoneCard(
     SettingsGroup("Phone") {
         PermissionSwitch("Phone contacts", "Keeps linked people up to date", ContactIcon, Manifest.permission.READ_CONTACTS, contacts) {
             viewModel.setContacts(it)
-        }
-        if (contacts) {
-            val n = lookalikes
-            val detail = if (n != null && n > 0) "$n look like people you have" else "Pick who to add"
-            ClickRow("Import from contacts", detail, onClick = onImport)
         }
         if (viewModel.logsAvailable) {
             PermissionSwitch("Read call log", "Calls show up in Activity", Icons.Default.Call, Manifest.permission.READ_CALL_LOG, calls) {

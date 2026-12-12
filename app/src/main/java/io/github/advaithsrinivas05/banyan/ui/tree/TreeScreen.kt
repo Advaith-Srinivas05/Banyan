@@ -135,6 +135,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.pill
 import io.github.advaithsrinivas05.banyan.ui.common.rememberCirclePhotos
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
+import io.github.advaithsrinivas05.banyan.ui.people.PhoneContactsViewModel
 import io.github.advaithsrinivas05.banyan.ui.person.ConnectionSheet
 import io.github.advaithsrinivas05.banyan.ui.person.PeekAction
 import io.github.advaithsrinivas05.banyan.ui.person.PersonPeek
@@ -303,8 +304,10 @@ fun TreeScreen(
     onJumpHandled: () -> Unit = {},
     added: String? = null,
     onAddedHandled: () -> Unit = {},
-    viewModel: TreeViewModel = hiltViewModel()
+    viewModel: TreeViewModel = hiltViewModel(),
+    phone: PhoneContactsViewModel = hiltViewModel()
 ) {
+    val phoneContacts by phone.unlinked.collectAsStateWithLifecycle()
     val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
     val lines by viewModel.lines.collectAsStateWithLifecycle()
     val density = LocalDensity.current
@@ -649,15 +652,20 @@ fun TreeScreen(
             state.people,
             state.links,
             editing = null,
-            onSave = { other, choice, sex, also, _ ->
+            onSave = { other, choice, sex, also, contact ->
                 if (other != null) {
                     viewModel.link(other, profile.id, choice, sex, also).also { if (it == null) announce = other.id }
+                } else if (contact != null) {
+                    val id = phone.addAsRelative(contact.key, profile.id, choice, sex, also)
+                    if (id != null) announce = id
+                    if (id == null) "That contact is no longer on your phone." else null
                 } else {
                     onNewPerson(NewLink(profile.id, choice.type, choice.status, sex, also))
                     null
                 }
             },
-            onDismiss = { adding = null }
+            onDismiss = { adding = null },
+            contacts = phoneContacts
         )
     }
 

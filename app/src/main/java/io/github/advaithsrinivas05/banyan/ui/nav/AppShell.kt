@@ -66,7 +66,6 @@ import io.github.advaithsrinivas05.banyan.ui.person.PersonScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.phone.CalendarsScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.DatesToMatchScreen
-import io.github.advaithsrinivas05.banyan.ui.phone.ImportContactsScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.PermissionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.ReminderOptionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
@@ -106,7 +105,8 @@ class ShellViewModel @Inject constructor(people: PersonRepository, settings: App
 @Composable
 fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: ShellViewModel = hiltViewModel()) {
     val offered by shell.contactsOffered.collectAsStateWithLifecycle()
-    var importNext by rememberSaveable { mutableStateOf(false) }
+    // After the permissions step the app opens on People, where the phonebook now shows.
+    var peopleNext by rememberSaveable { mutableStateOf(false) }
     when (shell.needsMe.collectAsStateWithLifecycle().value) {
         null -> Unit
         true ->
@@ -121,10 +121,10 @@ fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: S
             )
         false ->
             if (!offered) {
-                PermissionsScreen(onDone = { importNext = it })
+                PermissionsScreen(onDone = { peopleNext = true })
             } else {
-                Tabs(openRoute ?: ImportContactsRoute().takeIf { importNext }) {
-                    importNext = false
+                Tabs(openRoute ?: PeopleRoute.takeIf { peopleNext }) {
+                    peopleNext = false
                     onRouteOpened()
                 }
             }
@@ -135,7 +135,10 @@ fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: S
 private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     val backStack = rememberNavBackStack(HomeRoute)
     LaunchedEffect(openRoute) {
-        if (openRoute != null) {
+        if (openRoute == PeopleRoute) {
+            backStack.selectTab(PeopleRoute)
+            onRouteOpened()
+        } else if (openRoute != null) {
             backStack.selectTab(HomeRoute)
             backStack.add(openRoute)
             onRouteOpened()
@@ -235,16 +238,14 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     hiltViewModel<AddMembersViewModel, AddMembersViewModel.Factory>(creationCallback = {
                         it.create(key)
                     }),
-                    onBack = back,
-                    onImport = { open(ImportContactsRoute(key.tagId)) }
+                    onBack = back
                 )
             }
             entry<PeopleRoute> {
                 TabFrame(PeopleRoute) {
                     PeopleScreen(
                         onOpen = { open(PersonRoute(it)) },
-                        onAdd = { open(EditPersonRoute(tagId = it)) },
-                        onImport = { open(ImportContactsRoute()) }
+                        onAdd = { open(EditPersonRoute(tagId = it)) }
                     )
                 }
             }
@@ -268,7 +269,6 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                 TabFrame(SettingsRoute) { SettingsScreen(onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
             }
             entry<ReminderOptionsRoute> { ReminderOptionsScreen(onBack = back) }
-            entry<ImportContactsRoute> { key -> ImportContactsScreen(onBack = back, tagId = key.tagId) }
             entry<CalendarsRoute> { CalendarsScreen(onBack = back) }
             entry<DatesToMatchRoute> { DatesToMatchScreen(onBack = back) }
             entry<PersonRoute> { key ->

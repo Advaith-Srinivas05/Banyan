@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -17,6 +18,15 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.domain.YearlyDay
 import io.github.advaithsrinivas05.banyan.domain.parseContactDate
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
 /** A phone contact as Banyan uses it. Numbers and emails come with their label ("Mobile", "Work"). */
 data class PhoneContact(
@@ -31,6 +41,9 @@ data class PhoneContact(
     val photoVersion: String?
 )
 
+/** One phonebook entry for lists: just enough to show and find it. [number] is its main or first number. */
+data class ContactRow(val key: String, val name: String, val photo: String?, val starred: Boolean, val number: String?)
+
 /** Reads the phonebook. Read-only: Banyan never writes to contacts. Every call returns nothing without the permission. */
 class ContactsReader
 @Inject
@@ -41,6 +54,39 @@ constructor(@ApplicationContext private val context: Context) {
 
     /** Every contact with a name, in the phonebook's order. */
     fun all(): List<PhoneContact> = if (allowed()) read(null, null) else emptyList()
+
+    /** Every contact with a name, light enough to list a whole phonebook: two queries, no per-contact reads. */
+    fun list(): List<ContactRow> {
+        if (!allowed()) return emptyList()
+        val numbers = HashMap<Long, String>()
+        val phoneCols = arrayOf(Phone.CONTACT_ID, Phone.NUMBER)
+        // Super-primary first, so it's the one kept for each contact.
+        resolver.query(Phone.CONTENT_URI, phoneCols, null, null, "${Phone.IS_SUPER_PRIMARY} DESC")?.use { c ->
+            while (c.moveToNext()) numbers.putIfAbsent(c.getLong(0), c.getString(1) ?: continue)
+        }
+        val cols = arrayOf(Contacts._ID, Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME_PRIMARY, Contacts.PHOTO_THUMBNAIL_URI, Contacts.STARRED)
+        val rows = mutableListOf<ContactRow>()
+        resolver.query(Contacts.CONTENT_URI, cols, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val name = c.getString(2)?.takeIf { it.isNotBlank() } ?: continue
+                rows += ContactRow(c.getString(1) ?: continue, name, c.getString(3), c.getInt(4) == 1, numbers[c.getLong(0)])
+            }
+        }
+        return rows
+    }
+
+    /** [list], again whenever the phonebook changes. */
+    @OptIn(FlowPreview::class)
+    fun observe(): Flow<List<ContactRow>> = callbackFlow {
+        val observer = object : ContentObserver(null) {
+            override fun onChange(selfChange: Boolean) {
+                trySend(Unit)
+            }
+        }
+        resolver.registerContentObserver(Contacts.CONTENT_URI, true, observer)
+        trySend(Unit)
+        awaitClose { resolver.unregisterContentObserver(observer) }
+    }.conflate().debounce(300).map { list() }.flowOn(Dispatchers.IO)
 
     /** The contact [key] points to (lookup keys survive the contact being edited or merged), or null if it's gone. */
     fun byKey(key: String): PhoneContact? {

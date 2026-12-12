@@ -27,6 +27,8 @@ constructor(private val dao: PersonDao) {
 
     suspend fun delete(id: String) = dao.delete(id)
 
+    suspend fun setStarred(id: String, starred: Boolean) = dao.setStarred(id, starred)
+
     suspend fun addPhone(personId: String, number: String) = dao.addPhone(Phone(personId = personId, number = number.trim()))
 
     /** Saves a new or edited person. A first name, last name or nickname is required. */

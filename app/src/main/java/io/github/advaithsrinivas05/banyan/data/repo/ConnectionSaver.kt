@@ -5,6 +5,7 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonDao
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.LinkProblem
+import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.RelationChoice
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import javax.inject.Inject
@@ -33,11 +34,21 @@ constructor(private val relationships: RelationshipRepository, private val peopl
             // Follow-ons were checked against existing links when offered; a clash now just skips that one.
             also.forEach { relationships.save(Relationship(personA = it.from, personB = it.to, type = it.type)) }
         }
-        return when (problem) {
-            null -> null
-            LinkProblem.DUPLICATE -> "They're already linked this way."
-            LinkProblem.CONTRADICTION -> "They're already linked the other way round."
-            LinkProblem.SELF_LINK -> "A person can't be linked to themselves."
-        }
+        return message(problem)
+    }
+
+    /** Links [newId], a person just made from a phone contact, as [choice] of [to]; [NEW_PERSON] in [also] is them. */
+    suspend fun linkNew(newId: String, to: String, choice: RelationChoice, also: List<Link>) {
+        fun String.orNew() = if (this == NEW_PERSON) newId else this
+        // A brand-new person has no other links, so these can't clash.
+        relationships.save(Relationship(personA = newId, personB = to, type = choice.type, status = choice.status))
+        also.forEach { relationships.save(Relationship(personA = it.from.orNew(), personB = it.to.orNew(), type = it.type)) }
+    }
+
+    private fun message(problem: LinkProblem?) = when (problem) {
+        null -> null
+        LinkProblem.DUPLICATE -> "They're already linked this way."
+        LinkProblem.CONTRADICTION -> "They're already linked the other way round."
+        LinkProblem.SELF_LINK -> "A person can't be linked to themselves."
     }
 }

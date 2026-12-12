@@ -95,4 +95,16 @@ class MigrationTest {
             db.close()
         }
     }
+
+    @Test
+    fun sevenToEightStartsEveryoneUnstarred() = runBlocking {
+        val asha = "INSERT INTO person (id, firstName, isMe, isDeceased, createdAt, updatedAt) VALUES ('a', 'Asha', 0, 0, 0, 0)"
+        create(7, "v7.db", listOf(asha))
+        val db = Room.databaseBuilder(context, BanyanDatabase::class.java, "v7.db").build()
+        try {
+            assertEquals(listOf(false), db.personDao().observeAll().first().map { it.starred })
+        } finally {
+            db.close()
+        }
+    }
 }

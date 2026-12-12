@@ -77,13 +77,15 @@ import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.GroupRepository
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
+import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.everyLabel
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
+import io.github.advaithsrinivas05.banyan.ui.common.ContactAvatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.edit.NewTagDialog
 import io.github.advaithsrinivas05.banyan.ui.nav.AddMembersRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.GroupRoute
-import io.github.advaithsrinivas05.banyan.ui.people.ContactsBookIcon
+import io.github.advaithsrinivas05.banyan.ui.people.searchContacts
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
@@ -462,7 +464,8 @@ constructor(
     @Assisted private val route: AddMembersRoute,
     people: PersonRepository,
     private val groups: GroupRepository,
-    private val keepInTouch: KeepInTouchRepository
+    private val keepInTouch: KeepInTouchRepository,
+    private val sync: PhoneSync
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -470,6 +473,13 @@ constructor(
     }
 
     val query = MutableStateFlow("")
+
+    /** Phone contacts nobody is linked to, matching the search. */
+    val contacts =
+        combine(sync.phoneContacts, sync.contactLinks, query) { all, links, q ->
+            val linked = links.map { it.lookupKey }.toSet()
+            searchContacts(all.filter { it.key !in linked }, q)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The group, and everyone not already in it who matches the search. */
     val state =
@@ -481,9 +491,12 @@ constructor(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Adds [ids] to the group; ids starting "c:" are phone contacts, added to Banyan in the group and linked. */
     fun add(ids: Collection<String>, onDone: () -> Unit) {
         viewModelScope.launch {
-            groups.addMembers(route.tagId, ids)
+            val (phone, banyan) = ids.partition { it.startsWith("c:") }
+            groups.addMembers(route.tagId, banyan)
+            if (phone.isNotEmpty()) sync.importContacts(phone.map { it.removePrefix("c:") }.toSet(), route.tagId)
             onDone()
         }
     }
@@ -491,8 +504,9 @@ constructor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddMembersScreen(viewModel: AddMembersViewModel, onBack: () -> Unit, onImport: () -> Unit) {
+fun AddMembersScreen(viewModel: AddMembersViewModel, onBack: () -> Unit) {
     val state = viewModel.state.collectAsStateWithLifecycle().value
+    val contacts by viewModel.contacts.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
     Scaffold(
@@ -531,7 +545,7 @@ fun AddMembersScreen(viewModel: AddMembersViewModel, onBack: () -> Unit, onImpor
                 shape = RoundedCornerShape(28.dp)
             )
             val people = state?.second.orEmpty()
-            if (state != null && people.isEmpty()) {
+            if (state != null && people.isEmpty() && contacts.isEmpty()) {
                 Text(
                     if (query.isBlank()) "Everyone is already in this group." else "No matches.",
                     Modifier.fillMaxWidth().padding(32.dp),
@@ -540,16 +554,6 @@ fun AddMembersScreen(viewModel: AddMembersViewModel, onBack: () -> Unit, onImpor
                 )
             }
             LazyColumn {
-                item {
-                    ListItem(
-                        headlineContent = { Text("Import from contacts") },
-                        leadingContent = {
-                            Icon(ContactsBookIcon, null, Modifier.size(40.dp).padding(8.dp), MaterialTheme.colorScheme.primary)
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable(onClick = onImport)
-                    )
-                }
                 items(people, key = { it.id }) { p ->
                     val on = p.id in picked
                     fun toggle() {
@@ -558,6 +562,31 @@ fun AddMembersScreen(viewModel: AddMembersViewModel, onBack: () -> Unit, onImpor
                     ListItem(
                         headlineContent = { Text(p.displayName + if (p.isMe) " (you)" else "") },
                         leadingContent = { Avatar(p, 40.dp) },
+                        trailingContent = { Checkbox(on, { toggle() }) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { toggle() }
+                    )
+                }
+                if (contacts.isNotEmpty()) {
+                    item {
+                        Text(
+                            "On your phone",
+                            Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                items(contacts, key = { "c:" + it.key }) { c ->
+                    val id = "c:" + c.key
+                    val on = id in picked
+                    fun toggle() {
+                        picked = if (on) picked - id else picked + id
+                    }
+                    ListItem(
+                        headlineContent = { Text(c.name) },
+                        supportingContent = c.number?.let { { Text(it) } },
+                        leadingContent = { ContactAvatar(c, 40.dp) },
                         trailingContent = { Checkbox(on, { toggle() }) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.clickable { toggle() }

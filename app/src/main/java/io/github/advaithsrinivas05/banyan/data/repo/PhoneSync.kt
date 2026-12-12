@@ -14,6 +14,7 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.SeenEventRow
 import io.github.advaithsrinivas05.banyan.data.system.CalendarReader
+import io.github.advaithsrinivas05.banyan.data.system.ContactRow
 import io.github.advaithsrinivas05.banyan.data.system.ContactsReader
 import io.github.advaithsrinivas05.banyan.data.system.PhoneContact
 import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
@@ -25,27 +26,23 @@ import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.SourceEvent
 import io.github.advaithsrinivas05.banyan.domain.dateSuggestions
 import io.github.advaithsrinivas05.banyan.domain.logEntries
-import io.github.advaithsrinivas05.banyan.domain.matchContact
 import io.github.advaithsrinivas05.banyan.domain.numberKey
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** What one read added: new [calls], new days of [texts], and how many [people] they were with. */
 data class ReadResult(val calls: Int = 0, val texts: Int = 0, val people: Int = 0)
-
-/**
- * A phone contact on the import screen, with the people it looks like ([matches]), whether the first match shares a
- * number with it ([byNumber]) rather than only a name, and whether it's already [linked].
- */
-data class ContactCandidate(val contact: PhoneContact, val matches: List<String>, val linked: Boolean, val byNumber: Boolean = false)
 
 /**
  * Everything read from the phone: synced copies of linked contacts, calls and texts as Activity entries, and yearly
@@ -75,6 +72,11 @@ constructor(
     val importedCount: Flow<Int> = dao.observeImportedCount()
 
     val contactLinks = links.observeAll()
+
+    /** The whole phonebook, live, while contacts are on and allowed. Nothing from it is stored. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val phoneContacts: Flow<List<ContactRow>> =
+        settings.contacts.flatMapLatest { on -> if (on && contacts.allowed()) contacts.observe() else flowOf(emptyList()) }
 
     /** Reads whatever is turned on. Called on every app open and before the daily reminders; runs one at a time. */
     suspend fun run(): ReadResult = mutex.withLock {
@@ -150,21 +152,6 @@ constructor(
         links.delete(personId, key)
     }
 
-    /** Every phone contact for the import screen, ones that look like someone already in Banyan first. */
-    suspend fun contactCandidates(): List<ContactCandidate> = withContext(Dispatchers.IO) {
-        if (!contactsOn()) return@withContext emptyList()
-        val linked = links.all().map { it.lookupKey }.toSet()
-        val people = matchables()
-        contacts.all()
-            .map { c ->
-                val matches = if (c.key in linked) emptyList() else matchContact(c.name, c.phones.map { it.first }, people)
-                val keys = c.phones.mapNotNull { numberKey(it.first) }.toSet()
-                val first = matches.firstOrNull()?.let { id -> people.first { it.id == id } }
-                ContactCandidate(c, matches, c.key in linked, first != null && first.numbers.any { numberKey(it) in keys })
-            }
-            .sortedBy { it.matches.isEmpty() }
-    }
-
     /** Creates a person for each contact in [keys], linked to it, and adds them to group [tagId] if given. */
     suspend fun importContacts(keys: Set<String>, tagId: String?) = mutex.withLock {
         withContext(Dispatchers.IO) { contacts.all().filter { it.key in keys }.forEach { create(it, tagId) } }
@@ -180,12 +167,6 @@ constructor(
         people.save(PersonDetails(p, tags = listOfNotNull(tagId?.let { PersonTag(p.id, it) })))
         ContactLink(p.id, c.key).also { links.upsert(it) }.let { sync(it) }
         return p.id
-    }
-
-    /** The contact the system picker returned, and the person already linked to it, if any. */
-    suspend fun picked(uri: android.net.Uri): Pair<PhoneContact, String?>? = withContext(Dispatchers.IO) {
-        val key = contacts.lookupKey(uri) ?: return@withContext null
-        contacts.byKey(key)?.let { it to links.all().firstOrNull { l -> l.lookupKey == key }?.personId }
     }
 
     /** Everyone, with their numbers, for name and number matching. */

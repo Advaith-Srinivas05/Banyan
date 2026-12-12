@@ -15,14 +15,15 @@ import androidx.sqlite.execSQL
         Interaction::class, NudgeRule::class, ContactLink::class, LayoutPosition::class, GroupLink::class,
         ImportSkip::class, SeenEventRow::class
     ],
-    version = 7,
+    version = 8,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4, spec = To4::class),
         AutoMigration(from = 4, to = 5, spec = To5::class),
         AutoMigration(from = 5, to = 6, spec = To6::class),
-        AutoMigration(from = 6, to = 7)
+        AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 7, to = 8)
     ]
 )
 abstract class BanyanDatabase : RoomDatabase() {

@@ -32,7 +32,8 @@ data class Person(
     val updatedAt: Long = 0,
     val sex: Sex? = null,
     // "<lookupKey>:<photo id>" while the photo is a synced copy of a linked contact's; null for one set in Banyan.
-    val contactPhoto: String? = null
+    val contactPhoto: String? = null,
+    @ColumnInfo(defaultValue = "0") val starred: Boolean = false
 )
 
 // Rows with a contactKey are a synced copy of that linked phone contact; null means the row belongs to Banyan.

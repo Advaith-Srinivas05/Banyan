@@ -1,16 +1,12 @@
 package io.github.advaithsrinivas05.banyan.ui
 
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
@@ -21,8 +17,13 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
-import io.github.advaithsrinivas05.banyan.ui.people.PeopleScreen
-import io.github.advaithsrinivas05.banyan.ui.people.PeopleViewModel
+import io.github.advaithsrinivas05.banyan.data.system.ContactRow
+import io.github.advaithsrinivas05.banyan.ui.people.Entry
+import io.github.advaithsrinivas05.banyan.ui.people.PeopleActions
+import io.github.advaithsrinivas05.banyan.ui.people.PeopleContent
+import io.github.advaithsrinivas05.banyan.ui.people.PeopleState
+import io.github.advaithsrinivas05.banyan.ui.people.PersonRow
+import io.github.advaithsrinivas05.banyan.ui.people.peopleList
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -69,17 +70,24 @@ class PeopleSearchTest {
     }
 
     @Test
-    fun typingAndTagChipsFilterTheList() {
-        seed()
-        val vm = PeopleViewModel(people, db.tagDao())
-        composeRule.setContent { BanyanTheme { PeopleScreen({}, {}, viewModel = vm) } }
+    fun listShowsYouFavouritesAndPhoneContactsAndItsButtonsWork() {
+        val me = Person(firstName = "Advaith", isMe = true)
+        val amma = Person(firstName = "Lakshmi", nicknames = "Amma", starred = true)
+        val rows = listOf(me, amma, Person(firstName = "Rahul")).map { PersonRow(it, emptyList()) }
+        val contacts = listOf(ContactRow("k1", "Meena Iyer", null, false, "98765 43210"))
+        var searching = false
+        var asked: Entry.Phone? = null
+        val list = peopleList(rows, contacts, emptyMap(), emptyMap(), searching = false, phone = true)
+        val state = PeopleState(me = me, list = list, contactsOn = true, loaded = true)
+        val actions = PeopleActions({}, { searching = it }, {}, {}, {}, {}, { asked = it }, {})
+        composeRule.setContent { BanyanTheme { PeopleContent(state, actions) } }
 
-        composeRule.onNodeWithText("Search people").performTextInput("biry")
-        composeRule.waitUntil(5_000) { count("Rahul K") == 1 && count("Lakshmi") == 0 }
-
-        composeRule.onNodeWithContentDescription("Clear search").performClick()
-        composeRule.onNode(hasText("Family") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)).performClick()
-        composeRule.waitUntil(5_000) { count("Rahul K") == 0 }
-        composeRule.onNodeWithText("Lakshmi", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Your profile").assertIsDisplayed()
+        composeRule.onNodeWithText("\u2605  Favourites").assertIsDisplayed()
+        assertEquals(2, count("Lakshmi"))
+        composeRule.onNodeWithContentDescription("Add Meena Iyer").performScrollTo().performClick()
+        assertEquals("k1", asked?.contact?.key)
+        composeRule.onNodeWithContentDescription("Search people").performClick()
+        assertEquals(true, searching)
     }
 }

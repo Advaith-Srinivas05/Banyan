@@ -25,14 +25,20 @@ private fun namesOf(first: String?, last: String?, nicknames: String?, firstAlon
 /** Just enough of a person to match a name or number against. */
 data class Matchable(val id: String, val first: String?, val last: String?, val nicknames: String?, val numbers: List<String>)
 
-/** People whose full name or nickname is [name], or who share a number with [numbers]. */
-fun matchContact(name: String, numbers: List<String>, people: List<Matchable>): List<String> {
-    val n = norm(name)
-    val keys = numbers.mapNotNull(::numberKey).toSet()
-    return people.filter { p ->
-        (n.isNotEmpty() && n in namesOf(p.first, p.last, p.nicknames, firstAlone = false)) ||
-            p.numbers.any { numberKey(it) in keys }
-    }.map { it.id }
+/** Matches phone contacts to people by full name, nickname or a shared number. A first name alone is too loose. */
+class MatchIndex(people: List<Matchable>) {
+    private val byName = HashMap<String, String>()
+    private val byNumber = HashMap<String, String>()
+
+    init {
+        people.forEach { p ->
+            namesOf(p.first, p.last, p.nicknames, firstAlone = false).forEach { byName.putIfAbsent(it, p.id) }
+            p.numbers.mapNotNull(::numberKey).forEach { byNumber.putIfAbsent(it, p.id) }
+        }
+    }
+
+    fun match(name: String, numbers: List<String>): String? =
+        norm(name).takeIf { it.isNotEmpty() }?.let(byName::get) ?: numbers.firstNotNullOfOrNull { numberKey(it)?.let(byNumber::get) }
 }
 
 /** What a calendar event title says: the kind of date, and the name in it if one could be picked out. */

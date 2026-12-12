@@ -46,6 +46,7 @@ import coil3.compose.AsyncImage
 import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.system.ContactRow
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
@@ -59,12 +60,9 @@ val Person.displayName: String
     get() = listOfNotNull(firstName, lastName).joinToString(" ").trim().ifBlank { nicknames.orEmpty().trim() }
 
 val Person.initials: String
-    get() =
-        displayName
-            .split(' ')
-            .filter { it.isNotBlank() }
-            .take(2)
-            .joinToString("") { it.first().uppercase() }
+    get() = initialsOf(displayName)
+
+fun initialsOf(name: String) = name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }
 
 /** Marks someone who has passed away: "1938 to 2016" when both years are known, else "Passed away". Null for the living. */
 fun lifeSpan(person: Person, dates: List<ImportantDate>): String? {
@@ -105,18 +103,28 @@ fun BanyanLogo(size: Dp, tile: Color = LocalBrand.current.container, mark: Color
 
 /** The person's photo, or their initials on [color]. */
 @Composable
-fun Avatar(person: Person, size: Dp, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.secondary) {
+fun Avatar(person: Person, size: Dp, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.secondary) =
+    Face(person.photoPath?.let(::File), person.initials, size, modifier, color)
+
+/** A phone contact's thumbnail, or its initials, in tertiary by default so it reads apart from Banyan people. */
+@Composable
+fun ContactAvatar(
+    contact: ContactRow,
+    size: Dp,
+    color: Color = MaterialTheme.colorScheme.tertiary,
+    content: Color = MaterialTheme.colorScheme.onTertiary
+) = Face(contact.photo, initialsOf(contact.name), size, Modifier, color, content)
+
+val StarIcon = strokeIcon("Star", "M12 3l2.8 5.7l6.2.9l-4.5 4.4l1.1 6.2L12 17.3l-5.6 2.9l1.1-6.2L3 9.6l6.2-.9z")
+
+@Composable
+private fun Face(photo: Any?, initials: String, size: Dp, modifier: Modifier, color: Color, content: Color = Color.White) {
     val shape = Modifier.size(size).clip(CircleShape)
-    if (person.photoPath != null) {
-        AsyncImage(File(person.photoPath), null, modifier.then(shape), contentScale = ContentScale.Crop)
+    if (photo != null) {
+        AsyncImage(photo, null, modifier.then(shape), contentScale = ContentScale.Crop)
     } else {
         Box(modifier.then(shape).background(color), contentAlignment = Alignment.Center) {
-            Text(
-                person.initials,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = (size.value * 0.38f).sp
-            )
+            Text(initials, color = content, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
         }
     }
 }

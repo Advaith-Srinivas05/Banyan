@@ -78,6 +78,9 @@ abstract class PersonDao {
     @Query("UPDATE person SET sex = :sex WHERE id = :id")
     abstract suspend fun setSex(id: String, sex: Sex)
 
+    @Query("UPDATE person SET starred = :starred WHERE id = :id")
+    abstract suspend fun setStarred(id: String, starred: Boolean)
+
     /** Replaces the person and all their field rows. Saving someone as "me" unsets the previous one. */
     @Transaction
     open suspend fun save(d: PersonDetails) {
