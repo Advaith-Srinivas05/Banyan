@@ -10,11 +10,16 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Event
+import android.provider.ContactsContract.CommonDataKinds.Nickname
+import android.provider.ContactsContract.CommonDataKinds.Note
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
+import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.Data
 import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.domain.PhoneEvent
 import io.github.advaithsrinivas05.banyan.domain.YearlyDay
 import io.github.advaithsrinivas05.banyan.domain.parseContactDate
 import javax.inject.Inject
@@ -41,7 +46,11 @@ data class PhoneContact(
     val photoVersion: String?,
     val updated: Long = 0,
     val starred: Boolean = false,
-    val photoUri: String? = null
+    val photoUri: String? = null,
+    val nickname: String? = null,
+    val note: String? = null,
+    val addresses: List<Pair<String, String?>> = emptyList(),
+    val events: List<PhoneEvent> = emptyList()
 )
 
 /** One phonebook entry for lists: just enough to show and find it. [number] is its main or first number. */
@@ -91,15 +100,18 @@ constructor(@ApplicationContext private val context: Context) {
         awaitClose { resolver.unregisterContentObserver(observer) }
     }.conflate().debounce(300).map { list() }.flowOn(Dispatchers.IO)
 
-    /** The contact [key] points to (lookup keys survive the contact being edited or merged), or null if it's gone. */
+    /**
+     * The contact [key] points to, or null if it's gone. Lookup keys survive the contact being edited or merged, but
+     * the key can change; the result carries the current one.
+     */
     fun byKey(key: String): PhoneContact? {
         if (!allowed()) return null
         val uri = Contacts.CONTENT_LOOKUP_URI.buildUpon().appendPath(key).build()
-        val cols = arrayOf(Contacts._ID, Contacts.CONTACT_LAST_UPDATED_TIMESTAMP, Contacts.STARRED, Contacts.PHOTO_URI)
+        val cols = arrayOf(Contacts._ID, Contacts.CONTACT_LAST_UPDATED_TIMESTAMP, Contacts.STARRED, Contacts.PHOTO_URI, Contacts.LOOKUP_KEY)
         return resolver.query(uri, cols, null, null, null)?.use { c ->
             if (!c.moveToFirst()) return null
             read("${Data.CONTACT_ID} = ?", arrayOf(c.getLong(0).toString())).firstOrNull()
-                ?.copy(key = key, updated = c.getLong(1), starred = c.getInt(2) == 1, photoUri = c.getString(3))
+                ?.copy(key = c.getString(4) ?: key, updated = c.getLong(1), starred = c.getInt(2) == 1, photoUri = c.getString(3))
         }
     }
 
@@ -117,6 +129,15 @@ constructor(@ApplicationContext private val context: Context) {
         return Contacts.openContactPhotoInputStream(resolver, uri, true)?.use(BitmapFactory::decodeStream)
     }
 
+    private fun event(type: Int?, label: String?, date: String): PhoneEvent? {
+        val day = parseContactDate(date) ?: return null
+        return when (type) {
+            Event.TYPE_BIRTHDAY -> null
+            Event.TYPE_ANNIVERSARY -> PhoneEvent(DateType.ANNIVERSARY, null, day)
+            else -> PhoneEvent(DateType.CUSTOM, eventLabel(type, label), day)
+        }
+    }
+
     // One row of the Data table; data2 and data3 mean different things per kind (phone type and label, given and family name).
     private class Row(
         val key: String,
@@ -129,7 +150,15 @@ constructor(@ApplicationContext private val context: Context) {
     )
 
     private fun read(selection: String?, args: Array<String>?): List<PhoneContact> {
-        val kinds = listOf(Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE, Event.CONTENT_ITEM_TYPE, StructuredName.CONTENT_ITEM_TYPE)
+        val kinds = listOf(
+            Phone.CONTENT_ITEM_TYPE,
+            Email.CONTENT_ITEM_TYPE,
+            Event.CONTENT_ITEM_TYPE,
+            StructuredName.CONTENT_ITEM_TYPE,
+            Nickname.CONTENT_ITEM_TYPE,
+            Note.CONTENT_ITEM_TYPE,
+            StructuredPostal.CONTENT_ITEM_TYPE
+        )
         val where = "${Data.MIMETYPE} IN (${kinds.joinToString { "?" }})" + (selection?.let { " AND $it" } ?: "")
         val columns = arrayOf(
             Data.CONTACT_ID, Data.LOOKUP_KEY, Data.DISPLAY_NAME_PRIMARY, Data.MIMETYPE, Data.DATA1, Data.DATA2, Data.DATA3,
@@ -163,7 +192,14 @@ constructor(@ApplicationContext private val context: Context) {
                 birthday = of(Event.CONTENT_ITEM_TYPE)
                     .firstOrNull { it.data2?.toIntOrNull() == Event.TYPE_BIRTHDAY }
                     ?.let { parseContactDate(it.data1!!) },
-                photoVersion = list.firstNotNullOfOrNull { it.photo }?.toString()
+                photoVersion = list.firstNotNullOfOrNull { it.photo }?.toString(),
+                nickname = of(Nickname.CONTENT_ITEM_TYPE).firstOrNull()?.data1,
+                note = of(Note.CONTENT_ITEM_TYPE).firstOrNull()?.data1,
+                addresses = of(StructuredPostal.CONTENT_ITEM_TYPE).map { r ->
+                    val type = r.data2?.toIntOrNull() ?: StructuredPostal.TYPE_OTHER
+                    r.data1!! to StructuredPostal.getTypeLabel(res, type, r.data3).toString()
+                },
+                events = of(Event.CONTENT_ITEM_TYPE).mapNotNull { r -> event(r.data2?.toIntOrNull(), r.data3, r.data1!!) }
             )
         }
     }

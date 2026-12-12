@@ -9,6 +9,7 @@ import androidx.room3.Relation
 import androidx.room3.Transaction
 import androidx.room3.Upsert
 import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.domain.PhoneEvent
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.YearlyDay
@@ -282,11 +283,16 @@ abstract class LayoutPositionDao {
 data class ImportedRow(val id: String, val timestamp: Long, val direction: String?)
 
 /** Storage for what is read from the phone: synced contact copies, call and text entries, calendar matches. */
+// One person's two numbers are the same number when [numberKey] says so; short ones, which it leaves out, when all
+// their digits match.
+private fun sameNumber(n: String) = numberKey(n) ?: n.filter(Char::isDigit).ifEmpty { null }
+
 @Dao
 abstract class PhoneSyncDao {
     /**
-     * Makes [personId]'s copy of contact [key] match its current [phones], [emails] and [birthday]. Values the person
-     * already has in Banyan are skipped. A synced birthday keeps its id, so its reminder settings stay.
+     * Makes [personId]'s copy of contact [key] match its current [phones], [emails], [addresses], [birthday] and other
+     * [events]. Values the person already has in Banyan are skipped, unless [adopt] (see [adopt]). Synced dates keep
+     * their ids, so their reminder settings stay. With [phoneWins], the phone's birthday replaces Banyan's own.
      */
     @Transaction
     open suspend fun syncContact(
@@ -294,13 +300,19 @@ abstract class PhoneSyncDao {
         key: String,
         phones: List<Pair<String, String?>>,
         emails: List<Pair<String, String?>>,
-        birthday: YearlyDay?
+        birthday: YearlyDay?,
+        addresses: List<Pair<String, String?>> = emptyList(),
+        events: List<PhoneEvent> = emptyList(),
+        phoneWins: Boolean = false,
+        adopt: Boolean = false
     ) {
+        if (adopt) adopt(personId, key, phones, emails, addresses)
         deletePhones(personId, key)
         deleteEmails(personId, key)
-        val ownNumbers = phonesOf(personId).mapNotNull { numberKey(it.number) }.toMutableSet()
+        deleteAddresses(personId, key)
+        val ownNumbers = phonesOf(personId).mapNotNull { sameNumber(it.number) }.toMutableSet()
         insertPhones(
-            phones.filter { (n, _) -> numberKey(n)?.let(ownNumbers::add) ?: true }
+            phones.filter { (n, _) -> sameNumber(n)?.let(ownNumbers::add) ?: true }
                 .map { (n, label) -> Phone(personId = personId, number = n, label = label, contactKey = key) }
         )
         val ownEmails = emailsOf(personId).map { it.address.lowercase() }.toMutableSet()
@@ -308,11 +320,21 @@ abstract class PhoneSyncDao {
             emails.filter { (a, _) -> ownEmails.add(a.lowercase()) }
                 .map { (a, label) -> Email(personId = personId, address = a, label = label, contactKey = key) }
         )
+        val ownAddresses = addressesOf(personId).map { it.value.squash() }.toMutableSet()
+        insertAddresses(
+            addresses.filter { (a, _) -> ownAddresses.add(a.squash()) }
+                .map { (a, label) -> Address(personId = personId, value = a, label = label, contactKey = key) }
+        )
+        syncEvents(personId, key, events)
         val dates = birthdaysOf(personId)
         val synced = dates.firstOrNull { it.contactKey == key }
-        val ownBirthday = dates.any { it.contactKey == null }
+        val own = dates.firstOrNull { it.contactKey == null }
         when {
-            birthday == null || ownBirthday -> synced?.let { deleteDate(it.id) }
+            phoneWins && birthday != null && own != null -> {
+                synced?.let { deleteDate(it.id) }
+                insertDate(own.copy(day = birthday.day, month = birthday.month, year = birthday.year))
+            }
+            birthday == null || own != null -> synced?.let { deleteDate(it.id) }
             synced == null -> insertDate(
                 ImportantDate(
                     personId = personId,
@@ -327,11 +349,88 @@ abstract class PhoneSyncDao {
         }
     }
 
+    // Each synced event keeps its row while its type and label stay, so reminders set on it survive date changes.
+    private suspend fun syncEvents(personId: String, key: String, events: List<PhoneEvent>) {
+        val dates = eventsOf(personId)
+        val own = dates.filter { it.contactKey == null }
+        val synced = dates.filter { it.contactKey == key }.toMutableList()
+        events.filter { e -> own.none { it.type == e.type && it.month == e.day.month && it.day == e.day.day } }.forEach { e ->
+            val old = synced.firstOrNull { it.type == e.type && it.label.orEmpty().equals(e.label.orEmpty(), true) }?.also { synced -= it }
+            insertDate(
+                (old ?: ImportantDate(personId = personId, type = e.type, label = e.label, day = 0, month = 0, contactKey = key))
+                    .copy(day = e.day.day, month = e.day.month, year = e.day.year)
+            )
+        }
+        synced.forEach { deleteDate(it.id) }
+    }
+
+    /**
+     * Makes [personId]'s own numbers, emails and addresses that contact [key] also has into its copy, so a later change
+     * on the phone replaces them instead of adding beside them. For contacts Banyan writes to, where both sides hold one list.
+     */
+    @Transaction
+    open suspend fun adopt(
+        personId: String,
+        key: String,
+        phones: List<Pair<String, String?>>,
+        emails: List<Pair<String, String?>>,
+        addresses: List<Pair<String, String?>>
+    ) {
+        val numbers = phones.mapNotNull { sameNumber(it.first) }.toSet()
+        adoptPhones(key, phonesOf(personId).filter { it.contactKey == null && sameNumber(it.number) in numbers }.map { it.id })
+        val mails = emails.map { it.first.lowercase() }.toSet()
+        adoptEmails(key, emailsOf(personId).filter { it.contactKey == null && it.address.lowercase() in mails }.map { it.id })
+        val places = addresses.map { it.first.squash() }.toSet()
+        adoptAddresses(key, addressesOf(personId).filter { it.contactKey == null && it.value.squash() in places }.map { it.id })
+    }
+
+    /** Moves everything stored under contact key [old] to [new], after Android gave the contact a new lookup key. */
+    @Transaction
+    open suspend fun rekey(old: String, new: String) {
+        rekeyLinks(old, new)
+        rekeyPhones(old, new)
+        rekeyEmails(old, new)
+        rekeyAddresses(old, new)
+        rekeyDates(old, new)
+        rekeyPhotos(old, new)
+    }
+
+    @Query("UPDATE phone SET contactKey = :key WHERE id IN (:ids)")
+    protected abstract suspend fun adoptPhones(key: String, ids: List<String>)
+
+    @Query("UPDATE email SET contactKey = :key WHERE id IN (:ids)")
+    protected abstract suspend fun adoptEmails(key: String, ids: List<String>)
+
+    @Query("UPDATE address SET contactKey = :key WHERE id IN (:ids)")
+    protected abstract suspend fun adoptAddresses(key: String, ids: List<String>)
+
+    @Query("UPDATE OR REPLACE contact_link SET lookupKey = :new WHERE lookupKey = :old")
+    protected abstract suspend fun rekeyLinks(old: String, new: String)
+
+    @Query("UPDATE phone SET contactKey = :new WHERE contactKey = :old")
+    protected abstract suspend fun rekeyPhones(old: String, new: String)
+
+    @Query("UPDATE email SET contactKey = :new WHERE contactKey = :old")
+    protected abstract suspend fun rekeyEmails(old: String, new: String)
+
+    @Query("UPDATE address SET contactKey = :new WHERE contactKey = :old")
+    protected abstract suspend fun rekeyAddresses(old: String, new: String)
+
+    @Query("UPDATE important_date SET contactKey = :new WHERE contactKey = :old")
+    protected abstract suspend fun rekeyDates(old: String, new: String)
+
+    @Query(
+        "UPDATE person SET contactPhoto = :new || substr(contactPhoto, length(:old) + 1) " +
+            "WHERE substr(contactPhoto, 1, length(:old) + 1) = :old || ':'"
+    )
+    protected abstract suspend fun rekeyPhotos(old: String, new: String)
+
     /** Turns the copy of contact [key] (every contact when null) into plain Banyan data. */
     @Transaction
     open suspend fun detach(key: String?) {
         detachPhones(key)
         detachEmails(key)
+        detachAddresses(key)
         detachDates(key)
         detachPhotos(key)
     }
@@ -344,6 +443,24 @@ abstract class PhoneSyncDao {
 
     @Query("SELECT * FROM important_date WHERE personId = :personId AND type = 'BIRTHDAY'")
     protected abstract suspend fun birthdaysOf(personId: String): List<ImportantDate>
+
+    @Query("SELECT * FROM important_date WHERE personId = :personId AND type IN ('ANNIVERSARY', 'CUSTOM')")
+    protected abstract suspend fun eventsOf(personId: String): List<ImportantDate>
+
+    @Query("SELECT * FROM address WHERE personId = :personId")
+    protected abstract suspend fun addressesOf(personId: String): List<Address>
+
+    @Query("DELETE FROM address WHERE personId = :personId AND contactKey = :key")
+    protected abstract suspend fun deleteAddresses(personId: String, key: String)
+
+    @Insert
+    protected abstract suspend fun insertAddresses(rows: List<Address>)
+
+    @Query("UPDATE address SET contactKey = NULL WHERE contactKey = :key OR (:key IS NULL AND contactKey IS NOT NULL)")
+    protected abstract suspend fun detachAddresses(key: String?)
+
+    @Query("UPDATE person SET firstName = :first, lastName = :last, nicknames = :nicknames, notes = :notes WHERE id = :id")
+    abstract suspend fun setNames(id: String, first: String?, last: String?, nicknames: String?, notes: String?)
 
     @Query("DELETE FROM phone WHERE personId = :personId AND contactKey = :key")
     protected abstract suspend fun deletePhones(personId: String, key: String)
@@ -430,3 +547,5 @@ abstract class PhoneSyncDao {
     @Query("SELECT * FROM important_date WHERE id = :id")
     abstract suspend fun date(id: String): ImportantDate?
 }
+
+private fun String.squash() = split(Regex("\\s+")).joinToString(" ").trim().lowercase()

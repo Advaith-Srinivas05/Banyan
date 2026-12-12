@@ -123,6 +123,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellRingIcon
 import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
@@ -148,7 +149,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -208,9 +208,19 @@ constructor(
         (sync.importContact(key, null, null) ?: id).also { savedId = it }
     }
 
+    /** This person's link to their phone contact, if any. */
+    val link = combine(pid, sync.contactLinks) { id, links -> links.firstOrNull { it.personId == id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Whether the contact behind this profile can be changed from Banyan; false for WhatsApp or SIM only copies. */
-    val writable = flow { emit(contactKey?.let { sync.canWrite(it) } ?: true) }
+    val writable = link.map { l -> (l?.lookupKey ?: contactKey)?.let { sync.canWrite(it) } ?: true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** Turns syncing with the phone contact off, or back on, which merges the two. */
+    fun setSync(on: Boolean) {
+        val l = link.value ?: return
+        viewModelScope.launch { sync.setSync(l.personId, l.lookupKey, on) }
+    }
 
     /** Null while phone contacts are off; otherwise the card for the linked contact, which may be none. */
     val contact = sync.contactLinks.map { if (sync.contactsOn()) ContactCard(sync.linkedContact(id)) else null }
@@ -361,9 +371,6 @@ constructor(
         viewModelScope.launch { tagDao.removeGroupLink(id, tagId) }
     }
 
-    /** Whether edits reach the linked phone contact. */
-    val writes get() = sync.writesOn()
-
     /** Deletes this person and their linked phone contact; a contact not yet in Banyan is deleted from the phone. */
     fun delete(onDone: () -> Unit) {
         viewModelScope.launch {
@@ -441,6 +448,7 @@ fun PersonScreen(
         mutableIntStateOf(if (startActivity || startLogging) 2 else 0)
     }
     var logging by remember { mutableStateOf(false) }
+    var syncSheet by remember { mutableStateOf(false) }
     var editingLog by remember { mutableStateOf<Interaction?>(null) }
     // Opened from a reminder to log: show the sheet once, not again on coming back.
     var startHandled by rememberSaveable { mutableStateOf(false) }
@@ -539,11 +547,18 @@ fun PersonScreen(
                         "Passed away".takeIf { p.isDeceased }
                     )
                 if (sub.isNotEmpty()) Text(sub.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val link by viewModel.link.collectAsStateWithLifecycle()
                 if ((linked || unsaved) && !writable) {
                     AssistChip({}, { Text("Read from phone") }, leadingIcon = { Icon(ContactIcon, null, Modifier.size(18.dp)) })
-                } else if ((linked || unsaved) && viewModel.writes) {
+                } else if (linked && link?.sync == false) {
                     AssistChip(
-                        {},
+                        { syncSheet = true },
+                        { Text("Not synced") },
+                        leadingIcon = { Icon(NotSyncedIcon, null, Modifier.size(18.dp)) }
+                    )
+                } else if (unsaved || linked) {
+                    AssistChip(
+                        { if (linked) syncSheet = true },
                         { Text("Synced with Contacts") },
                         leadingIcon = { Icon(SyncIcon, null, Modifier.size(18.dp)) },
                         colors = AssistChipDefaults.assistChipColors(
@@ -812,6 +827,12 @@ fun PersonScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+    if (syncSheet && s != null) {
+        val on = viewModel.link.collectAsStateWithLifecycle().value?.sync == true
+        SyncSheet(s.details.person.displayName, on, { syncSheet = false }) { want ->
+            if (want) onPhone { viewModel.setSync(true) } else viewModel.setSync(false)
+        }
+    }
     if (sheetFor != null && s != null) {
         val editing = sheetFor as? Connection
         ConnectionSheet(
@@ -998,3 +1019,5 @@ private fun Empty(text: String) {
         textAlign = TextAlign.Center
     )
 }
+
+private val NotSyncedIcon = strokeIcon("Not synced", "M4 4l16 16M7 7a7 7 0 0 0 10 10M17 7a7 7 0 0 0-9-1")

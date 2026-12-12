@@ -146,16 +146,6 @@ constructor(@ApplicationContext context: Context) {
         contactsFlow.value = on
     }
 
-    private val saveFlow = MutableStateFlow(prefs.getBoolean(SAVE_TO_CONTACTS, false))
-
-    /** Whether edits to linked people are written back to their phone contacts. Off until turned on. */
-    val saveToContacts: StateFlow<Boolean> = saveFlow
-
-    fun setSaveToContacts(on: Boolean) {
-        prefs.edit { putBoolean(SAVE_TO_CONTACTS, on) }
-        saveFlow.value = on
-    }
-
     private val accountFlow = MutableStateFlow(prefs.getString(CONTACTS_ACCOUNT, null))
 
     /** The account new phone contacts go in, as "type/name" (either part may be empty); null until picked. */
@@ -226,7 +216,6 @@ constructor(@ApplicationContext context: Context) {
         private const val REMINDER_TIME = "reminder_time"
         private const val STYLE = "notify_style"
         private const val CONTACTS = "contacts"
-        private const val SAVE_TO_CONTACTS = "save_to_contacts"
         private const val CONTACTS_ACCOUNT = "contacts_account"
         private const val SAVE_NEW_TO_CONTACTS = "save_new_to_contacts"
         private const val CALL_LOG = "call_log"

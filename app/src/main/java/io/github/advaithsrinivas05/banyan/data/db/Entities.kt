@@ -71,7 +71,13 @@ data class Email(
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
     indices = [Index(PERSON_FK)]
 )
-data class Address(@PrimaryKey val id: String = newId(), val personId: String, val value: String, val label: String? = null)
+data class Address(
+    @PrimaryKey val id: String = newId(),
+    val personId: String,
+    val value: String,
+    val label: String? = null,
+    val contactKey: String? = null
+)
 
 @Entity(
     tableName = "social_handle",
@@ -243,7 +249,9 @@ data class ContactLink(
     val personId: String,
     val lookupKey: String,
     // When the two last agreed, in millis; an edit on either side after this is what sync acts on.
-    @ColumnInfo(defaultValue = "0") val lastSynced: Long = 0
+    @ColumnInfo(defaultValue = "0") val lastSynced: Long = 0,
+    // Off: neither side changes the other, and Banyan's copy is its own until sync is turned on again.
+    @ColumnInfo(defaultValue = "1") val sync: Boolean = true
 )
 
 /** A manually dragged position of a person in one view (tree mode or groups canvas). */

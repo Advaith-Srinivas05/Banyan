@@ -1,11 +1,12 @@
 package io.github.advaithsrinivas05.banyan.domain
 
 /** The kinds of phone contact row Banyan writes. */
-enum class ContactKind { NAME, PHONE, EMAIL, BIRTHDAY, ADDRESS }
+enum class ContactKind { NAME, PHONE, EMAIL, BIRTHDAY, ADDRESS, NICKNAME, NOTE, EVENT }
 
 /**
  * A value Banyan wants on the phone contact. A [ContactKind.NAME] is "given\nfamily", a birthday is "yyyy-MM-dd" or
- * "--MM-dd". [label] is the phone, email or address label.
+ * "--MM-dd", and an [ContactKind.EVENT] is "label\ndate" ("Anniversary", "Other" or a custom label). [label] is the
+ * phone, email, address or event label.
  */
 data class Wanted(val kind: ContactKind, val value: String, val label: String? = null)
 
@@ -24,14 +25,22 @@ private fun same(kind: ContactKind, a: String, b: String): Boolean = when (kind)
     ContactKind.EMAIL -> a.trim().equals(b.trim(), ignoreCase = true)
     ContactKind.ADDRESS -> a.split(Regex("\\s+")).joinToString(" ").trim().equals(b.split(Regex("\\s+")).joinToString(" ").trim(), true)
     ContactKind.BIRTHDAY -> (parseContactDate(a) ?: a) == (parseContactDate(b) ?: b)
-    ContactKind.NAME -> a.trim() == b.trim()
+    ContactKind.NAME, ContactKind.NICKNAME, ContactKind.NOTE -> a.trim() == b.trim()
+    ContactKind.EVENT -> {
+        val (la, da) = a.split('\n', limit = 2) + ""
+        val (lb, db) = b.split('\n', limit = 2) + ""
+        la.trim().equals(lb.trim(), true) && (parseContactDate(da) ?: da) == (parseContactDate(db) ?: db)
+    }
 }
 
+/** A dated event on a phone contact other than its birthday: [type] is ANNIVERSARY or CUSTOM with its [label]. */
+data class PhoneEvent(val type: DateType, val label: String?, val day: YearlyDay)
+
 /**
- * Makes the contact match [wanted], touching only writable rows. Phones, emails and the birthday are copied into
- * Banyan when it reads the contact, so one missing from [wanted] was removed in Banyan and goes from the phone too.
- * Addresses aren't read, so they're only added. A name is never removed. A value already on any row, writable or not,
- * isn't added again.
+ * Makes the contact match [wanted], touching only writable rows. Phones, emails, addresses, events and the birthday
+ * are copied into Banyan when it reads the contact, so one missing from [wanted] was removed in Banyan and goes from
+ * the phone too. A name, nickname or note is never removed. A value already on any row, writable or not, isn't added
+ * again.
  */
 fun planWrite(wanted: List<Wanted>, rows: List<ExistingRow>): WritePlan {
     val delete = mutableListOf<Long>()
@@ -41,15 +50,14 @@ fun planWrite(wanted: List<Wanted>, rows: List<ExistingRow>): WritePlan {
         val want = wanted.filter { it.kind == kind }
         val have = rows.filter { it.kind == kind }
         when (kind) {
-            ContactKind.PHONE, ContactKind.EMAIL, ContactKind.ADDRESS -> {
-                if (kind != ContactKind.ADDRESS) {
-                    have.filter { r -> r.writable && want.none { same(kind, it.value, r.value) } }.forEach { delete += it.id }
-                }
+            ContactKind.PHONE, ContactKind.EMAIL, ContactKind.ADDRESS, ContactKind.EVENT -> {
+                have.filter { r -> r.writable && want.none { same(kind, it.value, r.value) } }.forEach { delete += it.id }
                 want.filter { w -> have.none { same(kind, w.value, it.value) } }
                     .distinctBy { it.value.lowercase() }
                     .forEach { insert += it }
             }
-            ContactKind.NAME -> {
+            // shortcut: clearing a nickname or note on either side doesn't reach the other; only a new value does.
+            ContactKind.NAME, ContactKind.NICKNAME, ContactKind.NOTE -> {
                 val w = want.firstOrNull() ?: continue
                 if (have.isEmpty()) insert += w
                 have.filter { it.writable && !same(kind, w.value, it.value) }.forEach { update += it.id to w }

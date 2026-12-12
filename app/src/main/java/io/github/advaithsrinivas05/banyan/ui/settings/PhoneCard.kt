@@ -50,18 +50,9 @@ constructor(private val settings: AppSettings, private val sync: PhoneSync, logs
     /** False in the play build, which can't read calls or texts. */
     val logsAvailable = logs.available
     val contacts = settings.contacts
-    val save = settings.saveToContacts
     val account = settings.contactsAccount
     val accounts = MutableStateFlow<List<ContactAccount>>(emptyList())
     val readOnly = MutableStateFlow<List<String>>(emptyList())
-
-    /** Turns saving to Contacts on (after Android allowed it) or off. */
-    fun setSave(on: Boolean) {
-        viewModelScope.launch {
-            if (on) sync.turnOnWrites() else settings.setSaveToContacts(false)
-            accounts.value = sync.contactAccounts()
-        }
-    }
 
     fun setAccount(id: String) = settings.setContactsAccount(id)
     val callLog = settings.callLog
@@ -162,11 +153,17 @@ fun PhoneCard(
     val toMatch by viewModel.toMatch.collectAsStateWithLifecycle()
     val imported by viewModel.imported.collectAsStateWithLifecycle()
     val calendarNames by viewModel.calendarNames.collectAsStateWithLifecycle()
-    val save by viewModel.save.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
     var pickAccount by remember { mutableStateOf(false) }
+    // Picking where new people go needs Android's leave to write contacts; asked the first time.
+    val askWrite = rememberPermissionAsk(Manifest.permission.WRITE_CONTACTS) { ok ->
+        if (ok) {
+            viewModel.refresh()
+            pickAccount = true
+        }
+    }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -179,16 +176,8 @@ fun PhoneCard(
             viewModel.setContacts(it)
         }
         if (contacts) {
-            PermissionSwitch(
-                "Save changes to Contacts",
-                "Edits in Banyan update the phone contact",
-                SyncIcon,
-                Manifest.permission.WRITE_CONTACTS,
-                save,
-                viewModel::setSave
-            )
-            if (save && accounts.isNotEmpty()) {
-                ClickRow("Account for new people", accounts.firstOrNull { it.matches(account) }?.label ?: "Pick one") { pickAccount = true }
+            ClickRow("Account for new people", accounts.firstOrNull { it.matches(account) }?.label ?: "Pick one") {
+                if (accounts.isEmpty()) askWrite() else pickAccount = true
             }
         }
         if (viewModel.logsAvailable) {

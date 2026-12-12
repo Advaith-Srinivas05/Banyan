@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Event
+import android.provider.ContactsContract.CommonDataKinds.Nickname
+import android.provider.ContactsContract.CommonDataKinds.Note
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.Photo
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
@@ -31,6 +33,13 @@ data class ContactAccount(val type: String?, val name: String?, val label: Strin
     val id get() = "${type.orEmpty()}/${name.orEmpty()}"
 
     fun matches(id: String?) = id == this.id
+}
+
+/** An event's label as Banyan compares it: fixed words, not the phone's language, for the built-in types. */
+fun eventLabel(type: Int?, label: String?) = when (type) {
+    Event.TYPE_ANNIVERSARY -> "Anniversary"
+    Event.TYPE_CUSTOM -> label?.takeIf { it.isNotBlank() } ?: "Other"
+    else -> "Other"
 }
 
 // Phone-only storage on phones whose makers give it an account type of its own.
@@ -134,9 +143,10 @@ constructor(@ApplicationContext private val context: Context) {
 
     /**
      * Makes contact [key] hold [wanted], and [photo] when given, writing new rows to its raw contact in [account] or
-     * else the first writable one. One batch, so a failure changes nothing. Returns whether anything was written.
+     * else the first writable one. [removePhoto] deletes the photo from every writable copy. One batch, so a failure
+     * changes nothing. Returns whether anything was written.
      */
-    fun update(key: String, wanted: List<Wanted>, photo: ByteArray?, account: String?): Boolean {
+    fun update(key: String, wanted: List<Wanted>, photo: ByteArray?, account: String?, removePhoto: Boolean = false): Boolean {
         val contact = contactId(key) ?: return false
         val raws = raws(contact)
         val writableIds = raws.filter { writable(it.type) }.map { it.id }.toSet()
@@ -148,10 +158,13 @@ constructor(@ApplicationContext private val context: Context) {
             Phone.CONTENT_ITEM_TYPE to ContactKind.PHONE,
             Email.CONTENT_ITEM_TYPE to ContactKind.EMAIL,
             Event.CONTENT_ITEM_TYPE to ContactKind.BIRTHDAY,
-            StructuredPostal.CONTENT_ITEM_TYPE to ContactKind.ADDRESS
+            StructuredPostal.CONTENT_ITEM_TYPE to ContactKind.ADDRESS,
+            Nickname.CONTENT_ITEM_TYPE to ContactKind.NICKNAME,
+            Note.CONTENT_ITEM_TYPE to ContactKind.NOTE
         )
         val rows = mutableListOf<ExistingRow>()
         var photoRow: Long? = null
+        val photoRows = mutableListOf<Long>()
         resolver.query(
             Data.CONTENT_URI,
             arrayOf(Data._ID, Data.RAW_CONTACT_ID, Data.MIMETYPE, Data.DATA1, Data.DATA2, Data.DATA3),
@@ -163,12 +176,14 @@ constructor(@ApplicationContext private val context: Context) {
                 val mime = c.getString(2)
                 val raw = c.getLong(1)
                 if (mime == Photo.CONTENT_ITEM_TYPE && raw == target) photoRow = c.getLong(0)
-                val kind = kinds[mime] ?: continue
-                if (kind == ContactKind.BIRTHDAY && c.getString(4)?.toIntOrNull() != Event.TYPE_BIRTHDAY) continue
-                val value = if (kind == ContactKind.NAME) {
-                    "${c.getString(4).orEmpty()}\n${c.getString(5).orEmpty()}"
-                } else {
-                    c.getString(3) ?: continue
+                if (mime == Photo.CONTENT_ITEM_TYPE && raw in writableIds) photoRows += c.getLong(0)
+                var kind = kinds[mime] ?: continue
+                val type = c.getString(4)?.toIntOrNull()
+                if (kind == ContactKind.BIRTHDAY && type != Event.TYPE_BIRTHDAY) kind = ContactKind.EVENT
+                val value = when (kind) {
+                    ContactKind.NAME -> "${c.getString(4).orEmpty()}\n${c.getString(5).orEmpty()}"
+                    ContactKind.EVENT -> "${eventLabel(type, c.getString(5))}\n${c.getString(3) ?: continue}"
+                    else -> c.getString(3) ?: continue
                 }
                 rows += ExistingRow(c.getLong(0), kind, value, raw in writableIds)
             }
@@ -181,6 +196,9 @@ constructor(@ApplicationContext private val context: Context) {
         }
         plan.insert.forEach { w ->
             ops += ContentProviderOperation.newInsert(Data.CONTENT_URI).withValue(Data.RAW_CONTACT_ID, target).withValues(values(w)).build()
+        }
+        if (removePhoto) {
+            photoRows.forEach { ops += ContentProviderOperation.newDelete(ContentUris.withAppendedId(Data.CONTENT_URI, it)).build() }
         }
         photo?.let { bytes ->
             ops += photoRow?.let { ContentProviderOperation.newUpdate(ContentUris.withAppendedId(Data.CONTENT_URI, it)) }
@@ -234,6 +252,20 @@ constructor(@ApplicationContext private val context: Context) {
                 put(Data.MIMETYPE, Event.CONTENT_ITEM_TYPE)
                 put(Event.START_DATE, w.value)
                 put(Event.TYPE, Event.TYPE_BIRTHDAY)
+            }
+            ContactKind.NICKNAME -> {
+                put(Data.MIMETYPE, Nickname.CONTENT_ITEM_TYPE)
+                put(Nickname.NAME, w.value)
+            }
+            ContactKind.NOTE -> {
+                put(Data.MIMETYPE, Note.CONTENT_ITEM_TYPE)
+                put(Note.NOTE, w.value)
+            }
+            ContactKind.EVENT -> {
+                put(Data.MIMETYPE, Event.CONTENT_ITEM_TYPE)
+                put(Event.START_DATE, w.value.substringAfter('\n'))
+                val known = mapOf("anniversary" to Event.TYPE_ANNIVERSARY, "other" to Event.TYPE_OTHER)
+                typed(w.label, Event.TYPE, Event.LABEL, Event.TYPE_OTHER, known)
             }
             ContactKind.ADDRESS -> {
                 put(Data.MIMETYPE, StructuredPostal.CONTENT_ITEM_TYPE)

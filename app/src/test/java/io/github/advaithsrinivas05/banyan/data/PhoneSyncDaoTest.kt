@@ -2,7 +2,10 @@ package io.github.advaithsrinivas05.banyan.data
 
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
+import io.github.advaithsrinivas05.banyan.data.db.Address
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
+import io.github.advaithsrinivas05.banyan.data.db.ContactLink
+import io.github.advaithsrinivas05.banyan.data.db.Email
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
 import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
@@ -15,7 +18,9 @@ import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Direction
+import io.github.advaithsrinivas05.banyan.domain.PhoneEvent
 import io.github.advaithsrinivas05.banyan.domain.YearlyDay
+import io.github.advaithsrinivas05.banyan.testSync
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -70,10 +75,90 @@ class PhoneSyncDaoTest {
     }
 
     @Test
-    fun ownBirthdayWinsOverTheContacts() = runBlocking {
+    fun ownBirthdayWinsOverTheContactsUntilTheyAreMerged() = runBlocking {
         people.save(PersonDetails(asha, dates = listOf(ImportantDate(personId = asha.id, type = DateType.BIRTHDAY, day = 1, month = 1))))
         dao.syncContact(asha.id, "k", emptyList(), emptyList(), YearlyDay(5, 17, null))
         assertEquals(listOf(1), details().dates.map { it.day })
+        val own = details().dates.single()
+        dao.syncContact(asha.id, "k", emptyList(), emptyList(), YearlyDay(5, 17, null), phoneWins = true)
+        assertEquals(listOf(Triple(own.id, 17, null)), details().dates.map { Triple(it.id, it.day, it.contactKey) })
+    }
+
+    @Test
+    fun addressesAndEventsComeInKeepingEventRowsAndSkippingOwnValues() = runBlocking {
+        val own = Address(personId = asha.id, value = "12 MG Road")
+        val anniversary = ImportantDate(personId = asha.id, type = DateType.ANNIVERSARY, day = 4, month = 6)
+        people.save(PersonDetails(asha, addresses = listOf(own), dates = listOf(anniversary)))
+        val events = listOf(
+            PhoneEvent(DateType.ANNIVERSARY, null, YearlyDay(6, 4, null)),
+            PhoneEvent(DateType.CUSTOM, "Other", YearlyDay(1, 2, null))
+        )
+        dao.syncContact(asha.id, "k", emptyList(), emptyList(), null, listOf("12  mg road" to "Home", "Office" to "Work"), events)
+        assertEquals(setOf(null to "12 MG Road", "k" to "Office"), details().addresses.map { it.contactKey to it.value }.toSet())
+        val other = details().dates.single { it.contactKey == "k" }
+        assertEquals(DateType.CUSTOM to 2, other.type to other.day)
+
+        val moved = listOf(PhoneEvent(DateType.CUSTOM, "other", YearlyDay(1, 9, null)))
+        dao.syncContact(asha.id, "k", emptyList(), emptyList(), null, emptyList(), moved)
+        assertEquals(listOf("12 MG Road"), details().addresses.map { it.value })
+        assertEquals(listOf(other.id to 9), details().dates.filter { it.contactKey == "k" }.map { it.id to it.day })
+    }
+
+    @Test
+    fun numbersBanyanWroteToThePhoneAreReplacedWhenThePhoneChangesThem() = runBlocking {
+        people.save(
+            PersonDetails(
+                asha,
+                phones = listOf(Phone(personId = asha.id, number = "98450 12345"), Phone(personId = asha.id, number = "080 1111")),
+                emails = listOf(Email(personId = asha.id, address = "a@x.com"))
+            )
+        )
+        // Only what's on the contact is adopted; 080 1111 never reached it, so it stays Banyan's.
+        dao.adopt(asha.id, "k", listOf("+91 98450 12345" to null), listOf("A@x.com" to null), emptyList())
+        dao.syncContact(asha.id, "k", listOf("98450 99999" to "Mobile"), emptyList(), null)
+        assertEquals(setOf("98450 99999", "080 1111"), details().phones.map { it.number }.toSet())
+        assertEquals(emptyList<String>(), details().emails.map { it.address })
+    }
+
+    @Test
+    fun shortNumbersAreAdoptedAndReplacedToo() = runBlocking {
+        people.save(PersonDetails(asha, phones = listOf(Phone(personId = asha.id, number = "1235"))))
+        dao.adopt(asha.id, "k", listOf("12 35" to null), emptyList(), emptyList())
+        dao.syncContact(asha.id, "k", listOf("123564" to null), emptyList(), null)
+        assertEquals(listOf("123564"), details().phones.map { it.number })
+    }
+
+    @Test
+    fun adoptingPullMakesSharedValuesTheContactsCopy() = runBlocking {
+        people.save(PersonDetails(asha, phones = listOf(Phone(personId = asha.id, number = "98450 12345"))))
+        dao.syncContact(asha.id, "k", listOf("98450 12345" to "Mobile"), emptyList(), null, adopt = true)
+        assertEquals(listOf("k"), details().phones.map { it.contactKey })
+        dao.syncContact(asha.id, "k", listOf("98450 99999" to "Mobile"), emptyList(), null, adopt = true)
+        assertEquals(listOf("98450 99999"), details().phones.map { it.number })
+    }
+
+    @Test
+    fun aContactsNewKeyMovesItsLinkAndCopies() = runBlocking {
+        people.save(PersonDetails(asha))
+        db.contactLinkDao().upsert(ContactLink(asha.id, "0r5-Asha", 5))
+        dao.syncContact(asha.id, "0r5-Asha", listOf("080 2222 3333" to "Home"), emptyList(), YearlyDay(5, 17, null))
+        dao.setPhoto(asha.id, "p.jpg", "0r5-Asha:7")
+        dao.rekey("0r5-Asha", "3145i9")
+        assertEquals(listOf(ContactLink(asha.id, "3145i9", 5)), db.contactLinkDao().all())
+        val d = details()
+        assertEquals(listOf("3145i9"), d.phones.map { it.contactKey })
+        assertEquals(listOf("3145i9"), d.dates.map { it.contactKey })
+        assertEquals("3145i9:7", d.person.contactPhoto)
+    }
+
+    @Test
+    fun turningSyncOffKeepsTheCopyAsBanyansOwn() = runBlocking {
+        people.save(PersonDetails(asha))
+        db.contactLinkDao().upsert(ContactLink(asha.id, "k", 5))
+        dao.syncContact(asha.id, "k", listOf("080 2222 3333" to "Home"), emptyList(), null)
+        testSync(db).setSync(asha.id, "k", on = false)
+        assertEquals(listOf(false), db.contactLinkDao().all().map { it.sync })
+        assertEquals(listOf(null), details().phones.map { it.contactKey })
     }
 
     @Test

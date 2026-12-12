@@ -125,4 +125,24 @@ class MigrationTest {
             db.close()
         }
     }
+
+    @Test
+    fun nineToTenStartsLinksSyncedAndAddressesAsBanyansOwn() = runBlocking {
+        create(
+            9,
+            "v9.db",
+            listOf(
+                "INSERT INTO person (id, isMe, isDeceased, createdAt, updatedAt, starred) VALUES ('a', 0, 0, 0, 0, 0)",
+                "INSERT INTO contact_link (personId, lookupKey, lastSynced) VALUES ('a', 'k', 5)",
+                "INSERT INTO address (id, personId, value) VALUES ('x', 'a', '1 Main St')"
+            )
+        )
+        val db = Room.databaseBuilder(context, BanyanDatabase::class.java, "v9.db").build()
+        try {
+            assertEquals(listOf(true), db.contactLinkDao().all().map { it.sync })
+            assertEquals(listOf(null), db.personDao().observeDetails("a").first()!!.addresses.map { it.contactKey })
+        } finally {
+            db.close()
+        }
+    }
 }

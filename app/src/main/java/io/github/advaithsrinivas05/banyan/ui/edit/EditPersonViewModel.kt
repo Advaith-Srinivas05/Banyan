@@ -60,7 +60,8 @@ constructor(
     private val contactKey = route.id?.takeIf { it.startsWith(CONTACT_PREFIX) }?.removePrefix(CONTACT_PREFIX)
 
     /** Whether edits go back to the phone contact, so rows copied from it can be changed here too. */
-    val writes = sync.writesOn()
+    var writes by mutableStateOf(route.id == null && sync.canChangeContacts())
+        private set
 
     /** The new-person card: whether to also make a phone contact, and in which account. */
     var saveToPhone by mutableStateOf(settings.saveNewToContacts)
@@ -117,9 +118,15 @@ constructor(
             original = form
             if (writes && !route.asMe) viewModelScope.launch { accounts = sync.contactAccounts() }
         } else if (contactKey != null) {
-            viewModelScope.launch { form = sync.draft(contactKey)?.asNew().also { original = it } }
+            viewModelScope.launch {
+                writes = sync.canChangeContacts() && sync.canWrite(contactKey)
+                form = sync.draft(contactKey)?.asNew().also { original = it }
+            }
         } else {
-            viewModelScope.launch { form = people.details(route.id).first().also { original = it } }
+            viewModelScope.launch {
+                writes = sync.writesFor(route.id)
+                form = people.details(route.id).first().also { original = it }
+            }
         }
     }
 
@@ -175,8 +182,9 @@ constructor(
         // The phone's photo shown on a contact's form isn't a Banyan file; linking copies it in.
         val oldPhoto = p.photoPath?.takeUnless { contactKey != null }
         val photoPath = newPhoto?.let { withContext(Dispatchers.IO) { photos.save(it) } } ?: oldPhoto.takeUnless { photoRemoved }
-        // A photo changed in Banyan is no longer the linked contact's, so syncing leaves it alone.
-        val contactPhoto = cleaned.person.contactPhoto.takeIf { photoPath == oldPhoto }
+        // A photo changed in Banyan is no longer the linked contact's, so syncing leaves it alone. One removed keeps
+        // its mark, so the removal reaches the contact.
+        val contactPhoto = cleaned.person.contactPhoto.takeIf { photoPath == oldPhoto || photoPath == null }
         people.save(cleaned.copy(person = cleaned.person.copy(photoPath = photoPath, contactPhoto = contactPhoto)))
         // A brand-new person has no other links, so this can't clash.
         route.link?.let { link ->
@@ -206,6 +214,7 @@ constructor(
             person = person.copy(id = id),
             phones = phones.map { it.copy(personId = id) },
             emails = emails.map { it.copy(personId = id) },
+            addresses = addresses.map { it.copy(personId = id) },
             dates = dates.map { it.copy(personId = id) }
         )
     }

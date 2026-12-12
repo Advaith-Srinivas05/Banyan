@@ -239,7 +239,7 @@ fun EditPersonScreen(viewModel: EditPersonViewModel, onBack: () -> Unit, onSaved
                         if (!viewModel.writes) SyncedNote(form)
                         PhoneCard(form, viewModel::update, locked = !viewModel.writes)
                         EmailCard(form, viewModel::update, locked = !viewModel.writes)
-                        AddressCard(form, viewModel::update)
+                        AddressCard(form, viewModel::update, locked = !viewModel.writes)
                         SocialCard(form, viewModel::update)
                     }
                     EditTab.MORE -> {
@@ -426,7 +426,8 @@ private fun SaveToPhoneCard(viewModel: EditPersonViewModel) {
 
 @Composable
 private fun SyncedNote(form: PersonDetails) {
-    val key = (form.phones.map { it.contactKey } + form.emails.map { it.contactKey }).firstNotNullOfOrNull { it } ?: return
+    val key = (form.phones.map { it.contactKey } + form.emails.map { it.contactKey } + form.addresses.map { it.contactKey })
+        .firstNotNullOfOrNull { it } ?: return
     val context = LocalContext.current
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(start = 12.dp),
@@ -515,13 +516,17 @@ private fun EmailCard(form: PersonDetails, update: Update, locked: Boolean) = Li
 }
 
 @Composable
-private fun AddressCard(form: PersonDetails, update: Update) = ListCard(
+private fun AddressCard(form: PersonDetails, update: Update, locked: Boolean) = ListCard(
     rememberVectorPainter(Icons.Default.LocationOn),
     "Add address",
     form.addresses,
     { it.id },
     onAdd = { update { it.copy(addresses = it.addresses + Address(personId = it.person.id, value = "", label = "Home")) } }
 ) { row ->
+    if (row.contactKey != null && locked) {
+        LockedField(row.label ?: "Home", row.value)
+        return@ListCard
+    }
     UnderlineField(
         "Address",
         row.value,
