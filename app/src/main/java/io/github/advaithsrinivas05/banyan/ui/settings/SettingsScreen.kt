@@ -59,6 +59,7 @@ import io.github.advaithsrinivas05.banyan.BuildConfig
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.SampleFamily
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
+import io.github.advaithsrinivas05.banyan.data.TreeLines
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.ReadResult
@@ -89,6 +90,7 @@ constructor(
     private val phoneSync: PhoneSync
 ) : ViewModel() {
     val themeMode = settings.themeMode
+    val treeLines = settings.treeLines
 
     val keepInTouch = settings.keepInTouchReminders
     val dates = settings.dateReminders
@@ -108,6 +110,8 @@ constructor(
     }
 
     fun setThemeMode(mode: ThemeMode) = settings.setThemeMode(mode)
+
+    fun setTreeLines(style: TreeLines) = settings.setTreeLines(style)
 
     val me = people.me().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -138,6 +142,8 @@ fun SettingsScreen(
     var confirmSample by remember { mutableStateOf(false) }
     var pickTheme by remember { mutableStateOf(false) }
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    var pickLines by remember { mutableStateOf(false) }
+    val treeLines by viewModel.treeLines.collectAsStateWithLifecycle()
     // 0 General, 1 Debug; release builds have no tabs.
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
@@ -208,7 +214,10 @@ fun SettingsScreen(
                     )
                 }
             }
-            SettingsGroup("Look") { ClickRow("Theme", themeMode.label, SunIcon) { pickTheme = true } }
+            SettingsGroup("Look") {
+                ClickRow("Theme", themeMode.label, SunIcon) { pickTheme = true }
+                ClickRow("Tree lines", treeLines.label, TreeLinesIcon) { pickLines = true }
+            }
             RemindersCard(viewModel) { onOpen(ReminderOptionsRoute) }
             PhoneCard(
                 onImport = { onOpen(ImportContactsRoute()) },
@@ -227,30 +236,10 @@ fun SettingsScreen(
         }
     }
     if (pickTheme) {
-        AlertDialog(
-            onDismissRequest = { pickTheme = false },
-            title = { Text("Theme") },
-            text = {
-                Column(Modifier.selectableGroup()) {
-                    ThemeMode.entries.forEach { mode ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(mode == themeMode, role = Role.RadioButton) {
-                                    viewModel.setThemeMode(mode)
-                                    pickTheme = false
-                                }.padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(mode == themeMode, null)
-                            Text(mode.label, Modifier.padding(start = 16.dp))
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton({ pickTheme = false }) { Text("Cancel") } }
-        )
+        PickDialog("Theme", ThemeMode.entries.map { it to it.label }, themeMode, { pickTheme = false }, viewModel::setThemeMode)
+    }
+    if (pickLines) {
+        PickDialog("Tree lines", TreeLines.entries.map { it to it.label }, treeLines, { pickLines = false }, viewModel::setTreeLines)
     }
     if (confirmSample) {
         AlertDialog(
@@ -270,3 +259,31 @@ fun SettingsScreen(
 
 @Composable
 private fun Version() = SettingsGroup("About") { SettingRow("Version", BuildConfig.VERSION_NAME) }
+
+@Composable
+private fun <T> PickDialog(title: String, options: List<Pair<T, String>>, current: T, onDismiss: () -> Unit, onPick: (T) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                options.forEach { (option, label) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(option == current, role = Role.RadioButton) {
+                                onPick(option)
+                                onDismiss()
+                            }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(option == current, null)
+                        Text(label, Modifier.padding(start = 16.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } }
+    )
+}

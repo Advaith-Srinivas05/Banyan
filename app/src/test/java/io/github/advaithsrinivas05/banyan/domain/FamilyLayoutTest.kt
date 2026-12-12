@@ -66,26 +66,6 @@ class FamilyLayoutTest {
     }
 
     @Test
-    fun womenSitLeftSoTheMaternalSideIsOnTheLeft() {
-        val links = parents("dad", "mom", "me") + parents("dadsDad", "dadsMom", "dad") + parents("momsDad", "momsMom", "mom")
-        val sex = mapOf("mom" to Sex.FEMALE, "dad" to Sex.MALE, "dadsMom" to Sex.FEMALE, "dadsDad" to Sex.MALE)
-        val l = layoutFamily("me", links.flatMap { listOf(it.from, it.to) }.distinct(), links, sex).also(::assertNoOverlaps)
-        val x = { id: String -> l.x.getValue(id) }
-        assertTrue(x("mom") < x("dad"))
-        assertTrue(x("dadsMom") < x("dadsDad"))
-        assertTrue("maternal grandparents on the left", x("momsDad") < x("dadsMom") && x("momsMom") < x("dadsMom"))
-    }
-
-    @Test
-    fun aCoupleWithTheWifeOnTheLeftMovesToTheLeftEndOfHisSiblings() {
-        val links = parents("mom", "dad", "sis", "me") + FamilyLink("me", "wife", SPOUSE)
-        val sex = mapOf("me" to Sex.MALE, "wife" to Sex.FEMALE)
-        val l = layoutFamily("me", listOf("mom", "dad", "sis", "me", "wife"), links, sex).also(::assertNoOverlaps)
-        val x = { id: String -> l.x.getValue(id) }
-        assertTrue(x("wife") < x("me") && x("me") < x("sis"))
-    }
-
-    @Test
     fun exPartnerSitsLeftAndCurrentRight() {
         val links = listOf(FamilyLink("ex", "dad", SPOUSE, ex = true), FamilyLink("dad", "wife", SPOUSE)) +
             listOf(FamilyLink("ex", "me", PARENT), FamilyLink("dad", "me", PARENT)) +
@@ -159,5 +139,54 @@ class FamilyLayoutTest {
             if (couples.isEmpty() && people.size < size) couples = ArrayDeque(listOf(a to b))
         }
         return people to links
+    }
+
+    @Test
+    fun grandparentsSitAboveTheirOnlyChildNotAtTheFarEndOfTheirSiblings() {
+        // Paati is one of Lucky's children; her only child Appa is pulled towards Amma's family by sitting beside her.
+        val links = listOf("s1", "s2", "paati", "s4", "s5").map { FamilyLink("lucky", it, PARENT) } +
+            listOf(FamilyLink("paati", "appa", PARENT), FamilyLink("thatha", "appa", PARENT), FamilyLink("paati", "thatha", SPOUSE)) +
+            listOf(FamilyLink("s4", "h4", SPOUSE), FamilyLink("s5", "h5", SPOUSE)) +
+            listOf(FamilyLink("ammamma", "amma", PARENT), FamilyLink("ammamma", "uncle", PARENT)) +
+            listOf(FamilyLink("amma", "appa", SPOUSE), FamilyLink("amma", "me", PARENT), FamilyLink("appa", "me", PARENT)) +
+            listOf("s1", "s2", "s4", "s5").map { FamilyLink(it, "${it}kid", PARENT) }
+        val people = listOf(
+            "ammamma", "lucky", "s1", "s2", "paati", "thatha", "s4", "h4", "s5", "h5", "uncle", "amma", "appa",
+            "s1kid", "s2kid", "s4kid", "s5kid", "me"
+        )
+        val l = layoutFamily("me", people, links).also(::assertNoOverlaps)
+        val grandparents = (l.x.getValue("paati") + l.x.getValue("thatha")) / 2
+        val shown = l.x.entries.sortedBy { it.value }.joinToString { "${it.key}=${"%.1f".format(it.value)}@${l.generation[it.key]}" }
+        assertTrue(shown, kotlin.math.abs(grandparents - l.x.getValue("appa")) <= 1.5f)
+    }
+
+    @Test
+    fun everyCoupleSitsOverTheMiddleOfTheirChildrenDeepDownToo() {
+        val links = parents("lucky", "raman", "kamala", "vasu", "mala", "saroja", "thatha") +
+            parents("kamala", "suresh", "priya", "ramesh", "deepa") + parents("vasu", "geeta", "anand", "shankar") +
+            parents("mala", "ravi", "divya", "ganesh", "kavya") + parents("thatha", "paati", "appa") +
+            parents("ammamma", "thathu", "amma", "mama") + parents("appa", "amma", "me", "tara") +
+            parents("mama", "mami", "karan", "keerthi") + parents("priya", "karthik", "arjun", "nila") +
+            parents("ramesh", "lata", "ashwin", "bala", "chitra") + parents("anand", "meera", "rohan") +
+            parents("divya", "hari", "sanjay", "swathi") + parents("ganesh", "uma", "vikram", "varun", "vidya") +
+            parents("ashwin", "nisha", "aarav", "anya") + parents("sanjay", "pooja", "ira")
+        val l = layout(links)
+        val shown = l.x.entries.sortedBy { it.value }.joinToString { "${it.key}=${"%.1f".format(it.value)}@${l.generation[it.key]}" }
+        l.parentLines.groupBy { it.parents }.forEach { (ps, lines) ->
+            val kids = lines.map { l.x.getValue(it.child) }
+            val off = ps.map { l.x.getValue(it) }.average() - (kids.min() + kids.max()) / 2
+            assertTrue("$ps off by $off: $shown", kotlin.math.abs(off) <= 0.75)
+        }
+    }
+
+    @Test
+    fun someoneMarriedToTheirSiblingsChildSitsBesideTheirPartner() {
+        val links = listOf(FamilyLink("chini", "lucky", SIBLING)) + parents("lucky", "raman", "kid", "prabha") +
+            parents("chini", "prabha", "ami", "srilatha")
+        val l = layout(links, root = "lucky")
+        assertEquals(l.generation.getValue("prabha"), l.generation.getValue("chini"))
+        assertEquals(1f, kotlin.math.abs(l.x.getValue("chini") - l.x.getValue("prabha")), 0.01f)
+        assertTrue(l.looseLines.contains(LooseLine("chini", "lucky", SIBLING)))
+        assertTrue(l.parentLines.contains(ParentLine(listOf("chini", "prabha"), "ami", LineKind.BIRTH)))
     }
 }

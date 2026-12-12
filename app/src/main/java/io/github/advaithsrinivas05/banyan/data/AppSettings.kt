@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class ThemeMode(val label: String) { SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark") }
 
+enum class TreeLines(val label: String) { CURVED("Curved"), SQUARE("Square") }
+
 enum class NotifyStyle(val label: String, val detail: String) {
     PER_PERSON("One per person", "With Call and WhatsApp"),
     SUMMARY("One daily summary", "Everyone in a single notification")
@@ -29,6 +31,16 @@ constructor(@ApplicationContext context: Context) {
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit { putString(THEME, mode.name) }
         theme.value = mode
+    }
+
+    private val lines = MutableStateFlow(TreeLines.entries.firstOrNull { it.name == prefs.getString(TREE_LINES, null) } ?: TreeLines.CURVED)
+
+    /** How the tree draws the lines from parents to children. */
+    val treeLines: StateFlow<TreeLines> = lines
+
+    fun setTreeLines(style: TreeLines) {
+        prefs.edit { putString(TREE_LINES, style.name) }
+        lines.value = style
     }
 
     private val map = MutableStateFlow(prefs.getBoolean(GROUPS_MAP, false))
@@ -178,6 +190,7 @@ constructor(@ApplicationContext context: Context) {
         const val CONTACT_BIRTHDAYS = "contacts"
 
         private const val THEME = "theme"
+        private const val TREE_LINES = "tree_lines"
         private const val KEEP_IN_TOUCH = "keep_in_touch_reminders"
         private const val GROUPS_MAP = "groups_map"
         private const val HIDDEN_GROUPS = "hidden_groups"

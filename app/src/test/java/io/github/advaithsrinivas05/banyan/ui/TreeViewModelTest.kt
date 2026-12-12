@@ -2,6 +2,7 @@ package io.github.advaithsrinivas05.banyan.ui
 
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
+import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
@@ -50,6 +51,9 @@ class TreeViewModelTest {
     private val people = PersonRepository(db.personDao())
     private val links = RelationshipRepository(db)
 
+    private fun treeViewModel() =
+        TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao(), AppSettings(ApplicationProvider.getApplicationContext()))
+
     // The view model's own writes run on Main, which a blocked test thread never gets to.
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
@@ -92,7 +96,7 @@ class TreeViewModelTest {
             Relationship(personA = me.id, personB = pal.id, type = KNOWS)
         ).forEach { links.save(it) }
 
-        val state = TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao()).state.filterNotNull().first()
+        val state = treeViewModel().state.filterNotNull().first()
         assertEquals(setOf(me.id, mom.id, older.id), state.nodes.keys)
         assertTrue(state.layout.x.getValue(older.id) < state.layout.x.getValue(me.id))
         assertEquals(me.id, state.meId)
@@ -107,7 +111,7 @@ class TreeViewModelTest {
         listOf(gran to mom, mom to me, me to kid).forEach { (a, b) ->
             links.save(Relationship(personA = a.id, personB = b.id, type = PARENT))
         }
-        val vm = TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao())
+        val vm = treeViewModel()
 
         vm.show(TreeMode.DESCENDANTS, mom.id)
         assertEquals(setOf(mom.id, me.id, kid.id), vm.state.filterNotNull().first { it.root == mom.id }.nodes.keys)
@@ -126,7 +130,7 @@ class TreeViewModelTest {
         val y = add(Person(firstName = "Yamini"), family = true)
         add(Person(firstName = "Kabir"))
         links.save(Relationship(personA = y.id, personB = x.id, type = SPOUSE))
-        val vm = TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao())
+        val vm = treeViewModel()
 
         val start = withTimeout(5_000) { vm.state.filterNotNull().first() }
         assertEquals(setOf(x.id, y.id), start.drawer.map { it.person.id }.toSet())
@@ -150,7 +154,7 @@ class TreeViewModelTest {
         val x = add(Person(firstName = "Xavier"), family = true)
         val y = add(Person(firstName = "Yamini"), family = true)
         links.save(Relationship(personA = y.id, personB = x.id, type = SPOUSE))
-        val vm = TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao())
+        val vm = treeViewModel()
         val start = withTimeout(5_000) { vm.state.filterNotNull().first() }
         val mine = start.layout.x.getValue(me.id) to start.layout.generation.getValue(me.id).toFloat()
 

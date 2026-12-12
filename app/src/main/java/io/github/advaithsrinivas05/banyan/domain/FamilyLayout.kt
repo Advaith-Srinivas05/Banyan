@@ -40,18 +40,16 @@ private val parentKinds = mapOf(PARENT to LineKind.BIRTH, ADOPTIVE_PARENT to Lin
 private val siblingTypes = setOf(SIBLING, HALF_SIBLING, STEP_SIBLING)
 private val familyTypes = parentKinds.keys + siblingTypes + setOf(SPOUSE, PARENT_IN_LAW, SIBLING_IN_LAW)
 
-// Extra space between neighbouring blocks: small within a set of siblings, larger between families.
 private const val SIBLING_GAP = 0.4f
 private const val FAMILY_GAP = 0.9f
 private const val SWEEPS = 4
-private const val PASSES = 12
 
 /**
  * Lays out the family around [root] as generation rows: partners side by side, children centred under their
  * parents. [people] sets who exists and the preferred left-to-right order of siblings (e.g. oldest first).
- * A woman and a man who are partners always sit woman on the left, so the maternal side of the tree is on the left.
+ * Partners face their own families: each sits on the side nearer their parents and siblings.
  */
-fun layoutFamily(root: String, people: List<String>, links: List<FamilyLink>, sex: Map<String, Sex> = emptyMap()): FamilyLayout {
+fun layoutFamily(root: String, people: List<String>, links: List<FamilyLink>): FamilyLayout {
     val rank = people.withIndex().associate { it.value to it.index }
     val family = links.filter { it.type in familyTypes && it.from != it.to && it.from in rank && it.to in rank }
 
@@ -96,7 +94,7 @@ fun layoutFamily(root: String, people: List<String>, links: List<FamilyLink>, se
     // Breadth-first order from the root: in a couple, the partner nearer the root decides where the couple sits.
     val nearness = members.withIndex().associate { it.value to it.index }
 
-    val blocks = blocks(members.sortedBy { rank.getValue(it) }, partners, sex)
+    val blocks = blocks(members.sortedBy { rank.getValue(it) }, partners)
     val blockOf = HashMap<String, Block>()
     blocks.forEach { b -> b.members.forEach { blockOf[it] = b } }
     val rows = initialRows(blocks, blockOf, generation, siblings, below, rank)
@@ -119,44 +117,70 @@ fun layoutFamily(root: String, people: List<String>, links: List<FamilyLink>, se
                 val primary = meanX(placed.firstOrNull()?.let { above[it] })
                     ?: meanX(b.members.flatMap { siblings[it].orEmpty() })
                     ?: b.centre(x)
-                // Among siblings, one whose partner's family sits further right goes further right, and a couple
-                // whose order is fixed goes to the end of the siblings on the partner's side.
-                val side = if (!b.fixed || placed.isEmpty()) {
-                    0
-                } else if (b.members.first() == placed.first()) {
-                    1
-                } else {
-                    -1
-                }
-                Triple(primary, meanX(placed.drop(1).flatMap { above.getValue(it) }) ?: primary, side)
+                // Among siblings, one whose partner's family sits further right goes further right.
+                primary to (meanX(placed.drop(1).flatMap { above.getValue(it) }) ?: primary)
             }
-            rows[r].sortWith(
-                compareBy<Block> { keys.getValue(it).first }.thenBy { keys.getValue(it).second }.thenBy { keys.getValue(it).third }
-            )
+            rows[r].sortWith(compareBy<Block> { keys.getValue(it).first }.thenBy { keys.getValue(it).second })
             val row = rows[r]
             row.forEachIndexed { i, b -> b.sortMembers(x, above, row.getOrNull(i - 1), row.getOrNull(i + 1)) }
             pack()
         }
     }
 
-    // Positions: alternately centre children under parents and parents over children, keeping every gap.
-    repeat(PASSES) { pass ->
-        val down = pass % 2 == 1
-        val order = if (down) rows.indices else rows.indices.reversed()
-        for (r in order) {
-            val row = rows[r]
-            val wants = row.map { b ->
-                b.members.mapIndexedNotNull { i, m ->
-                    meanX(if (down) above[m] else below[m])?.minus(i)
-                }
-            }
-            packRow(
-                row,
-                above,
-                x,
-                wants.mapIndexed { i, w -> if (w.isEmpty()) row[i].left(x) else w.average().toFloat() },
-                wants.map { if (it.isEmpty()) 0.01f else 1f }
-            )
+    // Last, from the bottom up so every row below is settled: within each set of siblings, those with children move
+    // towards them. A child pulled to one side by their partner's family then still has their parents close above.
+    // Only siblings swap places, never whole families, so no lines cross that didn't before.
+    fun home(b: Block) = b.members.filter { above[it] != null }.minByOrNull { nearness.getValue(it) }?.let { above.getValue(it).toSet() }
+    for (r in rows.size - 2 downTo 0) {
+        val row = rows[r]
+        var i = 0
+        while (i < row.size) {
+            val h = home(row[i])
+            var j = i + 1
+            while (h != null && j < row.size && home(row[j]) == h) j++
+            if (j - i > 1) row.subList(i, j).sortBy { b -> meanX(b.members.flatMap { below[it].orEmpty() }) ?: b.centre(x) }
+            i = j
+        }
+        pack()
+    }
+
+    // Positions, from the bottom row up: each couple sits centred over their children. A couple pushed right to clear
+    // the one before it takes everything below it along, so families keep the width their descendants need.
+    val owned = HashMap<Block, MutableList<Block>>()
+    for (b in blocks) home(b)?.let { owned.getOrPut(blockOf.getValue(it.first())) { mutableListOf() } += b }
+    fun shift(b: Block, by: Float, r: Int) {
+        val family = HashSet<Block>()
+        val todo = ArrayDeque(owned[b].orEmpty())
+        while (todo.isNotEmpty()) todo.removeFirst().let { if (family.add(it)) todo += owned[it].orEmpty() }
+        for (k in r + 1 until rows.size) {
+            val from = rows[k].indexOfFirst { it in family }
+            if (from >= 0) rows[k].drop(from).forEach { o -> o.members.forEach { x[it] = x.getValue(it) + by } }
+        }
+    }
+    for (r in rows.indices.reversed()) {
+        val row = rows[r]
+        fun want(b: Block) = b.members.mapIndexedNotNull { i, m ->
+            below[m]?.let { c -> (c.minOf(x::getValue) + c.maxOf(x::getValue)) / 2 - i }
+        }.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+        fun set(b: Block, left: Float) = b.members.forEachIndexed { k, m -> x[m] = left + k }
+        val start = if (row.none { want(it) != null }) 0f else Float.NaN
+        var right = Float.NaN
+        row.forEachIndexed { i, b ->
+            val lo = if (right.isNaN()) start else right + 1 + gap(row[i - 1], b, above)
+            val w = want(b)
+            val at = if (w == null || lo > w) lo else w
+            if (w != null && at > w) shift(b, at - w, r)
+            set(b, at)
+            right = at + b.members.size - 1
+        }
+        // Someone without children goes next to the sibling on their right when they have none on their left.
+        for (i in row.size - 2 downTo 0) {
+            val (b, next) = row[i] to row[i + 1]
+            val at = b.left(x)
+            val toNext = gap(b, next, above)
+            if (!at.isNaN() && (want(b) != null || toNext != SIBLING_GAP || (i > 0 && gap(row[i - 1], b, above) == SIBLING_GAP))) continue
+            val left = next.left(x) - toNext - b.members.size
+            if (at.isNaN() || left > at) set(b, left)
         }
     }
     val minX = x.values.minOrNull() ?: 0f
@@ -176,8 +200,7 @@ fun familyMembers(root: String, people: Set<String>, links: List<FamilyLink>): S
     generations(root, links.filter { it.type in familyTypes && it.from != it.to && it.from in people && it.to in people }).keys
 
 /** People joined by partner links, kept side by side in one row. */
-/** [fixed] couples keep their order (woman left, man right). */
-private class Block(var members: List<String>, val fixed: Boolean = false) {
+private class Block(var members: List<String>) {
     fun left(x: Map<String, Float>) = x[members.first()] ?: 0f
 
     fun centre(x: Map<String, Float>) = left(x) + (members.size - 1) / 2f
@@ -187,7 +210,7 @@ private class Block(var members: List<String>, val fixed: Boolean = false) {
      * that one sits next to their siblings so the partner goes on the outside.
      */
     fun sortMembers(x: Map<String, Float>, above: Map<String, List<String>>, left: Block?, right: Block?) {
-        if (members.size != 2 || fixed) return
+        if (members.size != 2) return
         val keys = members.map { m -> above[m]?.map { x.getValue(it) }?.average() }
         when {
             keys.all { it != null } -> if (keys[0]!! > keys[1]!!) members = members.reversed()
@@ -201,20 +224,36 @@ private class Block(var members: List<String>, val fixed: Boolean = false) {
     }
 }
 
-/** Breadth-first from the root: parents one row up, partners and siblings on the same row. */
+/**
+ * Breadth-first from the root: parents one row up, partners and siblings on the same row. Sibling links are followed
+ * last, so someone who married into their sibling's family sits beside their partner.
+ */
 private fun generations(root: String, links: List<FamilyLink>): Map<String, Int> {
-    val next = HashMap<String, MutableList<Pair<String, Int>>>()
+    val next = HashMap<String, MutableList<Triple<String, Int, Boolean>>>()
     for (l in links) {
         val step = if (l.type in parentKinds || l.type == PARENT_IN_LAW) 1 else 0
-        next.getOrPut(l.from) { mutableListOf() } += l.to to step
-        next.getOrPut(l.to) { mutableListOf() } += l.from to -step
+        val weak = l.type in siblingTypes
+        next.getOrPut(l.from) { mutableListOf() } += Triple(l.to, step, weak)
+        next.getOrPut(l.to) { mutableListOf() } += Triple(l.from, -step, weak)
     }
     val gen = linkedMapOf(root to 0)
     val queue = ArrayDeque(listOf(root))
-    while (queue.isNotEmpty()) {
-        val p = queue.removeFirst()
-        for ((q, step) in next[p].orEmpty()) {
+    val later = ArrayDeque<Pair<String, Int>>()
+    while (queue.isNotEmpty() || later.isNotEmpty()) {
+        if (queue.isEmpty()) {
+            val (q, g) = later.removeFirst()
             if (q !in gen) {
+                gen[q] = g
+                queue += q
+            }
+            continue
+        }
+        val p = queue.removeFirst()
+        for ((q, step, weak) in next[p].orEmpty()) {
+            if (q in gen) continue
+            if (weak) {
+                later += q to gen.getValue(p) + step
+            } else {
                 gen[q] = gen.getValue(p) + step
                 queue += q
             }
@@ -225,7 +264,7 @@ private fun generations(root: String, links: List<FamilyLink>): Map<String, Int>
 }
 
 /** Groups partners. Someone with several partners sits in the middle: exes to the left, current ones to the right. */
-private fun blocks(ordered: List<String>, partners: Map<String, List<Pair<String, Boolean>>>, sex: Map<String, Sex>): List<Block> {
+private fun blocks(ordered: List<String>, partners: Map<String, List<Pair<String, Boolean>>>): List<Block> {
     val seen = HashSet<String>()
     return ordered.mapNotNull { start ->
         if (start in seen) return@mapNotNull null
@@ -234,11 +273,6 @@ private fun blocks(ordered: List<String>, partners: Map<String, List<Pair<String
         var i = 0
         while (i < group.size) {
             partners[group[i++]].orEmpty().forEach { (p, _) -> if (seen.add(p)) group += p }
-        }
-        if (group.size == 2) {
-            val woman = group.firstOrNull { sex[it] == Sex.FEMALE }
-            val man = group.firstOrNull { sex[it] == Sex.MALE }
-            if (woman != null && man != null) return@mapNotNull Block(listOf(woman, man), fixed = true)
         }
         val centre = group.maxBy { partners[it].orEmpty().size }
         val (exes, current) = partners[centre].orEmpty().partition { it.second }
@@ -281,10 +315,7 @@ private fun packRow(
 ) {
     if (row.isEmpty()) return
     val offset = FloatArray(row.size)
-    for (i in 1 until row.size) {
-        val shareParents = parentSet(row[i - 1], above).let { it.isNotEmpty() && it == parentSet(row[i], above) }
-        offset[i] = offset[i - 1] + row[i - 1].members.size + if (shareParents) SIBLING_GAP else FAMILY_GAP
-    }
+    for (i in 1 until row.size) offset[i] = offset[i - 1] + row[i - 1].members.size + gap(row[i - 1], row[i], above)
     // Each pool: (weighted mean, total weight, block count).
     val pools = ArrayList<Triple<Float, Float, Int>>()
     for (i in row.indices) {
@@ -306,6 +337,10 @@ private fun packRow(
 }
 
 private fun parentSet(b: Block, above: Map<String, List<String>>) = b.members.flatMap { above[it].orEmpty() }.toSet()
+
+/** Space between neighbouring blocks: small within a set of siblings, larger between families. */
+private fun gap(a: Block, b: Block, above: Map<String, List<String>>) =
+    if (parentSet(a, above).let { it.isNotEmpty() && it == parentSet(b, above) }) SIBLING_GAP else FAMILY_GAP
 
 private fun couples(blocks: List<Block>, partners: Map<String, List<Pair<String, Boolean>>>) = blocks.flatMap { b ->
     b.members.zipWithNext().mapNotNull { (l, r) -> partners[l]?.firstOrNull { it.first == r }?.let { CoupleLine(l, r, it.second) } }

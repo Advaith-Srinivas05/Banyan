@@ -3,6 +3,7 @@ package io.github.advaithsrinivas05.banyan.ui.tree
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.LayoutPosition
@@ -98,8 +99,11 @@ constructor(
     private val people: PersonRepository,
     private val relationships: RelationshipRepository,
     tagDao: TagDao,
-    private val positionDao: LayoutPositionDao
+    private val positionDao: LayoutPositionDao,
+    settings: AppSettings
 ) : ViewModel() {
+    val lines = settings.treeLines
+
     private val view = MutableStateFlow(TreeView())
 
     private val viewWithSpots = combine(view, positionDao.observe(SMALL_TREES)) { v, spots ->
@@ -152,8 +156,7 @@ constructor(
             // Siblings read oldest first; people without a birthday keep the list's name order after them.
             val byAge = d.all.sortedBy { born[it.id] ?: Int.MAX_VALUE }
             val ordered = byAge.filter { it.id in shown }
-            val sexes = d.all.mapNotNull { p -> p.sex?.let { p.id to it } }.toMap()
-            val layout = layoutFamily(root, ordered.map { it.id }, links, sexes)
+            val layout = layoutFamily(root, ordered.map { it.id }, links)
             val byId = d.all.associateBy { it.id }
             // Small trees only show with the whole family, not in one person's line.
             val small = HashMap<String, SmallTree>()
@@ -164,7 +167,7 @@ constructor(
                     val order = byAge.map { it.id }.filter { it in members }
                     // The tree's origin is saved under whichever member was dragged last.
                     val at = order.firstNotNullOfOrNull { spots[it] }
-                    val tree = SmallTree(members, layoutFamily(order.first(), order, links, sexes), at)
+                    val tree = SmallTree(members, layoutFamily(order.first(), order, links), at)
                     members.forEach { small[it] = tree }
                 }
             }

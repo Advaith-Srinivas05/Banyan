@@ -91,6 +91,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
@@ -100,9 +101,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.advaithsrinivas05.banyan.data.TreeLines
 import io.github.advaithsrinivas05.banyan.domain.FamilyLayout
 import io.github.advaithsrinivas05.banyan.domain.Fold
 import io.github.advaithsrinivas05.banyan.domain.LineKind
+import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.Camera
@@ -255,6 +258,7 @@ fun TreeScreen(
     viewModel: TreeViewModel = hiltViewModel()
 ) {
     val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
+    val lines by viewModel.lines.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val camera = remember { Camera() }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -435,6 +439,7 @@ fun TreeScreen(
             named,
             drag,
             lift,
+            lines == TreeLines.SQUARE,
             onTap = { id ->
                 if (id !in named) named = named + id
                 selected = id
@@ -660,6 +665,7 @@ private fun TreeCanvas(
     named: List<String>,
     drag: Drag?,
     lift: Float,
+    square: Boolean,
     onTap: (String) -> Unit,
     onUnfold: (String) -> Unit,
     onDragStart: (String, Offset) -> Unit,
@@ -674,10 +680,11 @@ private fun TreeCanvas(
 
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val textColor = MaterialTheme.colorScheme.onBackground
-    val labelStyle = TextStyle(fontSize = 13.sp, color = textColor)
+    val labelStyle = TextStyle(fontSize = 13.sp, color = textColor, textAlign = TextAlign.Center)
     // Measured when first drawn and kept by text, so zoomed-out frames and data refreshes don't re-measure everyone.
     val labels = remember(labelStyle) { HashMap<String, TextLayoutResult>() }
-    val labelWidth = Constraints(maxWidth = (geo.pitch - with(density) { 10.dp.toPx() }).toInt())
+    // Narrow enough that a name's pill never covers the line dropping between a couple.
+    val labelWidth = Constraints(maxWidth = (geo.pitch - with(density) { 22.dp.toPx() }).toInt())
     val spanStyle = SpanStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     // Someone who has died gets their years (or "Passed away") as a second, smaller line, so it isn't colour alone.
@@ -689,10 +696,26 @@ private fun TreeCanvas(
                 withStyle(spanStyle) { append(span) }
             }
         } ?: AnnotatedString(n.label)
-        measurer.measure(text, labelStyle, TextOverflow.Ellipsis, maxLines = 2, constraints = labelWidth)
+        // A word too wide for the label shrinks a little rather than breaking mid-word.
+        val longest = n.label.split(' ').maxOf { measurer.measure(it, labelStyle).size.width }
+        val fit = labelWidth.maxWidth * 0.97f / longest
+        val style = if (fit < 1f) labelStyle.copy(fontSize = (13f * fit).coerceAtLeast(10f).sp) else labelStyle
+        measurer.measure(text, style, TextOverflow.Ellipsis, maxLines = 2, constraints = labelWidth)
     }
     val initialsStyle = TextStyle(fontSize = with(density) { (r * 0.7f).toSp() }, fontWeight = FontWeight.SemiBold, color = Color.White)
     val initials = remember { HashMap<String, TextLayoutResult>() }
+    // A dotted line between rows says what it is, so it doesn't read as a parent's line.
+    val looseTags = remember(labelStyle) { HashMap<RelationType, TextLayoutResult>() }
+    fun looseTag(type: RelationType) = looseTags.getOrPut(type) {
+        val word = when (type) {
+            RelationType.SIBLING -> "siblings"
+            RelationType.HALF_SIBLING -> "half-siblings"
+            RelationType.STEP_SIBLING -> "step-siblings"
+            RelationType.PARENT_IN_LAW, RelationType.SIBLING_IN_LAW -> "in-laws"
+            else -> "parent"
+        }
+        measurer.measure(word, labelStyle.copy(fontSize = 11.sp))
+    }
     val badges = remember(state.hidden, labelStyle) {
         state.hidden.mapValues { (_, n) -> measurer.measure("+$n", labelStyle.copy(fontWeight = FontWeight.SemiBold)) }
     }
@@ -797,7 +820,13 @@ private fun TreeCanvas(
                 path.rewind()
                 path.moveTo(start.x, if (tops.size == 2) start.y else start.y + r)
                 path.lineTo(start.x, stemEnd)
-                path.cubicTo(start.x, mid, end.x, mid, end.x, end.y)
+                if (square) {
+                    path.lineTo(start.x, mid)
+                    path.lineTo(end.x, mid)
+                    path.lineTo(end.x, end.y)
+                } else {
+                    path.cubicTo(start.x, mid, end.x, mid, end.x, end.y)
+                }
                 val alpha = min(fade(p.child), p.parents.minOf(::fade))
                 drawPath(path, line, alpha, Stroke(stroke, pathEffect = if (p.kind == LineKind.STEP) dashed else null))
             }
@@ -807,15 +836,27 @@ private fun TreeCanvas(
                 val b = centre(ll.b)
                 if (!visible(a, b)) continue
                 path.rewind()
+                val alpha = min(fade(ll.a), fade(ll.b))
                 if (a.y == b.y) {
                     // Same row: arc over the bubbles in between.
                     path.moveTo(a.x, a.y - r)
                     path.quadraticTo((a.x + b.x) / 2, a.y - r - abs(b.x - a.x) * 0.25f, b.x, b.y - r)
+                    drawPath(path, line, alpha, Stroke(stroke, pathEffect = dotted))
                 } else {
-                    path.moveTo(a.x, a.y)
-                    path.lineTo(b.x, b.y)
+                    // Across rows: up from the lower bubble's top into the side of the upper one, clear of its name.
+                    val (hi, lo) = if (a.y < b.y) a to b else b to a
+                    val start = Offset(lo.x, lo.y - r)
+                    val bend = Offset(lo.x, hi.y)
+                    val end = Offset(hi.x + if (lo.x < hi.x) -r else r, hi.y)
+                    path.moveTo(start.x, start.y)
+                    path.quadraticTo(bend.x, bend.y, end.x, end.y)
+                    drawPath(path, line, alpha, Stroke(stroke, pathEffect = dotted))
+                    if (s >= LABEL_MIN_SCALE) {
+                        val tag = looseTag(ll.type)
+                        val mid = start * 0.25f + bend * 0.5f + end * 0.25f
+                        pill(tag, mid - Offset(0f, tag.size.height / 2f), page, pillPad, alpha)
+                    }
                 }
-                drawPath(path, line, min(fade(ll.a), fade(ll.b)), Stroke(stroke, pathEffect = dotted))
             }
         }
 
@@ -840,13 +881,15 @@ private fun TreeCanvas(
                 // Initials and marks are skipped while a bubble grows or shrinks; text doesn't scale with it.
                 if (s >= INITIALS_MIN_SCALE && f == 1f) {
                     centred(initials.getOrPut(n.person.initials) { measurer.measure(n.person.initials, initialsStyle) }, c, alpha)
-                    sexMarks[n.person.sex]?.let { mark ->
-                        // Small symbol on a page-coloured dot at the bubble's top right.
-                        val m = c + Offset(r * 0.72f, -r * 0.72f)
-                        val mr = r * 0.42f
-                        drawCircle(page, mr, m, alpha = alpha)
-                        translate(m.x - mr * 0.8f, m.y - mr * 0.8f) { with(mark) { draw(Size(mr * 1.6f, mr * 1.6f), alpha, markTint) } }
-                    }
+                }
+            }
+            if (s >= INITIALS_MIN_SCALE && f == 1f) {
+                sexMarks[n.person.sex]?.let { mark ->
+                    // Small symbol on a page-coloured dot at the bubble's top right.
+                    val m = c + Offset(r * 0.72f, -r * 0.72f)
+                    val mr = r * 0.42f
+                    drawCircle(page, mr, m, alpha = alpha)
+                    translate(m.x - mr * 0.8f, m.y - mr * 0.8f) { with(mark) { draw(Size(mr * 1.6f, mr * 1.6f), alpha, markTint) } }
                 }
             }
             // A see-through dragged bubble drops its name, which would cover the name underneath.

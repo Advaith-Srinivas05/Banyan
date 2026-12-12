@@ -113,10 +113,13 @@ fun rememberCirclePhotos(people: Collection<Person>): SnapshotStateMap<String, I
 
 /** Draws [text] centred horizontally under [top] on a page-coloured pill that hides the lines behind it. */
 fun DrawScope.pill(text: TextLayoutResult, top: Offset, background: Color, pad: Float, alpha: Float) {
-    val w = text.size.width + pad * 2
+    // Wrapped text fills its whole box, so size the pill to the lines actually drawn.
+    val left = (0 until text.lineCount).minOf(text::getLineLeft)
+    val right = (0 until text.lineCount).maxOf(text::getLineRight)
+    val w = right - left + pad * 2
     val h = text.size.height.toFloat()
     drawRoundRect(background, Offset(top.x - w / 2, top.y), Size(w, h), CornerRadius(h / 2), alpha = 0.92f)
-    drawText(text, topLeft = Offset(top.x - text.size.width / 2f, top.y), alpha = alpha)
+    drawText(text, topLeft = Offset(top.x - (left + right) / 2, top.y), alpha = alpha)
 }
 
 fun DrawScope.centred(text: TextLayoutResult, at: Offset, alpha: Float) =
