@@ -65,6 +65,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.BanyanLogo
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
+import io.github.advaithsrinivas05.banyan.ui.person.open
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -292,10 +293,10 @@ private fun TodayCard(
                 }
                 val n = number(id) ?: return@forEach
                 Row(Modifier.padding(start = 68.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$n".toUri())) }, colors = accentButtonColors()) {
+                    Button({ context.open(Intent(Intent.ACTION_DIAL, "tel:$n".toUri())) }, colors = accentButtonColors()) {
                         Text("Call")
                     }
-                    OutlinedButton({ context.startActivity(Intent(Intent.ACTION_SENDTO, "smsto:$n".toUri())) }) { Text("Message") }
+                    OutlinedButton({ context.open(Intent(Intent.ACTION_SENDTO, "smsto:$n".toUri())) }) { Text("Message") }
                 }
             }
         }
