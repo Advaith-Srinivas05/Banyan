@@ -35,6 +35,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
@@ -91,6 +92,10 @@ class Camera {
     suspend fun glide(s: Float, x: Float, y: Float) {
         val (s0, x0, y0) = Triple(scale, ox, oy)
         animate(0f, 1f, animationSpec = tween(450)) { t, _ -> set(s0 + (s - s0) * t, x0 + (x - x0) * t, y0 + (y - y0) * t) }
+    }
+
+    companion object {
+        val Saver = listSaver<Camera, Float>({ listOf(it.scale, it.ox, it.oy) }, { (s, x, y) -> Camera().apply { set(s, x, y) } })
     }
 }
 

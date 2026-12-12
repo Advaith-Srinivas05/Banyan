@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
@@ -207,8 +208,11 @@ private class Geometry(val state: TreeState, val pitch: Float, val row: Float, v
  * them, else whoever is nearest the middle. The new layout is shifted so they don't move, so the camera never jumps;
  * everyone else glides from their old spot, people leaving shrink into the pinned person and people arriving grow
  * out of them. [t] runs 0 to 1 over each change.
+ *
+ * Saved with the person nearest the middle and where they were, so a tree that comes back after another page (where
+ * someone may have been added, moving everyone in the layout) puts that person back on the same spot.
  */
-private class Morph {
+private class Morph(private var origin: Offset = Offset.Zero, private var anchor: Pair<String, Offset>? = null) {
     var pin: String? = null
     var t by mutableFloatStateOf(1f)
     var runs by mutableIntStateOf(0)
@@ -219,11 +223,21 @@ private class Morph {
 
     // The camera stays where it is for this view change, because an action pinned someone.
     var keepCamera = false
-    private var origin = Offset.Zero
     private var last: Geometry? = null
+    private var camera: Camera? = null
+    private var size = IntSize.Zero
 
     fun follow(state: TreeState, pitch: Float, row: Float, camera: Camera, size: IntSize): Geometry {
+        this.camera = camera
+        this.size = size
         var geo = Geometry(state, pitch, row, origin)
+        anchor?.let { (id, at) ->
+            if (id in state.nodes) {
+                origin += at - geo.centre(id)
+                geo = Geometry(state, pitch, row, origin)
+            }
+            anchor = null
+        }
         val prev = last
         if (prev != null && prev.state !== state && prev.state.nodes.keys != state.nodes.keys && !camera.ox.isNaN()) {
             val common = prev.state.nodes.keys.filter { it in state.nodes }
@@ -245,6 +259,24 @@ private class Morph {
         last = geo
         return geo
     }
+
+    /** Whoever is nearest the middle of the screen, and where they are. */
+    private fun middle(): Pair<String, Offset>? {
+        val g = last ?: return null
+        val c = camera?.takeIf { !it.ox.isNaN() } ?: return null
+        val mid = Offset((size.width / 2f - c.ox) / c.scale, (size.height / 2f - c.oy) / c.scale)
+        return g.state.nodes.keys.minByOrNull { (g.centre(it) - mid).getDistance() }?.let { it to g.centre(it) }
+    }
+
+    companion object {
+        val Saver = listSaver<Morph, Any>(
+            save = { m -> listOf(m.origin.x, m.origin.y) + m.middle()?.let { (id, at) -> listOf(id, at.x, at.y) }.orEmpty() },
+            restore = { v ->
+                val anchor = if (v.size == 5) v[2] as String to Offset(v[3] as Float, v[4] as Float) else null
+                Morph(Offset(v[0] as Float, v[1] as Float), anchor)
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -260,9 +292,10 @@ fun TreeScreen(
     val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
     val lines by viewModel.lines.collectAsStateWithLifecycle()
     val density = LocalDensity.current
-    val camera = remember { Camera() }
+    // Both saved, so a page opened over the tree doesn't lose your place on it.
+    val camera = rememberSaveable(saver = Camera.Saver) { Camera() }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val morph = remember { Morph() }
+    val morph = rememberSaveable(saver = Morph.Saver) { Morph() }
     val geo = morph.follow(state, with(density) { Pitch.toPx() }, with(density) { RowHeight.toPx() }, camera, size)
     LaunchedEffect(morph.runs) {
         if (morph.runs > 0) animate(0f, 1f, animationSpec = tween(350)) { v, _ -> morph.t = v }

@@ -2,16 +2,20 @@ package io.github.advaithsrinivas05.banyan
 
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -60,6 +64,9 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             BanyanTheme(darkTheme = dark) {
+                // The window colour shows before the first frame and comes from the phone's dark mode; match the theme.
+                val page = MaterialTheme.colorScheme.background
+                LaunchedEffect(page) { window.setBackgroundDrawable(ColorDrawable(page.toArgb())) }
                 AppShell(openRoute = openRoute, onRouteOpened = { openRoute = null })
             }
         }
