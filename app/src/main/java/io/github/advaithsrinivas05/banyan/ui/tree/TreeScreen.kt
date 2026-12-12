@@ -2,24 +2,34 @@ package io.github.advaithsrinivas05.banyan.ui.tree
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -38,12 +49,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -60,10 +72,16 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -86,6 +104,7 @@ import io.github.advaithsrinivas05.banyan.domain.FamilyLayout
 import io.github.advaithsrinivas05.banyan.domain.Fold
 import io.github.advaithsrinivas05.banyan.domain.LineKind
 import io.github.advaithsrinivas05.banyan.domain.Sex
+import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.Camera
 import io.github.advaithsrinivas05.banyan.ui.common.CanvasPeople
 import io.github.advaithsrinivas05.banyan.ui.common.FemaleIcon
@@ -99,17 +118,23 @@ import io.github.advaithsrinivas05.banyan.ui.common.initials
 import io.github.advaithsrinivas05.banyan.ui.common.pill
 import io.github.advaithsrinivas05.banyan.ui.common.rememberCirclePhotos
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.person.ConnectionSheet
 import io.github.advaithsrinivas05.banyan.ui.person.PeekAction
 import io.github.advaithsrinivas05.banyan.ui.person.PersonPeek
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import kotlin.math.abs
 import kotlin.math.min
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val Pitch = 88.dp
 private val RowHeight = 150.dp
 private val Radius = 26.dp
+
+// How far a held bubble floats above the finger, and how near on screen it must come to someone to link to them.
+private val Lift = 56.dp
+private val Reach = 40.dp
 
 // Names are drawn at this size at 100% and scale with the tree; below this zoom they'd be too small to read.
 private const val LABEL_MIN_SCALE = 0.75f
@@ -131,12 +156,47 @@ private val DownIcon = strokeIcon("Below", "M12 5v14M6 13l6 6 6-6")
 // Room the floating toolbar takes at the bottom, kept clear when fitting the tree.
 private val ToolbarSpace = 88.dp
 
-/** Layout positions in pixels, with dragged spots taking over from the computed ones, shifted by [origin]. */
+/**
+ * A person held and dragged. [start] has the world centre of each person moving with them (their whole small tree when
+ * it's placed) as the drag began, and [from] the world point grabbed. [screen] is where the finger is now; the held
+ * bubble floats above it as [rise] goes to 1, so the finger hides neither it nor who it's over. [target] is who they'd
+ * be linked to if let go now, so the ring and the drop always agree. [done] holds a dropped small tree in place until
+ * its new spot loads.
+ */
+private class Drag(val id: String, val start: Map<String, Offset>, val from: Offset, val fromDrawer: Boolean) {
+    val members get() = start.keys
+    var screen by mutableStateOf(Offset.Zero)
+    var rise by mutableFloatStateOf(0f)
+    var target by mutableStateOf<String?>(null)
+    var overDrawer by mutableStateOf(false)
+    var done by mutableStateOf(false)
+
+    /** How far the held people have moved in the world, [lift] screen pixels above the finger once risen. */
+    fun shift(camera: Camera, lift: Float) = camera.world(screen) - from - Offset(0f, lift * rise / camera.scale)
+}
+
+private fun Camera.world(screen: Offset) = Offset((screen.x - ox) / scale, (screen.y - oy) / scale)
+
+/** Moves the camera but keeps the [tree] on at least the middle half of the [view], so it can't be lost off screen. */
+private fun Camera.setWithin(tree: Rect, view: IntSize, s: Float, x: Float, y: Float) {
+    val w = view.width.toFloat()
+    val h = view.height.toFloat()
+    val nx = x.coerceIn(w * 0.25f - tree.right * s, w * 0.75f - tree.left * s)
+    set(s, nx, y.coerceIn(h * 0.25f - tree.bottom * s, h * 0.75f - tree.top * s))
+}
+
+/** Layout positions in pixels, with placed small trees at their own spots, shifted by [origin]. */
 private class Geometry(val state: TreeState, val pitch: Float, val row: Float, val origin: Offset) {
     fun centre(id: String): Offset = origin + (
         state.positions[id]?.let { (x, y) -> Offset(x * pitch, y * row) }
             ?: Offset(state.layout.x.getValue(id) * pitch, state.layout.generation.getValue(id) * row)
         )
+
+    /** Everyone shown, with a person's width around them. */
+    val bounds by lazy {
+        val pts = state.nodes.keys.map(::centre)
+        Rect(pts.minOf { it.x }, pts.minOf { it.y }, pts.maxOf { it.x }, pts.maxOf { it.y }).inflate(pitch)
+    }
 }
 
 /**
@@ -207,6 +267,112 @@ fun TreeScreen(
     var named by rememberSaveable { mutableStateOf(listOf<String>()) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    var drag by remember { mutableStateOf<Drag?>(null) }
+    // Who was dropped on whom, for the relation sheet: the first is linked to the second.
+    var linking by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    var drawerBounds by remember { mutableStateOf(Rect.Zero) }
+    var box by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val r = with(density) { Radius.toPx() }
+    val lift = with(density) { Lift.toPx() }
+    val reach = with(density) { Reach.toPx() }
+    val haptics = LocalHapticFeedback.current
+    // Drag handlers run long after the composition that made them, so they read the tree through these.
+    val live by rememberUpdatedState(state)
+    val liveGeo by rememberUpdatedState(geo)
+    // A dropped small tree is drawn where it was let go until its saved spot arrives.
+    LaunchedEffect(state.positions) { if (drag?.done == true) drag = null }
+
+    fun startDrag(id: String, screen: Offset, fromDrawer: Boolean) {
+        val from = camera.world(screen)
+        val members = live.smallTrees[id]?.takeIf { it.at != null && !fromDrawer }?.members ?: setOf(id)
+        val start = if (fromDrawer) mapOf(id to from) else members.associateWith(liveGeo::centre)
+        drag = Drag(id, start, from, fromDrawer).also { it.screen = screen }
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    /**
+     * Picks who the held bubble is over: the nearest person within reach on screen, whatever the zoom. Someone picked
+     * stays picked until the bubble is clearly away from them, so the ring doesn't flicker between neighbours.
+     */
+    fun aim(d: Drag) {
+        val g = liveGeo
+        val at = d.start.getValue(d.id) + d.shift(camera, lift)
+        val near = maxOf(reach, r * camera.scale * 1.4f)
+        fun away(id: String) = (g.centre(id) - at).getDistance() * camera.scale
+        val keep = d.target?.takeIf { it in live.nodes && away(it) <= near * 1.5f }
+        val next = keep ?: live.nodes.keys.filter { it !in d.members }.minByOrNull(::away)?.takeIf { away(it) <= near }
+        if (next != d.target) {
+            d.target = next
+            if (next != null) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
+        d.overDrawer = drawerBounds.contains(d.screen)
+    }
+
+    fun drop() {
+        val d = drag ?: return
+        aim(d)
+        val to = d.target
+        val tree = live.smallTrees[d.id]
+        when {
+            to != null -> {
+                linking = d.id to to
+                drag = null
+            }
+            !d.fromDrawer && tree?.at != null && d.overDrawer -> {
+                viewModel.unplace(d.id)
+                drag = null
+            }
+            tree != null -> {
+                val g = liveGeo
+                val c = d.start.getValue(d.id) + d.shift(camera, lift)
+                viewModel.place(d.id, (c.x - g.origin.x) / g.pitch, (c.y - g.origin.y) / g.row)
+                d.done = true
+                scope.launch {
+                    delay(1_500)
+                    if (drag === d) drag = null
+                }
+            }
+            // Someone in your tree goes back to their place.
+            else -> drag = null
+        }
+    }
+
+    // Each frame of a drag: the bubble rises, who it's over is picked again (the camera may have moved), and holding
+    // at an edge for a moment scrolls the tree that way. Not while over someone, so people near an edge can still be
+    // reached, and only after the finger has been away from the edges.
+    LaunchedEffect(drag) {
+        val d = drag ?: return@LaunchedEffect
+        launch { animate(0f, 1f, animationSpec = tween(120)) { v, _ -> d.rise = v } }
+        val edge = with(density) { 32.dp.toPx() }
+        // Per millisecond at the very edge.
+        val speed = with(density) { 0.5.dp.toPx() }
+        fun push(v: Float, max: Int) = when {
+            v < edge -> (edge - v) / edge * speed
+            v > max - edge -> -(v - (max - edge)) / edge * speed
+            else -> 0f
+        }
+        var armed = false
+        var since = 0L
+        var last = 0L
+        while (!d.done) {
+            val now = withFrameMillis { it }
+            val dt = if (last == 0L) 0L else now - last
+            last = now
+            aim(d)
+            val dx = push(d.screen.x, size.width)
+            val dy = push(d.screen.y, size.height)
+            when {
+                (dx == 0f && dy == 0f) || d.target != null -> {
+                    armed = armed || (dx == 0f && dy == 0f)
+                    since = 0L
+                }
+                !armed -> {}
+                since == 0L -> since = now
+                now - since >= 400 -> camera.setWithin(liveGeo.bounds, size, camera.scale, camera.ox + dx * dt, camera.oy + dy * dt)
+            }
+        }
+    }
 
     fun look(id: String, at: Float, s: Float = 1f) = with(geo.centre(id)) { Triple(s, size.width / 2f - x * s, size.height * at - y * s) }
     fun start(): Triple<Float, Float, Float> = when (state.view.mode) {
@@ -260,13 +426,15 @@ fun TreeScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
+    Box(Modifier.fillMaxSize().onSizeChanged { size = it }.onGloballyPositioned { box = it }) {
         TreeCanvas(
             state,
             geo,
             camera,
             morph,
             named,
+            drag,
+            lift,
             onTap = { id ->
                 if (id !in named) named = named + id
                 selected = id
@@ -275,7 +443,10 @@ fun TreeScreen(
                 morph.pin = it
                 viewModel.fold(it, null)
             },
-            onMove = viewModel::move
+            onDragStart = { id, at -> startDrag(id, at, fromDrawer = false) },
+            onDrag = { at -> drag?.screen = at },
+            onDragEnd = { drop() },
+            onDragCancel = { drag = null }
         )
         CanvasPeople(
             camera,
@@ -285,6 +456,7 @@ fun TreeScreen(
                 val about = listOfNotNull(
                     p.displayName,
                     if (id == state.meId) "you" else state.relation[id],
+                    "not in your tree yet".takeIf { id in state.smallTrees },
                     "passed away".takeIf { p.isDeceased }
                 )
                 about.joinToString(", ") to geo.centre(id)
@@ -315,9 +487,48 @@ fun TreeScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
             )
         }
+        val puttingBack = drag?.let { d -> !d.fromDrawer && state.smallTrees[d.id]?.at != null } == true
+        if (state.drawer.isNotEmpty() || puttingBack) {
+            Drawer(
+                state.drawer,
+                open = drawerOpen && !puttingBack,
+                onOpen = { drawerOpen = it },
+                dragging = drag?.fromDrawer == true,
+                dropHere = puttingBack,
+                dropActive = puttingBack && drag?.overDrawer == true,
+                toBox = { c, at -> box?.localPositionOf(c, at) ?: at },
+                onBounds = { drawerBounds = it },
+                onTap = { id ->
+                    if (id !in named) named = named + id
+                    selected = id
+                },
+                onDragStart = { id, at -> startDrag(id, at, fromDrawer = true) },
+                onDrag = { at -> drag?.screen = at },
+                onDragEnd = { drop() },
+                onDragCancel = { drag = null },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 
-    val node = selected?.let { state.nodes[it] }
+    linking?.let { (a, b) ->
+        val byId = state.people.associateBy { it.id }
+        val other = byId[a]
+        val profile = byId[b]
+        if (other != null && profile != null) {
+            ConnectionSheet(
+                profile,
+                state.people,
+                state.links,
+                editing = null,
+                onSave = { _, choice, _, also, _ -> viewModel.link(a, b, choice, also) },
+                onDismiss = { linking = null },
+                start = other
+            )
+        }
+    }
+
+    val node = selected?.let { id -> state.nodes[id] ?: state.drawer.firstOrNull { it.person.id == id } }
     if (node != null) {
         ModalBottomSheet({ selected = null }) {
             PeekSheet(
@@ -385,10 +596,6 @@ private fun Toolbar(
                         menu = false
                         viewModel.unfoldAll()
                     }, enabled = state.view.folds.isNotEmpty())
-                    DropdownMenuItem({ Text("Reset positions") }, {
-                        menu = false
-                        viewModel.resetPositions()
-                    }, enabled = state.positions.isNotEmpty())
                 }
             }
         }
@@ -451,17 +658,19 @@ private fun TreeCanvas(
     camera: Camera,
     morph: Morph,
     named: List<String>,
+    drag: Drag?,
+    lift: Float,
     onTap: (String) -> Unit,
     onUnfold: (String) -> Unit,
-    onMove: (String, Float, Float) -> Unit
+    onDragStart: (String, Offset) -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit
 ) {
     val density = LocalDensity.current
     val r = with(density) { Radius.toPx() }
     val layout = state.layout
-    // A person being dragged, and where they are, until the saved spot comes back from the database.
-    val moving = remember { mutableStateMapOf<String, Offset>() }
-    LaunchedEffect(state.positions) { moving.keys.retainAll { id -> state.positions[id] == null } }
-    fun centre(id: String) = moving[id] ?: geo.centre(id)
+    fun centre(id: String) = geo.centre(id)
 
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val textColor = MaterialTheme.colorScheme.onBackground
@@ -487,7 +696,7 @@ private fun TreeCanvas(
     val badges = remember(state.hidden, labelStyle) {
         state.hidden.mapValues { (_, n) -> measurer.measure("+$n", labelStyle.copy(fontWeight = FontWeight.SemiBold)) }
     }
-    val photos = rememberCirclePhotos(remember(state.nodes) { state.nodes.values.map { it.person } })
+    val photos = rememberCirclePhotos(remember(state.nodes, state.drawer) { (state.nodes.values + state.drawer).map { it.person } })
 
     val line = MaterialTheme.colorScheme.onSurfaceVariant
     val page = MaterialTheme.colorScheme.background
@@ -511,50 +720,26 @@ private fun TreeCanvas(
         null -> null
     }?.takeIf { id in state.hidden }
 
-    fun world(screen: Offset) = Offset((screen.x - camera.ox) / camera.scale, (screen.y - camera.oy) / camera.scale)
-    fun hit(world: Offset) = state.nodes.keys.firstOrNull { id -> (centre(id) - world).getDistance() <= r * 1.2f }
+    fun world(screen: Offset) = camera.world(screen)
+    // Gestures outlive the composition that set them up, so they read the tree through this.
+    val liveGeo by rememberUpdatedState(geo)
 
-    Canvas(
-        Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    val next = (camera.scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE)
-                    camera.set(
-                        next,
-                        (camera.ox - centroid.x) * (next / camera.scale) + centroid.x + pan.x,
-                        (camera.oy - centroid.y) * (next / camera.scale) + centroid.y + pan.y
-                    )
-                }
-            }
-            .pointerInput(state) {
-                var dragged: String? = null
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { at -> dragged = hit(world(at))?.also { moving[it] = centre(it) } },
-                    onDragEnd = {
-                        dragged?.let { id ->
-                            moving[id]?.let { onMove(id, (it.x - geo.origin.x) / geo.pitch, (it.y - geo.origin.y) / geo.row) }
-                        }
-                        dragged = null
-                    },
-                    onDragCancel = {
-                        dragged?.let(moving::remove)
-                        dragged = null
-                    },
-                    onDrag = { _, amount -> dragged?.let { id -> moving[id] = centre(id) + amount / camera.scale } }
-                )
-            }
-            .pointerInput(state) {
-                detectTapGestures { tap ->
-                    val w = world(tap)
-                    val badge = state.hidden.keys.firstOrNull { id ->
-                        badgeAt(id)?.let { (it - w).getDistance() <= badgeGap * 1.5f } == true
-                    }
-                    if (badge != null) onUnfold(badge) else hit(w)?.let(onTap)
-                }
-            }
-    ) {
-        if (camera.ox.isNaN()) return@Canvas
+    /** The person nearest [world], if it's on their bubble. */
+    fun hit(world: Offset): String? {
+        val g = liveGeo
+        val id = g.state.nodes.keys.minByOrNull { (g.centre(it) - world).getDistance() } ?: return null
+        return id.takeIf { (g.centre(it) - world).getDistance() <= r * 1.2f }
+    }
+    val currentStart by rememberUpdatedState(onDragStart)
+    val currentDrag by rememberUpdatedState(onDrag)
+    val currentEnd by rememberUpdatedState(onDragEnd)
+    val currentCancel by rememberUpdatedState(onDragCancel)
+    val outline = remember(labelStyle) { measurer.measure("Not in your tree yet", labelStyle.copy(fontSize = 12.sp)) }
+    val hints = remember(labelStyle) { HashMap<String, TextLayoutResult>() }
+
+    // Draws the tree, or with ghost the held people, the ring on who they're over and what letting go would do.
+    val paint: DrawScope.(Boolean) -> Unit = paint@{ ghost ->
+        if (camera.ox.isNaN()) return@paint
         val s = camera.scale
         val ox = camera.ox
         val oy = camera.oy
@@ -565,14 +750,16 @@ private fun TreeCanvas(
         val dashed = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx() * k, 5.dp.toPx() * k))
         val dotted = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx() * k, 4.dp.toPx() * k))
         fun visible(a: Offset, b: Offset) = Rect(min(a.x, b.x), min(a.y, b.y), maxOf(a.x, b.x), maxOf(a.y, b.y)).overlaps(view)
-        // One read of the drag state per frame, and one path rebuilt for every curve.
-        val moved = moving.toMap()
+        // One path rebuilt for every curve.
         val path = curve
+        val d = drag
+        // Only the held layer reads the finger, so the tree under it isn't redrawn as it moves.
+        val shift = if (ghost && d != null) d.shift(camera, lift) else Offset.Zero
         val t = morph.t
         val animating = t < 1f
         val pinAt = morph.still?.let { if (it in state.nodes) geo.centre(it) else null }
         fun centre(id: String): Offset {
-            moved[id]?.let { return it }
+            if (ghost) d?.start?.get(id)?.let { return it + shift }
             val to = if (id in state.nodes) geo.centre(id) else pinAt ?: morph.from.getValue(id)
             if (!animating) return to
             return lerp(morph.from[id] ?: pinAt ?: to, to, t)
@@ -632,13 +819,13 @@ private fun TreeCanvas(
             }
         }
 
-        fun DrawScope.node(id: String, n: TreeNode) {
+        fun DrawScope.node(id: String, n: TreeNode, see: Float = 1f) {
             val c = centre(id)
             if (!view.contains(c)) return
             val f = fade(id)
             val rr = r * f
-            val alpha = (if (n.person.isDeceased) 0.5f else 1f) * f
-            if (id == state.meId) drawCircle(accent, rr + 5.dp.toPx() * f, c, alpha = f, style = Stroke(3.dp.toPx()))
+            val alpha = (if (n.person.isDeceased) 0.5f else 1f) * f * see
+            if (id == state.meId) drawCircle(accent, rr + 5.dp.toPx() * f, c, alpha = f * see, style = Stroke(3.dp.toPx()))
             val photo = photos[id]
             if (photo != null) {
                 drawImage(
@@ -662,7 +849,8 @@ private fun TreeCanvas(
                     }
                 }
             }
-            if (s >= LABEL_MIN_SCALE) pill(label(n), Offset(c.x, c.y + rr + pillGap), page, pillPad, alpha)
+            // A see-through dragged bubble drops its name, which would cover the name underneath.
+            if (s >= LABEL_MIN_SCALE && see == 1f) pill(label(n), Offset(c.x, c.y + rr + pillGap), page, pillPad, alpha)
             if (!animating) {
                 badgeAt(id)?.let { b ->
                     val tl = badges.getValue(id)
@@ -678,13 +866,55 @@ private fun TreeCanvas(
             translate(ox, oy)
             scale(s, s, Offset.Zero)
         }) {
+            if (ghost && d != null) {
+                // A held small tree keeps its lines.
+                state.smallTrees[d.id]?.takeIf { d.members.size > 1 }?.let { t -> lines(t.layout) { _, _ -> false } }
+                val to = d.target
+                to?.let { drawCircle(accent, r + 8.dp.toPx(), centre(it), style = Stroke(3.dp.toPx() * k)) }
+                // See-through over someone, so who they'd be linked to stays visible.
+                val see = if (to != null) 0.45f else 1f
+                for (id in d.members) (state.nodes[id] ?: state.drawer.firstOrNull { it.person.id == id })?.let { node(id, it, see) }
+                return@withTransform
+            }
             lines(layout) { _, _ -> false }
+            val placed = state.smallTrees.values.filter { it.at != null }.distinct()
+            for (t in placed) {
+                lines(t.layout) { _, _ -> false }
+                val pts = t.members.map(::centre)
+                val bounds = Rect(pts.minOf { it.x }, pts.minOf { it.y }, pts.maxOf { it.x }, pts.maxOf { it.y })
+                    .inflate(r + pillPad * 2)
+                    .let { it.copy(bottom = it.bottom + labelBand - r) }
+                drawRoundRect(line, bounds.topLeft, bounds.size, CornerRadius(r), alpha = 0.6f, style = Stroke(stroke, pathEffect = dashed))
+                drawText(outline, line, bounds.topLeft - Offset(0f, outline.size.height + pillGap))
+            }
             // Lines to people on their way out, from the layout they're leaving.
             if (animating) morph.old?.let { o -> lines(o.state.layout) { a, b -> a in state.nodes && b in state.nodes } }
-            for ((id, n) in state.nodes) node(id, n)
+            // Held people leave a faint copy where they were.
+            for ((id, n) in state.nodes) node(id, n, if (d != null && id in d.members) 0.3f else 1f)
             if (animating) for ((id, n) in morph.gone) node(id, n)
         }
-        if (s < LABEL_MIN_SCALE) {
+        if (ghost && d != null && !d.done) {
+            // What letting go now would do, just above the held bubble.
+            val to = d.target
+            val text = when {
+                to != null -> "Link to ${state.nodes[to]?.label.orEmpty()}"
+                d.overDrawer && !d.fromDrawer && state.smallTrees[d.id]?.at != null -> "Put back"
+                d.id in state.smallTrees -> "Place here"
+                else -> "Drop on someone to link"
+            }
+            val tl = hints.getOrPut(text) { measurer.measure(text, labelStyle.copy(fontWeight = FontWeight.SemiBold), maxLines = 1) }
+            val at = centre(d.id) * s + Offset(ox, oy)
+            val top = Offset(at.x, at.y - r * s - 10.dp.toPx() - tl.size.height)
+            if (to != null) {
+                val w = tl.size.width + pillPad * 2
+                val h = tl.size.height.toFloat()
+                drawRoundRect(accent, Offset(top.x - w / 2, top.y), Size(w, h), CornerRadius(h / 2))
+                drawText(tl, onAccent, topLeft = Offset(top.x - tl.size.width / 2f, top.y))
+            } else {
+                pill(tl, top, page, pillPad, 1f)
+            }
+        }
+        if (!ghost && s < LABEL_MIN_SCALE) {
             // Zoomed out: only the user's name and tapped or searched people's names, at a readable fixed size.
             for (id in listOf(state.meId) + named) {
                 val n = state.nodes[id] ?: continue
@@ -694,5 +924,188 @@ private fun TreeCanvas(
                 pill(text, Offset(c.x, c.y + r * s + pillGap), page, pillPad, 1f)
             }
         }
+    }
+
+    // Each canvas gets its own layer, so redrawing the held people doesn't redraw the tree too.
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer()
+            .pointerInput(Unit) {
+                detectTransformGestures { centroid, pan, zoom, _ ->
+                    val next = (camera.scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE)
+                    camera.setWithin(
+                        liveGeo.bounds,
+                        size,
+                        next,
+                        (camera.ox - centroid.x) * (next / camera.scale) + centroid.x + pan.x,
+                        (camera.oy - centroid.y) * (next / camera.scale) + centroid.y + pan.y
+                    )
+                }
+            }
+            .pointerInput(Unit) {
+                // Keyed on nothing so a data refresh mid-drag doesn't cancel it; the latest callbacks are read each time.
+                var dragging = false
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { at ->
+                        hit(world(at))?.let {
+                            dragging = true
+                            currentStart(it, at)
+                        }
+                    },
+                    onDragEnd = {
+                        if (dragging) currentEnd()
+                        dragging = false
+                    },
+                    onDragCancel = {
+                        if (dragging) currentCancel()
+                        dragging = false
+                    },
+                    onDrag = { change, _ -> if (dragging) currentDrag(change.position) }
+                )
+            }
+            .pointerInput(state) {
+                detectTapGestures { tap ->
+                    val w = world(tap)
+                    val badge = state.hidden.keys.firstOrNull { id ->
+                        badgeAt(id)?.let { (it - w).getDistance() <= badgeGap * 1.5f } == true
+                    }
+                    if (badge != null) onUnfold(badge) else hit(w)?.let(onTap)
+                }
+            }
+    ) { paint(false) }
+    // The held people on their own layer, so moving them doesn't redraw the whole tree.
+    if (drag != null) Canvas(Modifier.fillMaxSize().graphicsLayer()) { paint(true) }
+}
+
+/**
+ * Family not in your tree yet: a chip that opens into a panel. Hold someone to drag them out. While a placed small
+ * tree is dragged the chip becomes a place to drop it back ([dropHere], lit when [dropActive]). While a drag from the
+ * panel is under way ([dragging]) the panel turns invisible but stays composed, so the gesture carries on.
+ */
+@Composable
+private fun Drawer(
+    people: List<TreeNode>,
+    open: Boolean,
+    onOpen: (Boolean) -> Unit,
+    dragging: Boolean,
+    dropHere: Boolean,
+    dropActive: Boolean,
+    toBox: (LayoutCoordinates, Offset) -> Offset,
+    onBounds: (Rect) -> Unit,
+    onTap: (String) -> Unit,
+    onDragStart: (String, Offset) -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
+    modifier: Modifier
+) {
+    val contrast = LocalContrast.current
+    Box(modifier) {
+        if (!open) {
+            Surface(
+                { onOpen(true) },
+                Modifier.align(Alignment.TopEnd).padding(12.dp).onGloballyPositioned { onBounds(it.boundsInParent()) },
+                enabled = !dropHere,
+                shape = CircleShape,
+                color = if (dropActive) contrast.accentFill else MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = if (dropActive) contrast.onAccentFill else MaterialTheme.colorScheme.onSurface,
+                shadowElevation = 4.dp,
+                border = if (dropHere) BorderStroke(2.dp, contrast.accentFill) else contrast.cardBorder
+            ) {
+                Text(
+                    if (dropHere) "Drop here to put back" else "${people.size} not in your tree",
+                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+            return@Box
+        }
+        var query by rememberSaveable { mutableStateOf("") }
+        Surface(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.5f)
+                .graphicsLayer { alpha = if (dragging) 0f else 1f }
+                .onGloballyPositioned { onBounds(it.boundsInParent()) },
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shadowElevation = 8.dp,
+            border = contrast.cardBorder
+        ) {
+            Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Not in your tree · ${people.size}",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    IconButton({ onOpen(false) }) { Icon(Icons.Default.KeyboardArrowDown, "Close") }
+                }
+                Text(
+                    "Hold someone, then drop them on a person to link them, or anywhere to place them.",
+                    Modifier.padding(end = 12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (people.size > 8) {
+                    OutlinedTextField(
+                        query,
+                        { query = it },
+                        Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
+                        placeholder = { Text("Search ${people.size} people") },
+                        leadingIcon = { Icon(Icons.Default.Search, null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(28.dp)
+                    )
+                }
+                val q = query.trim()
+                val shown = people.filter { q.isEmpty() || it.person.displayName.contains(q, true) || it.label.contains(q, true) }
+                LazyVerticalGrid(GridCells.Adaptive(76.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp, end = 12.dp)) {
+                    items(shown, key = { it.person.id }) { n ->
+                        DrawerPerson(n, toBox, onTap, onDragStart, onDrag, onDragEnd, onDragCancel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerPerson(
+    n: TreeNode,
+    toBox: (LayoutCoordinates, Offset) -> Offset,
+    onTap: (String) -> Unit,
+    onDragStart: (String, Offset) -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit
+) {
+    val id = n.person.id
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val start by rememberUpdatedState(onDragStart)
+    val move by rememberUpdatedState(onDrag)
+    val end by rememberUpdatedState(onDragEnd)
+    val cancel by rememberUpdatedState(onDragCancel)
+    Column(
+        Modifier
+            .onGloballyPositioned { coords = it }
+            .pointerInput(id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { at -> coords?.let { start(id, toBox(it, at)) } },
+                    onDrag = { change, _ -> coords?.let { move(toBox(it, change.position)) } },
+                    onDragEnd = { end() },
+                    onDragCancel = { cancel() }
+                )
+            }
+            .clickable { onTap(id) }
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Avatar(n.person, 52.dp, color = n.color?.let { Color(it) } ?: MaterialTheme.colorScheme.secondary)
+        Text(n.label, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

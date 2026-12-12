@@ -250,15 +250,22 @@ interface ContactLinkDao {
 }
 
 @Dao
-interface LayoutPositionDao {
+abstract class LayoutPositionDao {
     @Query("SELECT * FROM layout_position WHERE viewId = :viewId")
-    fun observe(viewId: String): Flow<List<LayoutPosition>>
+    abstract fun observe(viewId: String): Flow<List<LayoutPosition>>
 
     @Upsert
-    suspend fun upsert(position: LayoutPosition)
+    abstract suspend fun upsert(position: LayoutPosition)
 
-    @Query("DELETE FROM layout_position WHERE viewId = :viewId")
-    suspend fun reset(viewId: String)
+    @Query("DELETE FROM layout_position WHERE viewId = :viewId AND personId IN (:ids)")
+    abstract suspend fun delete(viewId: String, ids: Collection<String>)
+
+    /** Swaps the spots of [ids] for [position] in one go, so watchers never see them with no spot in between. */
+    @Transaction
+    open suspend fun replace(viewId: String, ids: Collection<String>, position: LayoutPosition) {
+        delete(viewId, ids)
+        upsert(position)
+    }
 }
 
 /** A phone-read entry as stored, to tell new and changed ones apart. */

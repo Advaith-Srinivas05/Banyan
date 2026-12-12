@@ -46,9 +46,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.db.Relationship
+import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.data.system.PhoneContact
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
+import io.github.advaithsrinivas05.banyan.domain.LinkProblem
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
@@ -98,6 +101,7 @@ private val choiceGroups =
  * "From contacts" opens the phone's contact picker: [pickContact] turns its answer into the contact and the person
  * already linked to it. An unlinked contact is passed to [onSave] with a null person, to be added on save.
  * [contactsOn] says whether contacts can be read; [onContactsAnswer] gets Android's answer when they can't.
+ * Without [pickContact] there's no "From contacts" row. [start] skips the person step, linking them as new.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -108,13 +112,14 @@ fun ConnectionSheet(
     editing: Connection?,
     onSave: suspend (Person?, RelationChoice, Sex?, List<Link>, PhoneContact?) -> String?,
     onDismiss: () -> Unit,
-    contactsOn: () -> Boolean,
-    onContactsAnswer: (Boolean) -> Unit,
-    pickContact: suspend (Uri) -> Pair<PhoneContact, String?>?
+    contactsOn: () -> Boolean = { false },
+    onContactsAnswer: (Boolean) -> Unit = {},
+    pickContact: (suspend (Uri) -> Pair<PhoneContact, String?>?)? = null,
+    start: Person? = null
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    var other by remember { mutableStateOf(editing?.other) }
+    var other by remember { mutableStateOf(editing?.other ?: start) }
     var isNew by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var choice by remember { mutableStateOf(editing?.choice) }
@@ -128,7 +133,7 @@ fun ConnectionSheet(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri ->
         if (uri != null) {
             scope.launch {
-                val (c, linked) = pickContact(uri) ?: return@launch run { error = "Couldn't read that contact." }
+                val (c, linked) = pickContact?.invoke(uri) ?: return@launch run { error = "Couldn't read that contact." }
                 when (val p = linked?.let(byId::get)) {
                     null -> {
                         contact = c
@@ -179,9 +184,11 @@ fun ConnectionSheet(
                             Icon(Icons.Default.Add, null, Modifier.size(40.dp).padding(8.dp))
                         }
                     }
-                    item {
-                        PickRow({ if (contactsOn()) openPicker() else ask() }, label = "From contacts") {
-                            Icon(ContactsBookIcon, null, Modifier.size(40.dp).padding(8.dp))
+                    if (pickContact != null) {
+                        item {
+                            PickRow({ if (contactsOn()) openPicker() else ask() }, label = "From contacts") {
+                                Icon(ContactsBookIcon, null, Modifier.size(40.dp).padding(8.dp))
+                            }
                         }
                     }
                     items(matches, key = { it.id }) { p -> PickRow({ other = p }, p) }
@@ -261,6 +268,30 @@ fun ConnectionSheet(
                 ) { Text(if (isNew && contact == null) "Next" else "Save") }
             }
         }
+    }
+}
+
+/**
+ * Saves "[a] is [choice] of [b]", replacing [existing] when editing, then the ticked follow-on links [also].
+ * Returns an error message, or null when saved.
+ */
+internal suspend fun RelationshipRepository.link(
+    a: String,
+    b: String,
+    choice: RelationChoice,
+    also: List<Link>,
+    existing: Relationship? = null
+): String? {
+    val r = (existing ?: Relationship(personA = a, personB = b, type = choice.type))
+        .copy(personA = a, personB = b, type = choice.type, status = choice.status)
+    val problem = save(r)
+    // Follow-ons were checked against existing links when offered; a clash now just skips that one.
+    if (problem == null) also.forEach { save(Relationship(personA = it.from, personB = it.to, type = it.type)) }
+    return when (problem) {
+        null -> null
+        LinkProblem.DUPLICATE -> "They're already linked this way."
+        LinkProblem.CONTRADICTION -> "They're already linked the other way round."
+        LinkProblem.SELF_LINK -> "A person can't be linked to themselves."
     }
 }
 

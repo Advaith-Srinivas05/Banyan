@@ -106,7 +106,6 @@ import io.github.advaithsrinivas05.banyan.data.system.PhoneContact
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
 import io.github.advaithsrinivas05.banyan.domain.Link
-import io.github.advaithsrinivas05.banyan.domain.LinkProblem
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
@@ -264,17 +263,7 @@ constructor(
      */
     suspend fun saveLink(other: Person, choice: RelationChoice, existing: Relationship?, also: List<Link> = emptyList()): String? {
         val me = state.value?.details?.person ?: return null
-        val r = (existing ?: Relationship(personA = other.id, personB = me.id, type = choice.type))
-            .copy(personA = other.id, personB = me.id, type = choice.type, status = choice.status)
-        val problem = relationships.save(r)
-        // Follow-ons were checked against existing links when offered; a clash now just skips that one.
-        if (problem == null) also.forEach { relationships.save(Relationship(personA = it.from, personB = it.to, type = it.type)) }
-        return when (problem) {
-            null -> null
-            LinkProblem.DUPLICATE -> "They're already linked this way."
-            LinkProblem.CONTRADICTION -> "They're already linked the other way round."
-            LinkProblem.SELF_LINK -> "A person can't be linked to themselves."
-        }
+        return relationships.link(other.id, me.id, choice, also, existing)
     }
 
     fun removeLink(id: String) {

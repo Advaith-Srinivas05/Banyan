@@ -3,9 +3,11 @@ package io.github.advaithsrinivas05.banyan.ui
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
+import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
+import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
@@ -14,19 +16,30 @@ import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Fold
 import io.github.advaithsrinivas05.banyan.domain.RelationType.KNOWS
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT
+import io.github.advaithsrinivas05.banyan.domain.RelationType.SIBLING
+import io.github.advaithsrinivas05.banyan.domain.RelationType.SPOUSE
+import io.github.advaithsrinivas05.banyan.ui.person.RelationChoice
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeMode
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeViewModel
 import io.github.advaithsrinivas05.banyan.ui.tree.treeLabel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class TreeViewModelTest {
     private val db =
@@ -37,12 +50,19 @@ class TreeViewModelTest {
     private val people = PersonRepository(db.personDao())
     private val links = RelationshipRepository(db)
 
-    @After fun close() = db.close()
+    // The view model's own writes run on Main, which a blocked test thread never gets to.
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
-    private suspend fun add(p: Person, birthYear: Int? = null) = p.also {
+    @After fun close() {
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private suspend fun add(p: Person, birthYear: Int? = null, family: Boolean = false) = p.also {
         people.save(
             PersonDetails(
                 it,
+                tags = listOfNotNull(PersonTag(p.id, FAMILY_TAG_ID).takeIf { family }),
                 dates = listOfNotNull(
                     birthYear?.let { y ->
                         ImportantDate(personId = p.id, type = DateType.BIRTHDAY, day = 1, month = 1, year = y)
@@ -97,5 +117,49 @@ class TreeViewModelTest {
         val folded = vm.state.filterNotNull().first { it.view.folds.isNotEmpty() && it.root == me.id }
         assertEquals(setOf(me.id, kid.id), folded.nodes.keys)
         assertEquals(mapOf(me.id to 2), folded.hidden)
+    }
+
+    @Test
+    fun familyOutsideYourTreeWaitsInTheDrawerThenIsPlacedAndJoins() = runBlocking {
+        val me = add(Person(firstName = "Arjun", isMe = true))
+        val x = add(Person(firstName = "Xavier"), family = true)
+        val y = add(Person(firstName = "Yamini"), family = true)
+        add(Person(firstName = "Kabir"))
+        links.save(Relationship(personA = y.id, personB = x.id, type = SPOUSE))
+        val vm = TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao())
+
+        val start = withTimeout(5_000) { vm.state.filterNotNull().first() }
+        assertEquals(setOf(x.id, y.id), start.drawer.map { it.person.id }.toSet())
+        assertEquals(setOf(me.id), start.nodes.keys)
+
+        vm.place(x.id, 5f, 2f)
+        val placed = withTimeout(5_000) { vm.state.filterNotNull().first { it.positions.isNotEmpty() } }
+        assertEquals(setOf(me.id, x.id, y.id), placed.nodes.keys)
+        assertTrue(placed.drawer.isEmpty())
+        assertEquals(5f to 2f, placed.positions[x.id])
+
+        assertEquals(null, vm.link(x.id, me.id, RelationChoice(SIBLING), emptyList()))
+        val joined = withTimeout(5_000) { vm.state.filterNotNull().first { x.id in it.family } }
+        assertTrue(joined.smallTrees.isEmpty())
+        assertEquals(setOf(me.id, x.id, y.id), joined.layout.x.keys)
+    }
+
+    @Test
+    fun aSmallTreeDroppedOnSomeoneSlidesClearOfThem() = runBlocking {
+        val me = add(Person(firstName = "Arjun", isMe = true))
+        val x = add(Person(firstName = "Xavier"), family = true)
+        val y = add(Person(firstName = "Yamini"), family = true)
+        links.save(Relationship(personA = y.id, personB = x.id, type = SPOUSE))
+        val vm = TreeViewModel(people, links, db.tagDao(), db.layoutPositionDao())
+        val start = withTimeout(5_000) { vm.state.filterNotNull().first() }
+        val mine = start.layout.x.getValue(me.id) to start.layout.generation.getValue(me.id).toFloat()
+
+        vm.place(x.id, mine.first + 0.2f, mine.second - 0.3f)
+        val placed = withTimeout(5_000) { vm.state.filterNotNull().first { it.positions.isNotEmpty() } }
+        for (id in listOf(x.id, y.id)) {
+            val (px, py) = placed.positions.getValue(id)
+            assertEquals(mine.second, py)
+            assertTrue("$id lands on me at $px", kotlin.math.abs(px - mine.first) >= 1.5f)
+        }
     }
 }
