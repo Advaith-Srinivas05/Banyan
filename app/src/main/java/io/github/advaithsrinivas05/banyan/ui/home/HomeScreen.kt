@@ -1,49 +1,76 @@
 package io.github.advaithsrinivas05.banyan.ui.home
 
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouch
+import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
+import io.github.advaithsrinivas05.banyan.domain.DAY_MS
 import io.github.advaithsrinivas05.banyan.domain.DateSuggestion
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.SuggestionKind
 import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.domain.upcoming
+import io.github.advaithsrinivas05.banyan.ui.common.Avatar
+import io.github.advaithsrinivas05.banyan.ui.common.BanyanLogo
+import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
+import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
-import io.github.advaithsrinivas05.banyan.ui.touch.KeepInTouchCard
+import io.github.advaithsrinivas05.banyan.ui.touch.LogSheet
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
@@ -51,27 +78,62 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-/** [anyDates] is false until someone has a birthday, anniversary or custom date. */
-data class HomeState(val coming: List<Upcoming> = emptyList(), val anyDates: Boolean = false)
+/** Someone due a call: past their interval ([overdue]) or within [SOON_DAYS] of it. */
+data class DueFace(val person: Person, val overdue: Boolean)
+
+/**
+ * [anyDates] is false until someone has a birthday, anniversary or custom date. [firstName] is yours, for the greeting;
+ * [people] lets the Today card show faces.
+ */
+data class HomeState(
+    val coming: List<Upcoming> = emptyList(),
+    val anyDates: Boolean = false,
+    val firstName: String? = null,
+    val people: Map<String, Person> = emptyMap(),
+    val due: List<DueFace> = emptyList()
+)
 
 private const val COMING_DAYS = 30L
-private const val COMING_ROWS = 5
+private const val COMING_CARDS = 10
+private const val SOON_DAYS = 3
 
 /** The next [days] days for Home's card: people who have passed away are left to the Upcoming screen. */
 fun comingUp(dates: List<YearlyDate>, today: LocalDate, days: Long = COMING_DAYS): List<Upcoming> =
     upcoming(dates, today, days).filterNot { it.remembering }
 
+/** "Good morning" before noon, "Good afternoon" before five, else "Good evening". */
+fun greeting(hour: Int) = when {
+    hour < 12 -> "Good morning"
+    hour < 17 -> "Good afternoon"
+    else -> "Good evening"
+}
+
+/** Overdue people first, then those due within [SOON_DAYS]; snoozed people are left out. */
+fun dueFaces(k: KeepInTouch, now: Long): List<DueFace> = k.overdue(now + SOON_DAYS * DAY_MS)
+    .filter { (k.personRules[it.personId]?.snoozedUntil ?: 0) <= now }
+    .mapNotNull { d -> k.people[d.personId]?.let { DueFace(it, d.dueAt <= now) } }
+
 @HiltViewModel
 class HomeViewModel
 @Inject
-constructor(people: PersonRepository, sync: PhoneSync) : ViewModel() {
+constructor(private val people: PersonRepository, sync: PhoneSync, keep: KeepInTouchRepository) : ViewModel() {
     val toMatch = sync.dateSuggestions
     val state =
-        combine(people.people(), people.dates()) { all, dates ->
-            HomeState(comingUp(yearlyDates(all, dates, emptySet(), false), LocalDate.now()), dates.any { it.type != DateType.DEATH })
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
+        combine(people.people(), people.dates(), keep.state) { all, dates, k ->
+            HomeState(
+                comingUp(yearlyDates(all, dates, emptySet(), false), LocalDate.now()),
+                dates.any { it.type != DateType.DEATH },
+                all.firstOrNull { it.isMe }?.let { it.firstName ?: it.displayName },
+                all.associateBy { it.id },
+                dueFaces(k, System.currentTimeMillis())
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** [id]'s main number, for the Today card's buttons. */
+    fun number(id: String) = people.details(id).map { it?.phones?.firstOrNull()?.number }
 }
 
 @Composable
@@ -82,12 +144,20 @@ fun HomeScreen(
     onMatchDates: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
     val toMatch by viewModel.toMatch.collectAsStateWithLifecycle()
-    HomeContent(state, onOpenPerson, onSeeUpcoming = onSeeUpcoming) {
-        KeepInTouchCard(onOpenPerson, onSeeOverdue)
+    var logging by remember { mutableStateOf<Person?>(null) }
+    HomeContent(
+        state,
+        onOpenPerson,
+        onSeeUpcoming = onSeeUpcoming,
+        onSeeOverdue = onSeeOverdue,
+        onLog = { logging = it },
+        number = { id -> remember(id) { viewModel.number(id) }.collectAsStateWithLifecycle(null).value }
+    ) {
         if (toMatch.isNotEmpty()) MatchDatesCard(toMatch, onMatchDates)
     }
+    logging?.let { LogSheet(it, { logging = null }) }
 }
 
 @Composable
@@ -119,65 +189,209 @@ private fun MatchDatesCard(list: List<DateSuggestion>, onReview: () -> Unit) {
     }
 }
 
+/** Draws this [by] higher and gives the space back, so it overlaps whatever sits above it. */
+private fun Modifier.pullUp(by: Dp) = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    val shift = by.roundToPx()
+    layout(p.width, p.height - shift) { p.place(0, -shift) }
+}
+
+/** Home: the brand header, today's dates, what's coming up and who's due a call. [number] is someone's main number. */
 @Composable
 fun HomeContent(
     state: HomeState,
     onOpenPerson: (String) -> Unit,
     today: LocalDate = LocalDate.now(),
+    hour: Int = LocalTime.now().hour,
     onSeeUpcoming: () -> Unit = {},
-    keepInTouch: @Composable () -> Unit = {}
+    onSeeOverdue: () -> Unit = {},
+    onLog: (Person) -> Unit = {},
+    number: @Composable (String) -> String? = { null },
+    extra: @Composable () -> Unit = {}
 ) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text(
-            today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
-            Modifier.padding(horizontal = 4.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        keepInTouch()
-        ComingUpCard(state, today, onOpenPerson, onSeeUpcoming)
+    val (onDay, later) = state.coming.partition { it.date == today }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Header(today, greeting(hour) + (state.firstName?.let { ", $it" } ?: ""), overlapped = onDay.isNotEmpty())
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (onDay.isNotEmpty()) {
+                TodayCard(onDay, state.people, onOpenPerson, number, Modifier.pullUp(24.dp).padding(horizontal = 16.dp))
+            } else {
+                Spacer(Modifier.height(4.dp))
+            }
+            ComingUp(state, later, today, onOpenPerson, onSeeUpcoming)
+            if (state.due.isNotEmpty()) DueRow(state.due, onLog, onSeeOverdue)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { extra() }
+        }
     }
 }
 
 @Composable
-private fun ComingUpCard(state: HomeState, today: LocalDate, onOpenPerson: (String) -> Unit, onSeeAll: () -> Unit) {
+private fun Header(today: LocalDate, greeting: String, overlapped: Boolean) {
+    val brand = LocalBrand.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(brand.container)
+            .statusBarsPadding()
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = if (overlapped) 44.dp else 24.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BanyanLogo(28.dp, tile = brand.content, mark = brand.container)
+            Text(
+                "Banyan",
+                Modifier.padding(start = 10.dp),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = brand.content
+            )
+        }
+        Text(
+            today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
+            Modifier.padding(top = 20.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = brand.muted
+        )
+        Text(greeting, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = brand.content)
+    }
+}
+
+@Composable
+private fun TodayCard(
+    items: List<Upcoming>,
+    people: Map<String, Person>,
+    onOpenPerson: (String) -> Unit,
+    number: @Composable (String) -> String?,
+    modifier: Modifier
+) {
+    val context = LocalContext.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
         border = LocalContrast.current.cardBorder
     ) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Coming up",
+                "Today",
                 Modifier.padding(horizontal = 16.dp),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.tertiary
             )
-            val hint = when {
-                !state.anyDates -> "Add birthdays and anniversaries on someone's profile to see them here."
-                state.coming.isEmpty() -> "Nothing in the next 30 days."
-                else -> null
+            items.forEach { u ->
+                val id = u.personIds.first()
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpenPerson(id) }.padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    people[id]?.let { Avatar(it, 40.dp) }
+                    Column(Modifier.weight(1f)) {
+                        Text(u.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(u.kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                val n = number(id) ?: return@forEach
+                Row(Modifier.padding(start = 68.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button({ context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$n".toUri())) }, colors = accentButtonColors()) {
+                        Text("Call")
+                    }
+                    OutlinedButton({ context.startActivity(Intent(Intent.ACTION_SENDTO, "smsto:$n".toUri())) }) { Text("Message") }
+                }
             }
-            if (hint != null) {
-                Text(
-                    hint,
-                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text,
+            Modifier.weight(1f).padding(vertical = 12.dp),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        action?.let { TextButton(onAction) { Text(it) } }
+    }
+}
+
+@Composable
+private fun ComingUp(state: HomeState, later: List<Upcoming>, today: LocalDate, onOpenPerson: (String) -> Unit, onSeeAll: () -> Unit) {
+    Column {
+        SectionLabel("Coming up", "See all".takeIf { state.anyDates }, onSeeAll)
+        val hint = when {
+            !state.anyDates -> "Add birthdays and anniversaries on someone's profile to see them here."
+            later.isEmpty() -> if (later.size < state.coming.size) "Nothing else in the next 30 days." else "Nothing in the next 30 days."
+            else -> null
+        }
+        if (hint != null) {
+            Text(
+                hint,
+                Modifier.padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            return@Column
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(later.take(COMING_CARDS), key = { it.key }) { u ->
+                Card(
+                    { onOpenPerson(u.personIds.first()) },
+                    Modifier.width(132.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = LocalContrast.current.cardBorder
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(
+                            u.date.month.getDisplayName(TextStyle.SHORT, LocalConfiguration.current.locales[0]).uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text("${u.date.dayOfMonth}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            u.title,
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "${u.kind}, ${whenLabel(u.date, today)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2
+                        )
+                    }
+                }
             }
-            state.coming.take(COMING_ROWS).forEach { c ->
-                ListItem(
-                    headlineContent = { Text(c.title) },
-                    supportingContent = { Text("${c.kind}, ${whenLabel(c.date, today)}") },
-                    leadingContent = { DateTile(c.date) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable { onOpenPerson(c.personIds.first()) }
-                )
+        }
+    }
+}
+
+@Composable
+private fun DueRow(due: List<DueFace>, onLog: (Person) -> Unit, onSeeAll: () -> Unit) {
+    Column {
+        SectionLabel("Due a call", "See all", onSeeAll)
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp)) {
+            items(due, key = { it.person.id }) { f ->
+                Column(
+                    Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Log a catch-up") { onLog(f.person) }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    val ring = if (f.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant
+                    Avatar(f.person, 48.dp, Modifier.border(2.dp, ring, CircleShape).padding(4.dp))
+                    Text(
+                        f.person.firstName ?: f.person.displayName,
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            if (state.anyDates) TextButton(onSeeAll, Modifier.padding(start = 4.dp)) { Text("See all") }
         }
     }
 }

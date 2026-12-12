@@ -111,6 +111,7 @@ import io.github.advaithsrinivas05.banyan.domain.VennLayout
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.Camera
 import io.github.advaithsrinivas05.banyan.ui.common.CanvasPeople
+import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
 import io.github.advaithsrinivas05.banyan.ui.common.Tile
 import io.github.advaithsrinivas05.banyan.ui.common.TileButton
 import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
@@ -156,40 +157,43 @@ fun GroupsScreen(
     var fit by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var creating by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize()) {
-        if (showMap) {
-            GroupsMapView(viewModel, camera, onOpenPerson, onOpenActivity) { fit = it }
-        } else {
-            val cards = viewModel.cards.collectAsStateWithLifecycle().value
-            if (cards != null) GroupCards(cards, onOpenGroup) { creating = true }
-        }
-        Surface(
-            Modifier.align(Alignment.BottomCenter).padding(16.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shadowElevation = 6.dp
-        ) {
-            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val map = viewModel.map.collectAsStateWithLifecycle().value
-                val focus = map?.focus?.takeIf { showMap }?.let { map.people[it] }
-                // While one person's groups are shown, their name takes the place of Cards and Map, as in the tree.
-                if (focus != null) {
-                    ToolItem(true, MapIcon, treeLabel(focus), closable = true, clickLabel = "Show all groups") { viewModel.focus(null) }
-                } else {
-                    ToolItem(!showMap, CardsIcon, "Cards") { viewModel.setMap(false) }
-                    ToolItem(showMap, MapIcon, "Map", clickLabel = "Fit all") {
-                        if (showMap) scope.launch { fit?.invoke() } else viewModel.setMap(true)
-                    }
-                }
-                if (showMap) {
-                    VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
-                    val hidden = map?.hidden.orEmpty().size
-                    IconButton({ filtering = true }) {
-                        BadgedBox({ if (hidden > 0) Badge { Text("$hidden") } }) {
-                            Icon(FilterIcon, if (hidden > 0) "Filter groups, $hidden hidden" else "Filter groups")
+    Column(Modifier.fillMaxSize()) {
+        TabTitle("Groups")
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            if (showMap) {
+                GroupsMapView(viewModel, camera, onOpenPerson, onOpenActivity) { fit = it }
+            } else {
+                val cards = viewModel.cards.collectAsStateWithLifecycle().value
+                if (cards != null) GroupCards(cards, onOpenGroup) { creating = true }
+            }
+            Surface(
+                Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shadowElevation = 6.dp
+            ) {
+                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val map = viewModel.map.collectAsStateWithLifecycle().value
+                    val focus = map?.focus?.takeIf { showMap }?.let { map.people[it] }
+                    // While one person's groups are shown, their name takes the place of Cards and Map, as in the tree.
+                    if (focus != null) {
+                        ToolItem(true, MapIcon, treeLabel(focus), closable = true, clickLabel = "Show all groups") { viewModel.focus(null) }
+                    } else {
+                        ToolItem(!showMap, CardsIcon, "Cards") { viewModel.setMap(false) }
+                        ToolItem(showMap, MapIcon, "Map", clickLabel = "Fit all") {
+                            if (showMap) scope.launch { fit?.invoke() } else viewModel.setMap(true)
                         }
                     }
-                    IconButton({ scope.launch { fit?.invoke() } }) { Icon(FitIcon, "Fit all") }
+                    if (showMap) {
+                        VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
+                        val hidden = map?.hidden.orEmpty().size
+                        IconButton({ filtering = true }) {
+                            BadgedBox({ if (hidden > 0) Badge { Text("$hidden") } }) {
+                                Icon(FilterIcon, if (hidden > 0) "Filter groups, $hidden hidden" else "Filter groups")
+                            }
+                        }
+                        IconButton({ scope.launch { fit?.invoke() } }) { Icon(FitIcon, "Fit all") }
+                    }
                 }
             }
         }

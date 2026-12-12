@@ -17,6 +17,7 @@ import io.github.advaithsrinivas05.banyan.ui.home.HomeState
 import io.github.advaithsrinivas05.banyan.ui.home.UpcomingContent
 import io.github.advaithsrinivas05.banyan.ui.home.UpcomingState
 import io.github.advaithsrinivas05.banyan.ui.home.comingUp
+import io.github.advaithsrinivas05.banyan.ui.home.greeting
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -61,6 +62,13 @@ class HomeScreenTest {
         composeRule.onNodeWithText("Meera turns 30").assertIsDisplayed()
         composeRule.onNodeWithText("Birthday, tomorrow").assertIsDisplayed()
         composeRule.onNodeWithText("See all").assertIsDisplayed()
+    }
+
+    @Test
+    fun greetingFollowsTheHour() {
+        assertEquals(listOf("Good morning", "Good afternoon", "Good evening"), listOf(9, 12, 17).map(::greeting))
+        assertEquals("Good morning", greeting(11))
+        assertEquals("Good afternoon", greeting(16))
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarColors
@@ -21,7 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-// Mocha pages and lifted, outlined cream cards; the edit page bars are espresso (see BarColors).
+// Mocha pages and lifted, outlined cream cards; the brand role is espresso (see BrandColors).
 private val EspressoLight =
     lightColorScheme(
         primary = Color(0xFF6F4E37),
@@ -56,7 +57,7 @@ private val EspressoLight =
         inversePrimary = Color(0xFFE7D3BF)
     )
 
-// Cocoa pages with lifted cards. Accent text is white; sage is kept for fills (see Contrast).
+// Cocoa pages with lifted cards and a darker brand band. Accent text is white; sage is kept for fills (see Contrast).
 private val EspressoDark =
     darkColorScheme(
         primary = Color(0xFFFFFFFF),
@@ -72,26 +73,27 @@ private val EspressoDark =
         tertiaryContainer = Color(0xFF33402F),
         onTertiaryContainer = Color(0xFFD3E2CB),
         error = Color(0xFFF6AC9A),
-        background = Color(0xFF35251A),
+        background = Color(0xFF4A382B),
         onBackground = Color(0xFFFFFAF5),
-        surface = Color(0xFF35251A),
+        surface = Color(0xFF4A382B),
         onSurface = Color(0xFFFFFAF5),
-        surfaceVariant = Color(0xFF4D3E32),
+        surfaceVariant = Color(0xFF5F4E41),
         onSurfaceVariant = Color(0xFFDCCFC3),
         surfaceContainerLowest = Color(0xFF2B1D14),
-        surfaceContainerLow = Color(0xFF4D3E32),
-        surfaceContainer = Color(0xFF57483D),
-        surfaceContainerHigh = Color(0xFF57483D),
-        surfaceContainerHighest = Color(0xFF65564B),
-        outline = Color(0xFF86776C),
-        outlineVariant = Color(0xFF65564B),
+        surfaceContainerLow = Color(0xFF5F4E41),
+        surfaceContainer = Color(0xFF6A594C),
+        surfaceContainerHigh = Color(0xFF6A594C),
+        surfaceContainerHighest = Color(0xFF756457),
+        outline = Color(0xFF958577),
+        outlineVariant = Color(0xFF756457),
         inverseSurface = Color(0xFFFFFAF5),
-        inverseOnSurface = Color(0xFF35251A),
+        inverseOnSurface = Color(0xFF4A382B),
         inversePrimary = Color(0xFF6F4E37)
     )
 
+/** The brand role: edit page bars, the Home header and the logo tile. [selected] is the edit page's selected tab. */
 @Immutable
-data class BarColors(
+data class BrandColors(
     val container: Color,
     val content: Color,
     val muted: Color,
@@ -100,9 +102,9 @@ data class BarColors(
     val selected: Color = accent
 )
 
-private val LightBars = BarColors(Color(0xFF3E2A1C), Color(0xFFFFFFFF), Color(0xFFC2AB95), Color(0xFFF1D9BE), Color(0xFF2A1B10))
-private val DarkBars =
-    BarColors(Color(0xFF3E2A1C), Color(0xFFFFFAF5), Color(0xFFDCCFC3), Color(0xFFB7CCAE), Color(0xFF22301F), Color(0xFFFFFFFF))
+private val LightBrand = BrandColors(Color(0xFF3E2A1C), Color(0xFFFFFFFF), Color(0xFFC2AB95), Color(0xFFF1D9BE), Color(0xFF2A1B10))
+private val DarkBrand =
+    BrandColors(Color(0xFF2B1D14), Color(0xFFFFFAF5), Color(0xFFDCCFC3), Color(0xFFB7CCAE), Color(0xFF22301F), Color(0xFFFFFFFF))
 
 /**
  * Accent fills plus extra separation: card outlines in both Espresso modes, separate bars in dark only.
@@ -130,7 +132,7 @@ private val DarkContrast =
         onAccentFill = Color(0xFF22301F),
         bar = Color(0xFF2B1D14),
         barEdge = Color(0xFF6E5F53),
-        cardBorder = BorderStroke(1.dp, Color(0xFF726357))
+        cardBorder = BorderStroke(1.dp, Color(0xFF857466))
     )
 
 val LocalContrast = staticCompositionLocalOf { Contrast(Color.Unspecified, Color.Unspecified) }
@@ -152,12 +154,12 @@ fun BarEdge() {
     LocalContrast.current.barEdge?.let { HorizontalDivider(color = it) }
 }
 
-/** The edit page's top bar and tabs: espresso in both modes. */
-val LocalBarColors = staticCompositionLocalOf { LightBars }
+/** The brand colours; espresso in both Espresso modes. */
+val LocalBrand = staticCompositionLocalOf { LightBrand }
 
 @Composable
 fun barTopAppBarColors(): TopAppBarColors {
-    val bars = LocalBarColors.current
+    val bars = LocalBrand.current
     return TopAppBarDefaults.topAppBarColors(
         containerColor = bars.container,
         titleContentColor = bars.content,
@@ -166,28 +168,41 @@ fun barTopAppBarColors(): TopAppBarColors {
     )
 }
 
+/** One mode of a theme: its colour scheme plus the roles Material doesn't have. */
+@Immutable
+data class PaletteMode(val scheme: ColorScheme, val contrast: Contrast, val brand: BrandColors)
+
+/** A theme: one [Mode] for light and one for dark. Adding a theme means adding one of these. */
+@Immutable
+data class BanyanPalette(val light: PaletteMode, val dark: PaletteMode)
+
+val Espresso = BanyanPalette(PaletteMode(EspressoLight, LightContrast, LightBrand), PaletteMode(EspressoDark, DarkContrast, DarkBrand))
+
+/** Material You: the wallpaper's scheme, with brand taken from its primary colours. */
+private fun materialYou(light: ColorScheme, dark: ColorScheme): BanyanPalette {
+    fun mode(s: ColorScheme, container: Color, content: Color) = PaletteMode(
+        s,
+        Contrast(s.primary, s.onPrimary),
+        BrandColors(container, content, content.copy(alpha = 0.7f), s.secondaryContainer, s.onSecondaryContainer)
+    )
+    return BanyanPalette(mode(light, light.primary, light.onPrimary), mode(dark, dark.primaryContainer, dark.onPrimaryContainer))
+}
+
 /**
  * App theme. Espresso is the brand palette; [dynamicColor] switches to the wallpaper-based
  * Material You palette on Android 12+.
  */
 @Composable
 fun BanyanTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean = false, content: @Composable () -> Unit) {
-    val colorScheme =
-        when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                val context = LocalContext.current
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            }
-            darkTheme -> EspressoDark
-            else -> EspressoLight
+    val palette =
+        if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val context = LocalContext.current
+            materialYou(dynamicLightColorScheme(context), dynamicDarkColorScheme(context))
+        } else {
+            Espresso
         }
-    val contrast =
-        when {
-            colorScheme === EspressoDark -> DarkContrast
-            colorScheme === EspressoLight -> LightContrast
-            else -> Contrast(colorScheme.primary, colorScheme.onPrimary)
-        }
-    CompositionLocalProvider(LocalBarColors provides if (darkTheme) DarkBars else LightBars, LocalContrast provides contrast) {
-        MaterialTheme(colorScheme = colorScheme, content = content)
+    val mode = if (darkTheme) palette.dark else palette.light
+    CompositionLocalProvider(LocalBrand provides mode.brand, LocalContrast provides mode.contrast) {
+        MaterialTheme(colorScheme = mode.scheme, content = content)
     }
 }

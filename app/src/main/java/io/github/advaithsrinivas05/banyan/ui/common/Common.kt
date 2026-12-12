@@ -6,10 +6,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -21,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -44,6 +50,7 @@ import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.domain.reminderOffsets
+import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import java.io.File
 
@@ -58,9 +65,6 @@ val Person.initials: String
             .filter { it.isNotBlank() }
             .take(2)
             .joinToString("") { it.first().uppercase() }
-
-/** The brand espresso stays fixed in both themes so the logo always matches the launcher icon. */
-val Espresso = Color(0xFF3E2A1C)
 
 /** Marks someone who has passed away: "1938 to 2016" when both years are known, else "Passed away". Null for the living. */
 fun lifeSpan(person: Person, dates: List<ImportantDate>): String? {
@@ -82,14 +86,20 @@ fun yearlyDates(people: List<Person>, dates: List<ImportantDate>, defaults: Set<
     }
 }
 
+/** The launcher icon's mark on a rounded [tile]; brand colours by default, swapped on a brand background. */
 @Composable
-fun BanyanLogo(size: Dp) {
+fun BanyanLogo(size: Dp, tile: Color = LocalBrand.current.container, mark: Color = LocalBrand.current.content) {
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(Espresso),
+        Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(tile),
         contentAlignment = Alignment.Center
     ) {
         // The adaptive-icon foreground has a 108dp canvas around a 72dp visible area.
-        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(size * 1.5f))
+        Image(
+            painterResource(R.drawable.ic_launcher_foreground),
+            null,
+            Modifier.requiredSize(size * 1.5f),
+            colorFilter = ColorFilter.tint(mark)
+        )
     }
 }
 
@@ -108,6 +118,24 @@ fun Avatar(person: Person, size: Dp, modifier: Modifier = Modifier, color: Color
                 fontSize = (size.value * 0.38f).sp
             )
         }
+    }
+}
+
+/** A tab's own header: a large title in primary under the status bar, with any [actions] on the right. */
+@Composable
+fun TabTitle(title: String, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        actions()
     }
 }
 

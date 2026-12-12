@@ -5,22 +5,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -34,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
@@ -42,7 +33,6 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -62,7 +52,6 @@ import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
-import io.github.advaithsrinivas05.banyan.ui.common.BanyanLogo
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonScreen
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.groups.AddMembersScreen
@@ -82,6 +71,7 @@ import io.github.advaithsrinivas05.banyan.ui.phone.PermissionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.ReminderOptionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
+import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.touch.OverdueScreen
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeScreen
@@ -152,13 +142,13 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
         }
     }
     val current = backStack.last()
-    // The edit page's espresso top bar needs light status bar icons; elsewhere they follow the theme.
-    val espressoTop = current is EditPersonRoute
-    val lightPage = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    // Status bar icons follow whatever is under them: the brand band on Home and the edit page, else the page.
+    val onBrand = current is HomeRoute || current is EditPersonRoute
+    val lightUnder = (if (onBrand) LocalBrand.current.container else MaterialTheme.colorScheme.background).luminance() > 0.5f
     val activity = LocalActivity.current
     val view = LocalView.current
-    LaunchedEffect(espressoTop, lightPage) {
-        activity?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = lightPage && !espressoTop }
+    LaunchedEffect(lightUnder) {
+        activity?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = lightUnder }
     }
     val open: (NavKey) -> Unit = { backStack.add(it) }
     // Someone picked in the Tree tab's search, for the tree to jump to.
@@ -179,10 +169,9 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
         }
     }
 
-    // Each tab brings its own bars, so a back-swipe preview of a tab shows them too. Other screens draw their own.
+    // Each tab brings its own bottom bar, so a back-swipe preview of a tab shows it too. Tabs draw their own headers.
     @Composable
     fun TabFrame(tab: NavKey, content: @Composable () -> Unit) = Scaffold(
-        topBar = { TopBar(onSearch = { open(SearchRoute(pick = tab == TreeRoute)) }, onSettings = { open(SettingsRoute) }) },
         bottomBar = { BottomBar(tab) { backStack.selectTab(it) } },
         contentWindowInsets = WindowInsets(0)
     ) { padding -> Box(Modifier.padding(padding)) { content() } }
@@ -214,6 +203,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                         onOpenPerson = { open(PersonRoute(it)) },
                         onAddRelative = { open(PersonRoute(it, addConnection = true)) },
                         onOpenActivity = { open(PersonRoute(it, activity = true)) },
+                        onFind = { open(SearchRoute(pick = true)) },
                         jumpTo = jump,
                         onJumpHandled = { jump = null }
                     )
@@ -270,7 +260,9 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
             }
             entry<UpcomingRoute> { UpcomingScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<OverdueRoute> { OverdueScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
-            entry<SettingsRoute> { SettingsScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
+            entry<SettingsRoute> {
+                TabFrame(SettingsRoute) { SettingsScreen(onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
+            }
             entry<ReminderOptionsRoute> { ReminderOptionsScreen(onBack = back) }
             entry<ImportContactsRoute> { key -> ImportContactsScreen(onBack = back, tagId = key.tagId) }
             entry<CalendarsRoute> { CalendarsScreen(onBack = back) }
@@ -303,39 +295,14 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(onSearch: () -> Unit, onSettings: () -> Unit) {
-    val bar = LocalContrast.current.bar ?: MaterialTheme.colorScheme.surfaceContainerHigh
-    Surface(color = bar, shadowElevation = 4.dp) {
-        Column {
-            Row(
-                Modifier.statusBarsPadding().fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BanyanLogo(30.dp)
-                Spacer(Modifier.size(10.dp))
-                Text(
-                    "Banyan",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.weight(1f))
-                IconButton(onSearch) { Icon(Icons.Default.Search, "Search") }
-                IconButton(onSettings) { Icon(Icons.Default.Settings, "Settings") }
-            }
-            BarEdge()
-        }
-    }
-}
-
-@Composable
 private fun BottomBar(current: NavKey, onSelect: (NavKey) -> Unit) {
     val items: List<Triple<NavKey, String, Painter>> =
         listOf(
             Triple(HomeRoute, "Home", rememberVectorPainter(Icons.Default.Home)),
             Triple(TreeRoute, "Tree", painterResource(R.drawable.ic_nav_tree)),
             Triple(GroupsRoute, "Groups", painterResource(R.drawable.ic_nav_groups)),
-            Triple(PeopleRoute, "People", rememberVectorPainter(Icons.Default.Person))
+            Triple(PeopleRoute, "People", rememberVectorPainter(Icons.Default.Person)),
+            Triple(SettingsRoute, "Settings", rememberVectorPainter(Icons.Default.Settings))
         )
     val bar = LocalContrast.current.bar ?: MaterialTheme.colorScheme.surfaceContainerHigh
     Surface(color = bar, shadowElevation = 8.dp) {

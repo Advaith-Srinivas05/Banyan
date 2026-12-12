@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -14,12 +15,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -83,7 +90,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -285,6 +294,7 @@ fun TreeScreen(
     onOpenPerson: (String) -> Unit,
     onAddRelative: (String) -> Unit,
     onOpenActivity: (String) -> Unit,
+    onFind: () -> Unit = {},
     jumpTo: String? = null,
     onJumpHandled: () -> Unit = {},
     viewModel: TreeViewModel = hiltViewModel()
@@ -451,9 +461,10 @@ fun TreeScreen(
         when {
             id in state.nodes -> {
                 if (id !in named) named = named + id
-                onJumpHandled()
                 val (s, x, y) = look(id, 0.4f, camera.scale.coerceAtLeast(LABEL_MIN_SCALE))
-                camera.glide(s, x, y)
+                // Clearing the jump restarts this effect, so the glide runs in the screen's scope to survive that.
+                scope.launch { camera.glide(s, x, y) }
+                onJumpHandled()
             }
             id in state.family && (state.view.folds.isNotEmpty() || state.view.mode == TreeMode.DESCENDANTS) -> viewModel.reveal()
             else -> {
@@ -525,6 +536,12 @@ fun TreeScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
             )
         }
+        // The canvas runs under the status bar; keep the clock readable over it.
+        Box(
+            Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
+        )
+        FindPill(onFind, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp))
         val puttingBack = drag?.let { d -> !d.fromDrawer && state.smallTrees[d.id]?.at != null } == true
         if (state.drawer.isNotEmpty() || puttingBack) {
             Drawer(
@@ -1079,22 +1096,13 @@ private fun Drawer(
     val contrast = LocalContrast.current
     Box(modifier) {
         if (!open) {
-            Surface(
+            TrayButton(
+                people.size,
+                dropHere,
+                dropActive,
                 { onOpen(true) },
-                Modifier.align(Alignment.TopEnd).padding(12.dp).onGloballyPositioned { onBounds(it.boundsInParent()) },
-                enabled = !dropHere,
-                shape = CircleShape,
-                color = if (dropActive) contrast.accentFill else MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = if (dropActive) contrast.onAccentFill else MaterialTheme.colorScheme.onSurface,
-                shadowElevation = 4.dp,
-                border = if (dropHere) BorderStroke(2.dp, contrast.accentFill) else contrast.cardBorder
-            ) {
-                Text(
-                    if (dropHere) "Drop here to put back" else "${people.size} not in your tree",
-                    Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
+                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).onGloballyPositioned { onBounds(it.boundsInParent()) }
+            )
             return@Box
         }
         var query by rememberSaveable { mutableStateOf("") }
@@ -1145,6 +1153,77 @@ private fun Drawer(
                     }
                 }
             }
+        }
+    }
+}
+
+private val TrayIcon = strokeIcon(
+    "Not in your tree",
+    "M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
+)
+
+/** Opens the tree's search, which glides to the person picked. */
+@Composable
+private fun FindPill(onClick: () -> Unit, modifier: Modifier) {
+    Surface(
+        onClick,
+        modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shadowElevation = 4.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(Modifier.height(44.dp).padding(start = 14.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Find in tree",
+                Modifier.padding(start = 8.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/**
+ * The closed drawer: a round tray button with how many are waiting. While a placed small tree is dragged it becomes
+ * the place to drop it back ([dropHere]), filled when the drag is over it ([dropActive]).
+ */
+@Composable
+private fun TrayButton(count: Int, dropHere: Boolean, dropActive: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val contrast = LocalContrast.current
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+    Box(modifier) {
+        Surface(
+            onClick,
+            Modifier.size(44.dp).semantics {
+                contentDescription = if (dropHere) "Drop here to put back" else "$count not in your tree"
+            },
+            enabled = !dropHere,
+            shape = CircleShape,
+            color = if (dropActive) contrast.accentFill else card,
+            contentColor = if (dropActive) contrast.onAccentFill else MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 4.dp,
+            border = if (dropHere) BorderStroke(2.dp, contrast.accentFill) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Box(contentAlignment = Alignment.Center) { Icon(TrayIcon, null, Modifier.size(22.dp)) }
+        }
+        if (!dropHere && count > 0) {
+            Text(
+                if (count > 99) "99+" else "$count",
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 6.dp, y = (-4).dp)
+                    .border(2.dp, card, CircleShape)
+                    .padding(2.dp)
+                    .background(MaterialTheme.colorScheme.error, CircleShape)
+                    .defaultMinSize(minWidth = 18.dp)
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                color = MaterialTheme.colorScheme.onError,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

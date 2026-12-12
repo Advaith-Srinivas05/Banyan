@@ -107,7 +107,7 @@ import io.github.advaithsrinivas05.banyan.ui.person.open
 import io.github.advaithsrinivas05.banyan.ui.photo.CropDialog
 import io.github.advaithsrinivas05.banyan.ui.settings.LockIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
-import io.github.advaithsrinivas05.banyan.ui.theme.LocalBarColors
+import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.barTopAppBarColors
@@ -161,7 +161,7 @@ fun EditPersonScreen(viewModel: EditPersonViewModel, onBack: () -> Unit, onSaved
             }
         )
     }
-    val bars = LocalBarColors.current
+    val bars = LocalBrand.current
     Scaffold(
         topBar = {
             Column {

@@ -155,7 +155,7 @@ fun PeopleContent(
     val focus = remember { FocusRequester() }
     if (onBack != null) LaunchedEffect(Unit) { focus.requestFocus() }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().then(if (onBack != null) Modifier.statusBarsPadding() else Modifier)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 onBack?.let { IconButton(it) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } }
                 OutlinedTextField(
