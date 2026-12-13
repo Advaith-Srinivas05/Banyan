@@ -3,14 +3,11 @@ package io.github.advaithsrinivas05.banyan.ui.settings
 import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -78,8 +75,6 @@ import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.PermissionStatusRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.ReminderOptionsRoute
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
-import io.github.advaithsrinivas05.banyan.ui.theme.materialYouAvailable
-import io.github.advaithsrinivas05.banyan.ui.theme.paletteFor
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -99,7 +94,6 @@ constructor(
 ) : ViewModel() {
     val themeMode = settings.themeMode
     val themeColors = settings.themeColors
-    val pureBlack = settings.pureBlack
     val treeLines = settings.treeLines
 
     val keepInTouch = settings.keepInTouchReminders
@@ -122,8 +116,6 @@ constructor(
     fun setThemeMode(mode: ThemeMode) = settings.setThemeMode(mode)
 
     fun setThemeColors(colors: ThemeColors) = settings.setThemeColors(colors)
-
-    fun setPureBlack(on: Boolean) = settings.setPureBlack(on)
 
     val appLock = settings.appLock
 
@@ -157,9 +149,7 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
     var confirmSample by remember { mutableStateOf(false) }
     var pickTheme by remember { mutableStateOf(false) }
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
-    var pickColors by remember { mutableStateOf(false) }
     val themeColors by viewModel.themeColors.collectAsStateWithLifecycle()
-    val pureBlack by viewModel.pureBlack.collectAsStateWithLifecycle()
     var pickLines by remember { mutableStateOf(false) }
     val treeLines by viewModel.treeLines.collectAsStateWithLifecycle()
     // 0 General, 1 Debug; release builds have no tabs.
@@ -227,13 +217,7 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
                 }
             }
             SettingsGroup("Look") {
-                ClickRow("Colours", themeColors.label, PaletteIcon) { pickColors = true }
-                ClickRow("Light or dark", themeMode.label, SunIcon) { pickTheme = true }
-                if (themeMode != ThemeMode.LIGHT) {
-                    SwitchRow("Pure black", "Black pages in dark mode. Saves battery on OLED screens.", pureBlack, MoonIcon) {
-                        viewModel.setPureBlack(it)
-                    }
-                }
+                ClickRow("Theme", "${themeColors.label}, ${themeMode.label}", PaletteIcon) { pickTheme = true }
                 ClickRow("Tree lines", treeLines.label, TreeLinesIcon) { pickLines = true }
             }
             RemindersCard(viewModel) { onOpen(ReminderOptionsRoute) }
@@ -253,16 +237,8 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
             if (!BuildConfig.DEBUG) Version()
         }
     }
-    if (pickColors) {
-        val options = ThemeColors.entries.map {
-            val available = it != ThemeColors.MATERIAL_YOU || materialYouAvailable()
-            PickOption(it, it.label, if (available) it.detail else "Needs Android 12 or later", available) { ColoursSwatch(it) }
-        }
-        PickSheet("Colours", options, themeColors, { pickColors = false }) { viewModel.setThemeColors(it) }
-    }
     if (pickTheme) {
-        val options = ThemeMode.entries.map { PickOption(it, it.label, it.detail) { ThemeSwatch(it, themeColors) } }
-        PickSheet("Light or dark", options, themeMode, { pickTheme = false }) { viewModel.setThemeMode(it) }
+        ThemeSheet(themeMode, themeColors, viewModel::setThemeMode, viewModel::setThemeColors) { pickTheme = false }
     }
     if (pickLines) {
         val options = TreeLines.entries.map { PickOption(it, it.label) { LinesPreview(it) } }
@@ -319,36 +295,6 @@ private fun PrivacyCard(viewModel: SettingsViewModel, toast: (String) -> Unit, o
 
 @Composable
 private fun Version() = SettingsGroup("About") { SettingRow("Version", BuildConfig.VERSION_NAME) }
-
-private val ThemeMode.detail get() = if (this == ThemeMode.SYSTEM) "Light by day, dark at night" else null
-
-/** The page and brand colours of [mode] in [colors]; following the system shows light beside dark. */
-@Composable
-private fun ThemeSwatch(mode: ThemeMode, colors: ThemeColors) {
-    val palette = paletteFor(colors)
-    val light = palette.light
-    val dark = palette.dark
-    when (mode) {
-        ThemeMode.SYSTEM -> Swatch(listOf(light.scheme.background, dark.brand.container))
-        ThemeMode.LIGHT -> Swatch(listOf(light.scheme.background, light.brand.container))
-        ThemeMode.DARK -> Swatch(listOf(dark.scheme.background, dark.brand.container))
-    }
-}
-
-/** [colors] at a glance: the light page, the brand band and the dark mode's accent fill. */
-@Composable
-private fun ColoursSwatch(colors: ThemeColors) {
-    val palette = paletteFor(colors)
-    Swatch(listOf(palette.light.scheme.background, palette.light.brand.container, palette.dark.contrast.accentFill))
-}
-
-@Composable
-private fun Swatch(stripes: List<Color>) {
-    val shape = RoundedCornerShape(8.dp)
-    Row(Modifier.size(56.dp, 40.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)) {
-        stripes.forEach { Box(Modifier.weight(1f).fillMaxHeight().background(it)) }
-    }
-}
 
 private val CurvedLinesIcon = strokeIcon("Curved", "M12 3v5c0 5-7 3-7 10M12 8c0 5 7 3 7 10")
 

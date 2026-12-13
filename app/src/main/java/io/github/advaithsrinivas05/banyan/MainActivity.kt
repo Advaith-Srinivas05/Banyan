@@ -59,7 +59,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             val mode by settings.themeMode.collectAsStateWithLifecycle()
             val colors by settings.themeColors.collectAsStateWithLifecycle()
-            val black by settings.pureBlack.collectAsStateWithLifecycle()
             val lockOn by settings.appLock.collectAsStateWithLifecycle()
             val locked = lockOn && !AppLock.unlocked
             // With the lock on, the recent-apps screen shows a blank card instead of the last screen.
@@ -76,7 +75,7 @@ class MainActivity : ComponentActivity() {
                 when (mode) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
                     ThemeMode.LIGHT -> false
-                    ThemeMode.DARK -> true
+                    ThemeMode.DARK, ThemeMode.BLACK -> true
                 }
             // Status icons follow the app's theme; AppShell switches them to light on the edit page.
             DisposableEffect(dark) {
@@ -86,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose {}
             }
-            BanyanTheme(darkTheme = dark, colors = colors, pureBlack = black) {
+            BanyanTheme(darkTheme = dark, colors = colors, pureBlack = mode == ThemeMode.BLACK) {
                 // The window colour shows before the first frame and comes from the phone's dark mode; match the theme.
                 val page = MaterialTheme.colorScheme.background
                 LaunchedEffect(page) { window.setBackgroundDrawable(ColorDrawable(page.toArgb())) }

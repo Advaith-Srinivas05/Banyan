@@ -327,23 +327,83 @@ val Forest = BanyanPalette(
     )
 )
 
-/** Harbour blue with a navy band; teal for highlights. Sea green fills in dark. */
-val Ocean = BanyanPalette(
+/** Neutral greys with almost no colour: near-black accents by day, near-white fills at night; amber marks favourites. */
+val Graphite = BanyanPalette(
     lightMode(
-        accent = 0xFF1F5A7A, accentSoft = 0xFFCFE3EE, onAccentSoft = 0xFF0B2433,
-        avatar = 0xFF557282, selected = 0xFFC7DDE8, onSelected = 0xFF0F2430,
-        positive = 0xFF1E6F61, positiveSoft = 0xFFCDEBE4, onPositiveSoft = 0xFF0B2E27,
-        page = 0xFFE2EAEF, card = 0xFFF8FBFD, cardHigh = 0xFFEEF4F7, sunk = 0xFFD3DEE5,
-        ink = 0xFF0F1F2A, muted = 0xFF4B6070, outline = 0xFF8FA5B3, outlineSoft = 0xFFC6D4DD, border = 0xFFC0CFD9,
-        brand = 0xFF123247, brandMuted = 0xFF9DB8C9, brandAccent = 0xFFCDE6F2
+        accent = 0xFF33373D, accentSoft = 0xFFDADDE2, onAccentSoft = 0xFF15171A,
+        avatar = 0xFF5E636B, selected = 0xFFD5D8DD, onSelected = 0xFF15171A,
+        positive = 0xFF8A5A12, positiveSoft = 0xFFF1E2C6, onPositiveSoft = 0xFF3A2706,
+        page = 0xFFE9EAEC, card = 0xFFFBFBFC, cardHigh = 0xFFF2F3F5, sunk = 0xFFDDDFE3,
+        ink = 0xFF17191C, muted = 0xFF50555C, outline = 0xFF9A9FA7, outlineSoft = 0xFFD0D3D8, border = 0xFFCDD0D5,
+        brand = 0xFF22252A, brandMuted = 0xFFA7ACB3, brandAccent = 0xFFE2E5E9
     ),
     darkMode(
-        fill = 0xFF8FD3C7, onFill = 0xFF0A2E28,
-        avatar = 0xFF557282, selected = 0xFF2F5566, onSelected = 0xFFD3E8F2,
-        positiveSoft = 0xFF24463F, onPositiveSoft = 0xFFCDEFE8,
-        page = 0xFF1F3445, card = 0xFF2B4255, cardHigh = 0xFF354D61, sunk = 0xFF415A6E,
-        ink = 0xFFF3F8FB, muted = 0xFFC8D6E0, outline = 0xFF8197A7, border = 0xFF577084, barEdge = 0xFF4C6478,
-        brand = 0xFF10222F, lightAccent = 0xFF1F5A7A
+        fill = 0xFFE2E5E9, onFill = 0xFF1B1E22,
+        avatar = 0xFF5E636B, selected = 0xFF454A52, onSelected = 0xFFEDEFF2,
+        positiveSoft = 0xFF3F4248, onPositiveSoft = 0xFFEDEFF2,
+        page = 0xFF2A2D32, card = 0xFF383C42, cardHigh = 0xFF42464D, sunk = 0xFF4E535A,
+        ink = 0xFFF5F6F7, muted = 0xFFC9CDD2, outline = 0xFF8A9098, border = 0xFF565B63, barEdge = 0xFF4B5057,
+        brand = 0xFF17191C, lightAccent = 0xFF33373D
+    )
+)
+
+/** Cool blue-grey with one indigo accent; teal highlights. Periwinkle fills in dark. */
+val Slate = BanyanPalette(
+    lightMode(
+        accent = 0xFF3D4F8C, accentSoft = 0xFFD5DCF2, onAccentSoft = 0xFF101A3D,
+        avatar = 0xFF56627A, selected = 0xFFD3D9E6, onSelected = 0xFF141A2A,
+        positive = 0xFF1E6F61, positiveSoft = 0xFFCDEBE4, onPositiveSoft = 0xFF0B2E27,
+        page = 0xFFE6E9EE, card = 0xFFFAFBFD, cardHigh = 0xFFF0F2F6, sunk = 0xFFD7DCE4,
+        ink = 0xFF141A24, muted = 0xFF4F5A6A, outline = 0xFF919BAB, outlineSoft = 0xFFCBD1DB, border = 0xFFC8CFDA,
+        brand = 0xFF1E2533, brandMuted = 0xFFA1AABB, brandAccent = 0xFFD6DEF5
+    ),
+    darkMode(
+        fill = 0xFFAFC0F2, onFill = 0xFF142046,
+        avatar = 0xFF56627A, selected = 0xFF3A4560, onSelected = 0xFFDCE3F5,
+        positiveSoft = 0xFF2E3A55, onPositiveSoft = 0xFFDCE3F5,
+        page = 0xFF252B36, card = 0xFF323A47, cardHigh = 0xFF3C4452, sunk = 0xFF48515F,
+        ink = 0xFFF3F5F9, muted = 0xFFC6CDD8, outline = 0xFF8590A2, border = 0xFF58627A, barEdge = 0xFF4D566A,
+        brand = 0xFF161B24, lightAccent = 0xFF3D4F8C
+    )
+)
+
+/** Rose and burgundy with gold highlights; pink fills in dark. */
+val Berry = BanyanPalette(
+    lightMode(
+        accent = 0xFF8E2F4A, accentSoft = 0xFFF4D3DC, onAccentSoft = 0xFF3A0D1A,
+        avatar = 0xFF84525F, selected = 0xFFEFD0D8, onSelected = 0xFF3A1420,
+        positive = 0xFF8A5A12, positiveSoft = 0xFFF1E2C6, onPositiveSoft = 0xFF3A2706,
+        page = 0xFFF3E3E6, card = 0xFFFFF9FA, cardHigh = 0xFFFAEEF0, sunk = 0xFFEAD3D8,
+        ink = 0xFF2B1218, muted = 0xFF6A4B53, outline = 0xFFBD9BA4, outlineSoft = 0xFFE6CDD3, border = 0xFFE3C6CD,
+        brand = 0xFF4A1426, brandMuted = 0xFFC99AA8, brandAccent = 0xFFF6CFDA
+    ),
+    darkMode(
+        fill = 0xFFF2A9BC, onFill = 0xFF4A0F22,
+        avatar = 0xFF84525F, selected = 0xFF5C3540, onSelected = 0xFFF8DCE3,
+        positiveSoft = 0xFF553540, onPositiveSoft = 0xFFF8DCE3,
+        page = 0xFF3A2229, card = 0xFF4B2F37, cardHigh = 0xFF563842, sunk = 0xFF63444E,
+        ink = 0xFFFFF5F7, muted = 0xFFE6CBD2, outline = 0xFF9C7D86, border = 0xFF7A5A63, barEdge = 0xFF6C4E57,
+        brand = 0xFF26111A, lightAccent = 0xFF8E2F4A
+    )
+)
+
+/** Soft violet with a deep indigo band; teal highlights. Lilac fills in dark. */
+val Lavender = BanyanPalette(
+    lightMode(
+        accent = 0xFF5A4A9A, accentSoft = 0xFFDDD6F3, onAccentSoft = 0xFF1C1245,
+        avatar = 0xFF675F8A, selected = 0xFFDAD4EC, onSelected = 0xFF1E1830,
+        positive = 0xFF1E6F61, positiveSoft = 0xFFCDEBE4, onPositiveSoft = 0xFF0B2E27,
+        page = 0xFFE9E5F2, card = 0xFFFCFBFF, cardHigh = 0xFFF3F0FA, sunk = 0xFFDCD6EA,
+        ink = 0xFF1E1830, muted = 0xFF585170, outline = 0xFFA29BB9, outlineSoft = 0xFFD6D0E6, border = 0xFFCFC8E2,
+        brand = 0xFF2E2550, brandMuted = 0xFFABA2CC, brandAccent = 0xFFDCD3F7
+    ),
+    darkMode(
+        fill = 0xFFC9BCF5, onFill = 0xFF261A5A,
+        avatar = 0xFF675F8A, selected = 0xFF463E66, onSelected = 0xFFE4DEFA,
+        positiveSoft = 0xFF3C3558, onPositiveSoft = 0xFFE4DEFA,
+        page = 0xFF2C2740, card = 0xFF3A3452, cardHigh = 0xFF443D5E, sunk = 0xFF50496C,
+        ink = 0xFFF7F5FF, muted = 0xFFD0CAE6, outline = 0xFF8F88AD, border = 0xFF625A80, barEdge = 0xFF554E73,
+        brand = 0xFF1C1830, lightAccent = 0xFF5A4A9A
     )
 )
 
@@ -384,8 +444,11 @@ fun materialYouAvailable() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 @Composable
 fun paletteFor(colors: ThemeColors): BanyanPalette = when (colors) {
     ThemeColors.ESPRESSO -> Espresso
+    ThemeColors.GRAPHITE -> Graphite
+    ThemeColors.SLATE -> Slate
     ThemeColors.FOREST -> Forest
-    ThemeColors.OCEAN -> Ocean
+    ThemeColors.BERRY -> Berry
+    ThemeColors.LAVENDER -> Lavender
     ThemeColors.SUNSET -> Sunset
     ThemeColors.MATERIAL_YOU -> if (materialYouAvailable()) {
         val context = LocalContext.current
@@ -416,7 +479,7 @@ fun PaletteMode.pureBlack(): PaletteMode {
     )
 }
 
-/** App theme: [colors] picks the palette, [pureBlack] turns its dark mode black. */
+/** App theme: [colors] picks the palette, [pureBlack] turns its dark mode black (the Black look). */
 @Composable
 fun BanyanTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

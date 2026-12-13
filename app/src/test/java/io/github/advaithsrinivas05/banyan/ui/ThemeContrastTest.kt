@@ -2,10 +2,13 @@ package io.github.advaithsrinivas05.banyan.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import io.github.advaithsrinivas05.banyan.ui.theme.Berry
 import io.github.advaithsrinivas05.banyan.ui.theme.Espresso
 import io.github.advaithsrinivas05.banyan.ui.theme.Forest
-import io.github.advaithsrinivas05.banyan.ui.theme.Ocean
+import io.github.advaithsrinivas05.banyan.ui.theme.Graphite
+import io.github.advaithsrinivas05.banyan.ui.theme.Lavender
 import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
+import io.github.advaithsrinivas05.banyan.ui.theme.Slate
 import io.github.advaithsrinivas05.banyan.ui.theme.Sunset
 import io.github.advaithsrinivas05.banyan.ui.theme.pureBlack
 import org.junit.Assert.assertTrue
@@ -18,7 +21,17 @@ class ThemeContrastTest {
         return hi / lo
     }
 
-    private val modes = listOf("Espresso" to Espresso, "Forest" to Forest, "Ocean" to Ocean, "Sunset" to Sunset).flatMap { (name, p) ->
+    private val palettes = listOf(
+        "Espresso" to Espresso,
+        "Graphite" to Graphite,
+        "Slate" to Slate,
+        "Forest" to Forest,
+        "Berry" to Berry,
+        "Lavender" to Lavender,
+        "Sunset" to Sunset
+    )
+
+    private val modes = palettes.flatMap { (name, p) ->
         listOf("$name light" to p.light, "$name dark" to p.dark, "$name black" to p.dark.pureBlack())
     }
 

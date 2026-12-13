@@ -9,15 +9,19 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-enum class ThemeMode(val label: String) { SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark") }
+/** Light or dark. [SYSTEM] (Auto) copies the phone's dark mode setting; [BLACK] (AMOLED) is dark on true black, for OLED screens. */
+enum class ThemeMode(val label: String) { SYSTEM("Auto"), LIGHT("Light"), DARK("Dark"), BLACK("AMOLED") }
 
 /** The colour themes; each has a light and a dark mode. */
-enum class ThemeColors(val label: String, val detail: String) {
-    ESPRESSO("Espresso", "Coffee browns, Banyan's own"),
-    FOREST("Forest", "Moss and pine greens"),
-    OCEAN("Ocean", "Harbour blues"),
-    SUNSET("Sunset", "Burnt orange and plum"),
-    MATERIAL_YOU("Material You", "Colours from your wallpaper")
+enum class ThemeColors(val label: String) {
+    ESPRESSO("Espresso"),
+    GRAPHITE("Graphite"),
+    SLATE("Slate"),
+    FOREST("Forest"),
+    BERRY("Berry"),
+    LAVENDER("Lavender"),
+    SUNSET("Sunset"),
+    MATERIAL_YOU("Material You")
 }
 
 enum class TreeLines(val label: String) { CURVED("Curved"), SQUARE("Square") }
@@ -33,17 +37,30 @@ class AppSettings
 @Inject
 constructor(@ApplicationContext context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    private val theme = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeMode.SYSTEM)
+    private val theme = MutableStateFlow(
+        // Before Black was a look of its own, it was Dark plus a separate pure black switch.
+        if (prefs.getString(THEME, null) == ThemeMode.DARK.name && prefs.getBoolean(OLD_PURE_BLACK, false)) {
+            ThemeMode.BLACK
+        } else {
+            ThemeMode.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeMode.SYSTEM
+        }
+    )
 
     val themeMode: StateFlow<ThemeMode> = theme
 
     fun setThemeMode(mode: ThemeMode) {
-        prefs.edit { putString(THEME, mode.name) }
+        prefs.edit {
+            putString(THEME, mode.name)
+            remove(OLD_PURE_BLACK)
+        }
         theme.value = mode
     }
 
     private val colorsFlow = MutableStateFlow(
-        ThemeColors.entries.firstOrNull { it.name == prefs.getString(THEME_COLORS, null) } ?: ThemeColors.ESPRESSO
+        // Ocean was dropped; Slate is its nearest.
+        prefs.getString(THEME_COLORS, null).let { stored ->
+            ThemeColors.entries.firstOrNull { it.name == stored } ?: if (stored == "OCEAN") ThemeColors.SLATE else ThemeColors.ESPRESSO
+        }
     )
 
     val themeColors: StateFlow<ThemeColors> = colorsFlow
@@ -51,16 +68,6 @@ constructor(@ApplicationContext context: Context) {
     fun setThemeColors(colors: ThemeColors) {
         prefs.edit { putString(THEME_COLORS, colors.name) }
         colorsFlow.value = colors
-    }
-
-    private val blackFlow = MutableStateFlow(prefs.getBoolean(PURE_BLACK, false))
-
-    /** Whether dark mode uses true black, for OLED screens. */
-    val pureBlack: StateFlow<Boolean> = blackFlow
-
-    fun setPureBlack(on: Boolean) {
-        prefs.edit { putBoolean(PURE_BLACK, on) }
-        blackFlow.value = on
     }
 
     private val lockFlow = MutableStateFlow(prefs.getBoolean(APP_LOCK, false))
@@ -246,7 +253,7 @@ constructor(@ApplicationContext context: Context) {
 
         private const val THEME = "theme"
         private const val THEME_COLORS = "theme_colors"
-        private const val PURE_BLACK = "pure_black"
+        private const val OLD_PURE_BLACK = "pure_black"
         private const val APP_LOCK = "app_lock"
         private const val TREE_LINES = "tree_lines"
         private const val KEEP_IN_TOUCH = "keep_in_touch_reminders"
