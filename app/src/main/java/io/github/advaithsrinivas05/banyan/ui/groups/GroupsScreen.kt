@@ -360,15 +360,7 @@ private fun GroupsMapView(
     }
 
     fun fitAll(): Triple<Float, Float, Float> {
-        val box = bounds(state.layout, unit) ?: Rect(-unit, -unit, unit, unit)
-        // A focus view stays centred on the person in the middle.
-        val view = if (state.focus == null) {
-            box
-        } else {
-            val hw = max(-box.left, box.right)
-            val hh = max(-box.top, box.bottom)
-            Rect(-hw, -hh, hw, hh)
-        }
+        val view = bounds(state.layout, unit) ?: Rect(-unit, -unit, unit, unit)
         val h = size.height - topSpace - toolbarSpace
         val s = min(size.width / view.width, h / view.height).coerceIn(MIN_SCALE, 1.5f)
         return Triple(s, size.width / 2f - view.center.x * s, topSpace + h / 2f - view.center.y * s)

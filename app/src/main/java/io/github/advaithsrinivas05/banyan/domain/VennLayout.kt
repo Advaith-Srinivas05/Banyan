@@ -46,6 +46,12 @@ private const val ROUNDS = 40
 private const val TRIES = 12
 private const val ALSO_PER_ROW = 8
 
+// A cluster of sub-groups this far clear of other circles has room enough; past it the nearest spot wins.
+private const val ROOM = 30f
+private const val GAP = 10f
+private const val SUB_MIN = 30f
+private const val MAX_GROW = 2f
+
 // Group sets are bit masks, so at most this many groups are drawn.
 private const val MAX_GROUPS = 62
 
@@ -64,19 +70,23 @@ private fun lensArea(a: Float, b: Float, d: Float): Float {
     return a * a * acos((x / a).coerceIn(-1f, 1f)) + b * b * acos(((d - x) / b).coerceIn(-1f, 1f)) - d * y
 }
 
-private class Member(val id: String, val gs: List<Int>, val top: List<Int>, val mask: Long, val topMask: Long)
+private class Member(val id: String, val gs: List<Int>, val top: List<Int>, val mask: Long, val topMask: Long, val crossing: Boolean)
 
 /**
  * Lays out [groupsOf] (person to their groups) as overlapping circles. [names] lists the groups that may be drawn, in a
- * stable order; [parentOf] maps a sub-group to its top-level parent, and sub-groups are drawn nested one level deep.
+ * stable order; [parentOf] maps a sub-group to its top-level parent, and sub-groups are drawn inside it, one level deep.
  *
- * Overview (no [focus]): each circle's size comes from its members, and the circles are moved until each pair
- * overlaps by about as much as the people they share need, and pairs that share no one stay apart. Focus: only
- * [focus]'s groups, as equal circles that all cover the centre, where [focus] sits; only their own sub-groups are
- * nested, other sub-groups count as the parent. [also] go in a row under the circles.
+ * Built inside out. Each main group's sub-groups are packed first, overlapping only where they
+ * share people, and the main group is sized round them and its other members. Then the main groups are moved until
+ * each pair overlaps by about as much as the people they share need, and each set of sub-groups is turned to keep
+ * clear of the other main groups. Someone in a sub-group and another main group sits where the main groups overlap,
+ * tethered to their sub-groups. With a [focus], only that person's groups are drawn, by the same rules; sub-groups
+ * they aren't in count as the parent. [also] go in a row under the circles.
  *
- * Each mix of groups someone is in gets a patch with room for them: too small, and the circles grow or overlap more,
- * then it runs again. A mix that circles can't draw gets a tether instead, from a seat in the person's first group.
+ * Each mix of groups someone is in gets a patch with room for them: too small, and the circle that owns it grows or
+ * overlaps more, then it runs again. A mix that circles can't draw gets a tether instead, from a seat in the person's
+ * first group. No one is ever seated in a circle they aren't in: if there's no room at all, they go outside every
+ * circle, tethered to their groups.
  */
 fun layoutVenn(
     names: Map<String, String>,
@@ -93,16 +103,11 @@ fun layoutVenn(
     fun topOf(g: Int) = if (par[g] >= 0) par[g] else g
     fun own(g: Int) = (1L shl g) or if (par[g] >= 0) 1L shl par[g] else 0L
     val raw = groupsOf.mapValues { (_, gs) -> gs.mapNotNull { idx[it] } }
-    val centred = focus != null
     val focusGs = raw[focus].orEmpty()
-    val tops = if (centred) {
-        focusGs.map(::topOf).distinct()
-    } else {
-        raw.values.flatten().map(::topOf).distinct().sorted()
-    }
+    val tops = (if (focus == null) raw.values.flatten() else focusGs).map(::topOf).distinct().sorted()
     if (tops.isEmpty()) return VennLayout.Empty
     val topSet = tops.toSet()
-    val used = BooleanArray(n) { g -> topOf(g) in topSet && (par[g] < 0 || !centred || g in focusGs) }
+    val used = BooleanArray(n) { g -> topOf(g) in topSet && (par[g] < 0 || focus == null || g in focusGs) }
     val people = raw.mapNotNull { (id, gs) ->
         val mapped = gs.map { g ->
             if (used[g]) {
@@ -117,23 +122,28 @@ fun layoutVenn(
         val lgs = mapped.filter { g -> mapped.none { par[it] == g } }
         if (lgs.isEmpty()) return@mapNotNull null
         val top = lgs.map(::topOf).distinct()
-        Member(id, lgs, top, lgs.fold(0L) { m, g -> m or own(g) }, top.fold(0L) { m, g -> m or (1L shl g) })
-    }
-    val focused = people.firstOrNull { it.id == focus }
-    if (centred && focused == null) return VennLayout.Empty
+        val topMask = top.fold(0L) { m, g -> m or (1L shl g) }
+        // A sub-group stays inside its parent, so someone also in another main group sits where the
+        // main groups overlap, outside the sub-group.
+        val crossing = top.size > 1 && lgs.any { par[it] >= 0 }
+        Member(id, lgs, top, if (crossing) topMask else lgs.fold(0L) { m, g -> m or own(g) }, topMask, crossing)
+    }.sortedByDescending { it.id == focus } // The focused person gets first pick of the seats.
     val subs = (0 until n).filter { g -> par[g] >= 0 && used[g] && people.any { g in it.gs } }
+    val subsOf = tops.associateWith { t -> subs.filter { par[it] == t } }
     val shared = Array(n) { IntArray(n) }
     people.forEach { p -> for (a in p.top) for (b in p.top) if (a != b) shared[a][b]++ }
+    // Sub-groups are sized and overlapped for the people seated inside them, which leaves out crossing people.
+    val inner = Array(n) { IntArray(n) }
+    people.filter { !it.crossing }.forEach { p ->
+        for (a in p.gs) for (b in p.gs) if (a != b && par[a] >= 0 && par[b] >= 0) inner[a][b]++
+    }
     val size = IntArray(n) { g ->
         if (par[g] < 0) people.count { it.topMask and (1L shl g) != 0L } else people.count { g in it.gs }
     }
+    val seated = IntArray(n) { g -> people.count { g in it.gs && !it.crossing } }
+    // People in a main group who sit outside all of its sub-groups.
+    val direct = IntArray(n) { t -> people.count { t in it.top && (it.crossing || it.gs.none { g -> par[g] == t }) } }
 
-    // A focus view's circles all cover the centre, in ring order; past three, only neighbours overlap away from it.
-    val order = if (centred && tops.size > 3) ringOrder(tops, people, shared) else tops
-    fun wanted(p: Member) = !centred || order.size <= 3 || p.top.all { a -> p.top.all { b -> a == b || adjacent(order, a, b) } }
-
-    val frac = FloatArray(n) { 0.45f }
-    var growAll = 1f
     val grow = FloatArray(n) { 1f }
     val lensMul = Array(n) { FloatArray(n) { 1f } }
     val r = FloatArray(n)
@@ -141,9 +151,14 @@ fun layoutVenn(
     val hy = FloatArray(n)
     val lx = FloatArray(n)
     val ly = FloatArray(n)
-    val pill = Array(n) { g -> labelSize(names.getValue(ids[g]), par[g] >= 0, centred && par[g] < 0) }
+    // A sub-group's centre relative to its cluster's centre, and each cluster's radius.
+    val sx = FloatArray(n)
+    val sy = FloatArray(n)
+    val rc = FloatArray(n)
+    val pill = Array(n) { g -> labelSize(names.getValue(ids[g]), par[g] >= 0, focus != null && par[g] < 0) }
     val grid = Grid()
     var placed = false
+    val cramped = ArrayList<Int>()
 
     fun inside(x: Float, y: Float, g: Int, pad: Float = 0f) = hypot(x - hx[g], y - hy[g]) < r[g] - pad
     fun targetD(a: Int, b: Int, s: Int): Float {
@@ -171,131 +186,125 @@ fun layoutVenn(
         ly[i] = hy[i] - r[i] + 2
         return false
     }
-    fun placeSub(s: Int, done: List<Int>) {
-        val p = par[s]
-        val rs = r[s]
-        val want = HashMap<Long, Float>()
-        people.filter { s in it.gs }.forEach { q -> want[q.topMask] = (want[q.topMask] ?: 0f) + A0 * 1.6f }
-        fun topAt(x: Float, y: Float): Long {
-            var m = 0L
-            for (g in tops) {
-                val dx = x - hx[g]
-                val dy = y - hy[g]
-                if (dx * dx + dy * dy < r[g] * r[g]) m = m or (1L shl g)
-            }
-            return m
+
+    // Packs [t]'s sub-groups as a small Venn of their own, then centres them on their enclosing circle.
+    fun packSubs(t: Int) {
+        val ss = subsOf.getValue(t)
+        if (ss.size == 1) {
+            sx[ss[0]] = 0f
+            sy[ss[0]] = 0f
+            rc[t] = r[ss[0]]
+            return
         }
-        val lim = max(0f, r[p] - rs - 6)
-        var bx = hx[p]
-        var by = hy[p]
-        var best = Float.NEGATIVE_INFINITY
-        val cov = HashMap<Long, Float>()
-        // Sampling scales with the circles, so a big map takes no longer to search than a small one.
-        val sample = max(6f, rs / 8)
-        fun score(cx: Float, cy: Float): Float? {
-            val dx = cx - hx[p]
-            val dy = cy - hy[p]
-            val ok = dx * dx + dy * dy <= lim * lim &&
-                hypot(cx - lx[p], cy - ly[p]) >= rs + 16 &&
-                done.none { o -> hypot(cx - hx[o], cy - hy[o]) < rs + r[o] + 10 } &&
-                !(centred && s in focused!!.gs && hypot(cx, cy) > rs - 20)
-            if (!ok) return null
-            cov.clear()
-            var sx = -rs
-            while (sx <= rs) {
-                var sy = -rs
-                while (sy <= rs) {
-                    if (sx * sx + sy * sy <= rs * rs) {
-                        val m = topAt(cx + sx, cy + sy)
-                        cov[m] = (cov[m] ?: 0f) + sample * sample
-                    }
-                    sy += sample
-                }
-                sx += sample
-            }
-            var score = -hypot(dx, dy) * 0.5f
-            for ((m, a) in cov) {
-                val w = want[m]
-                val multi = java.lang.Long.bitCount(m) > 1
-                if (w != null) {
-                    score += min(a, w) * if (multi) 4 else 1
-                } else if (multi) {
-                    score -= a
-                }
-            }
-            return score
+        fit(ss, inner, r, hx, hy, false) { a, b -> targetD(a, b, inner[a][b]) }
+        var cx = ss.map { hx[it] }.average().toFloat()
+        var cy = ss.map { hy[it] }.average().toFloat()
+        // Badoiu-Clarkson: step toward the farthest point by less each time, which settles on the enclosing circle.
+        for (i in 1..80) {
+            val far = ss.maxBy { hypot(hx[it] - cx, hy[it] - cy) + r[it] }
+            val d = hypot(hx[far] - cx, hy[far] - cy)
+            val px = if (d < 1e-3f) hx[far] + r[far] else hx[far] + (hx[far] - cx) / d * r[far]
+            val py = if (d < 1e-3f) hy[far] else hy[far] + (hy[far] - cy) / d * r[far]
+            cx += (px - cx) / (i + 1)
+            cy += (py - cy) / (i + 1)
         }
-        fun search(x0: Float, y0: Float, span: Float, step: Float) {
-            var dx = -span
-            while (dx <= span) {
-                var dy = -span
-                while (dy <= span) {
-                    val sc = score(x0 + dx, y0 + dy)
-                    if (sc != null && sc > best) {
-                        best = sc
-                        bx = x0 + dx
-                        by = y0 + dy
-                    }
-                    dy += step
-                }
-                dx += step
-            }
+        rc[t] = ss.maxOf { hypot(hx[it] - cx, hy[it] - cy) + r[it] }
+        for (g in ss) {
+            sx[g] = hx[g] - cx
+            sy[g] = hy[g] - cy
         }
-        // A coarse pass over the parent, then a fine one round the best spot.
-        val step = max(5f, lim / 10)
-        search(hx[p], hy[p], lim, step)
-        if (step > 5f) search(bx, by, step, step / 4)
-        hx[s] = bx
-        hy[s] = by
     }
-    fun afterHubs() {
-        val done = ArrayList<Int>()
-        for (s in subs) {
-            placeSub(s, done)
-            done += s
+
+    // Turns and shifts [t]'s sub-groups inside it to keep clear of the other main groups and its name; false if they
+    // can't keep [GAP] clear.
+    fun orient(t: Int): Boolean {
+        val ss = subsOf.getValue(t)
+        val lim = max(0f, r[t] - rc[t] - 6)
+        var best = Float.NEGATIVE_INFINITY
+        var bx = 0f
+        var by = 0f
+        var ba = 0f
+        for (ring in 0..4) {
+            val d = lim * ring / 4
+            for (k in 0 until if (ring == 0) 1 else 12) {
+                val ox = d * cos(k * PI.toFloat() / 6)
+                val oy = d * sin(k * PI.toFloat() / 6)
+                for (a in 0 until 24) {
+                    val ang = a * PI.toFloat() / 12
+                    val c = cos(ang)
+                    val s = sin(ang)
+                    // Past ROOM more space doesn't help, so the nearest, least turned spot wins.
+                    var m = ROOM
+                    for (g in ss) {
+                        val x = hx[t] + ox + c * sx[g] - s * sy[g]
+                        val y = hy[t] + oy + s * sx[g] + c * sy[g]
+                        for (q in tops) if (q != t) m = min(m, hypot(x - hx[q], y - hy[q]) - r[q] - r[g])
+                        m = min(m, hypot(x - lx[t], y - ly[t]) - r[g] - 16)
+                    }
+                    if (m > best) {
+                        best = m
+                        bx = ox
+                        by = oy
+                        ba = ang
+                    }
+                }
+            }
+        }
+        val c = cos(ba)
+        val s = sin(ba)
+        for (g in ss) {
+            hx[g] = hx[t] + bx + c * sx[g] - s * sy[g]
+            hy[g] = hy[t] + by + s * sx[g] + c * sy[g]
+        }
+        return best >= GAP
+    }
+
+    fun subLabels() {
+        // Names already placed, so sub-groups that both face their parent's centre don't put their names on each other.
+        val taken = tops.toMutableList()
+        fun clear(g: Int, x: Float, y: Float) = taken.none { o ->
+            abs(x - lx[o]) < (pill[g].x + pill[o].x) / 2 + 4 && abs(y - ly[o]) < (pill[g].y + pill[o].y) / 2 + 4
         }
         for (s in subs) {
             val p = par[s]
-            val dx = hx[s] - hx[p]
-            val dy = hy[s] - hy[p]
-            // A sub-group's name faces its parent's centre.
-            val out = if (hypot(dx, dy) > 4) atan2(-dy, -dx) else (PI / 2).toFloat()
+            val sibs = subs.filter { it != s && par[it] == p }
+            // A lone sub-group's name faces its parent's centre; with siblings it faces away from them, so it isn't
+            // read as theirs.
+            val dx = if (sibs.isEmpty()) hx[p] - hx[s] else hx[s] - sibs.map { hx[it] }.average().toFloat()
+            val dy = if (sibs.isEmpty()) hy[p] - hy[s] else hy[s] - sibs.map { hy[it] }.average().toFloat()
+            val out = if (hypot(dx, dy) > 4) atan2(dy, dx) else (PI / 2).toFloat()
             lx[s] = hx[s]
             ly[s] = hy[s] - r[s]
             for (da in SUB_TRIES) {
                 val a = out + da
                 val qx = hx[s] + cos(a) * r[s]
                 val qy = hy[s] + sin(a) * r[s]
-                if (tops.all { j -> j == p || hypot(qx - hx[j], qy - hy[j]) > r[j] + 12 } && inside(qx, qy, p, 14f)) {
+                if (tops.all { j -> j == p || hypot(qx - hx[j], qy - hy[j]) > r[j] + 12 } &&
+                    sibs.all { o -> hypot(qx - hx[o], qy - hy[o]) > r[o] + 8 } &&
+                    inside(qx, qy, p, max(14f, pill[s].x / 2 + 4)) &&
+                    clear(s, qx, qy)
+                ) {
                     lx[s] = qx
                     ly[s] = qy
                     break
                 }
             }
+            taken += s
         }
-        grid.build(tops, subs, centred, hx, hy, r, lx, ly, pill)
+        grid.build(tops, subs, hx, hy, r, lx, ly, pill)
     }
     fun build() {
-        for (g in 0 until n) {
-            r[g] =
-                (sqrt(size[g] * A0 / PI.toFloat()) + if (par[g] < 0) 16 else 14) * grow[g] * if (centred) 1f else growAll
-        }
-        if (centred) {
-            hx.fill(0f)
-            hy.fill(0f)
-            val big = tops.maxOf { sqrt(size[it] * A0 / PI.toFloat()) + 16 } * growAll
-            val k = order.size
-            order.forEachIndexed { i, g ->
-                r[g] = big
-                val ang = if (k == 2) (if (i == 0) -PI / 2 else PI / 2).toFloat() else (-PI / 2 + i * 2 * PI / k).toFloat()
-                if (k > 1) {
-                    hx[g] = big * (1 - frac[g]) * cos(ang)
-                    hy[g] = big * (1 - frac[g]) * sin(ang)
-                }
-                rimLabel(g, ang)
+        for (g in subs) r[g] = max(SUB_MIN, sqrt(seated[g] * A0 / PI.toFloat()) + 14) * grow[g]
+        cramped.clear()
+        for (t in tops) {
+            val base = if (subsOf.getValue(t).isEmpty()) {
+                sqrt(size[t] * A0 / PI.toFloat()) + 16
+            } else {
+                // Built round its sub-groups, a parent can't end up smaller than they need.
+                packSubs(t)
+                max(sqrt(rc[t] * rc[t] + direct[t] * A0 * 1.6f / PI.toFloat()) + 16, rc[t] + 24)
             }
-            afterHubs()
-            return
+            r[t] = base * grow[t]
         }
         // Each round starts from the last one's places, so circles that grew only shift a little.
         fit(tops, shared, r, hx, hy, placed) { a, b -> targetD(a, b, shared[a][b]) }
@@ -303,63 +312,70 @@ fun layoutVenn(
         val mx = tops.map { hx[it] }.average().toFloat()
         val my = tops.map { hy[it] }.average().toFloat()
         for (g in tops) rimLabel(g, if (tops.size == 1) (-PI / 2).toFloat() else atan2(hy[g] - my, hx[g] - mx))
-        afterHubs()
+        for (t in tops) if (subsOf.getValue(t).isNotEmpty() && !orient(t)) cramped += t
+        subLabels()
     }
 
     val byMask = LinkedHashMap<Long, MutableList<Member>>()
-    people.filter { it !== focused }.forEach { byMask.getOrPut(it.mask) { ArrayList() } += it }
-    fun bump(m: Long) {
-        val before = grow.sum() + frac.sum() + lensMul.sumOf { it.sum().toDouble() }.toFloat() + growAll
+    people.forEach { byMask.getOrPut(it.mask) { ArrayList() } += it }
+    // Makes more room in patch [m] by growing or deepening only the circles that own it; false once they're capped.
+    fun bump(m: Long): Boolean {
         val gs = (0 until n).filter { m and (1L shl it) != 0L }
         val ss = gs.filter { par[it] >= 0 }
         val ts = gs.filter { par[it] < 0 }
-        when {
-            // Circles that meet in the middle: a bigger circle doesn't widen the overlap, a deeper one does.
-            centred && ts.size > 1 -> {
-                ts.forEach { frac[it] = min(frac[it] + 0.03f, 0.7f) }
-                ss.forEach { grow[it] = min(1.6f, grow[it] * 1.04f) }
+        var changed = false
+        fun up(g: Int, k: Float) {
+            if (grow[g] < MAX_GROW) {
+                grow[g] = min(MAX_GROW, grow[g] * k)
+                changed = true
             }
-            ss.isNotEmpty() -> {
-                ss.forEach {
-                    grow[it] = min(1.6f, grow[it] * 1.06f)
-                    grow[par[it]] = min(1.6f, grow[par[it]] * 1.03f)
+        }
+        fun deepen(xs: List<Int>) {
+            for (a in xs) {
+                for (b in xs) {
+                    if (a != b && lensMul[a][b] < 4f) {
+                        lensMul[a][b] = min(4f, lensMul[a][b] * 1.15f)
+                        changed = true
+                    }
                 }
-                // A sub-group can only reach into its parent's overlap with another group if that overlap is deep enough.
-                for (a in ts) for (b in ts) if (a != b) lensMul[a][b] = min(4f, lensMul[a][b] * 1.15f)
-                if (centred) growAll = min(1.8f, growAll * 1.03f)
             }
-            centred && ts.size == 1 -> growAll = min(1.8f, growAll * 1.05f)
-            ts.size == 1 -> grow[ts[0]] = min(1.6f, grow[ts[0]] * 1.06f)
-            else -> for (a in ts) for (b in ts) if (a != b) lensMul[a][b] = min(4f, lensMul[a][b] * 1.15f)
         }
-        // Those circles are as big or deep as they go: grow every circle instead, which makes room in every patch.
-        if (grow.sum() + frac.sum() + lensMul.sumOf { it.sum().toDouble() }.toFloat() + growAll ==
-            before
-        ) {
-            growAll = min(3f, growAll * 1.05f)
+        when {
+            // A sub-group's own patch or an overlap of two: its parent is sized round it, so it grows with it.
+            ss.isNotEmpty() -> {
+                ss.forEach { up(it, 1.06f) }
+                deepen(ss)
+            }
+            ts.size == 1 -> up(ts[0], 1.06f)
+            else -> deepen(ts)
         }
+        return changed
     }
     val tries = HashMap<Long, Int>()
-    val ownMasks = (tops + subs).map(::own).toSet()
     fun retry(m: Long): Boolean {
         val k = tries[m] ?: 0
-        // Growing always makes room in one group's own patch; only a mix of groups can be impossible.
-        if (k >= TRIES && m !in ownMasks) return false
+        if (k >= TRIES) return false
         tries[m] = k + 1
-        bump(m)
-        return true
+        return bump(m)
     }
     for (round in 0 until ROUNDS) {
         build()
         var changed = false
+        // Sub-groups that can't keep clear of the groups their parent overlaps need a bigger parent.
+        for (t in cramped) {
+            if (grow[t] < MAX_GROW) {
+                grow[t] = min(MAX_GROW, grow[t] * 1.06f)
+                changed = true
+            }
+        }
         val need = LinkedHashMap<Long, Int>()
         for ((m, ppl) in byMask) {
             if (ppl[0].gs.size == 1) {
                 need[m] = (need[m] ?: 0) + ppl.size
                 continue
             }
-            val fit = if (wanted(ppl[0])) min(ppl.size, grid.spots(m).size) else 0
-            if (fit < ppl.size && wanted(ppl[0]) && retry(m)) {
+            val fit = min(ppl.size, grid.spots(m).size)
+            if (fit < ppl.size && retry(m)) {
                 changed = true
             } else {
                 // Whoever doesn't fit is tethered from a seat in their first group, so that group needs the room.
@@ -377,39 +393,60 @@ fun layoutVenn(
     val bridges = ArrayList<Member>()
     for ((m, ppl) in byMask) {
         if (ppl[0].gs.size == 1) continue
-        val sp = if (wanted(ppl[0])) grid.spots(m) else emptyList()
+        val sp = grid.spots(m)
         ppl.forEachIndexed { k, p -> if (k < sp.size) seats[p.id] = sp[k] else bridges += p }
     }
-    val free = (tops + subs).associateWith { grid.spots(own(it)).toMutableList() }
     val tethers = LinkedHashMap<String, List<String>>()
-    for (p in bridges) {
-        val home = p.gs[0]
-        val sp = free.getValue(home)
-        val seat = if (sp.isEmpty()) {
-            spiral(hx[home], hy[home], bridges.indexOf(p))
-        } else {
-            sp.removeAt(
-                sp.indices.minBy { k ->
-                    p.gs.drop(1).sumOf { g -> max(0f, hypot(sp[k].x - hx[g], sp[k].y - hy[g]) - r[g]).toDouble() }
+    for (p in people) if (p.crossing && p.id in seats) tethers[p.id] = p.gs.filter { par[it] >= 0 }.map { ids[it] }
+    val free = (tops + subs).associateWith { grid.spots(own(it)).toMutableList() }
+    // Anyone no patch has room for goes outside every circle and name, as near their first group as there's space.
+    val outside = ArrayList<Point>()
+    fun seatOutside(p: Member) {
+        val g = p.gs[0]
+        var d = r[g] + SEAT_GAP
+        while (true) {
+            val k = ceil(2 * PI.toFloat() * d / SEAT_GAP).toInt()
+            for (i in 0 until k) {
+                val x = hx[g] + d * cos(i * 2 * PI.toFloat() / k)
+                val y = hy[g] + d * sin(i * 2 * PI.toFloat() / k)
+                val clear = (tops + subs).all { o ->
+                    !inside(x, y, o, -CLEAR) && (abs(x - lx[o]) > pill[o].x / 2 + CLEAR || abs(y - ly[o]) > pill[o].y / 2 + CLEAR)
                 }
-            )
+                if (clear && outside.none { hypot(x - it.x, y - it.y) < SEAT_GAP }) {
+                    outside += Point(x, y)
+                    seats[p.id] = outside.last()
+                    tethers[p.id] = p.gs.map { ids[it] }
+                    return
+                }
+            }
+            d += SEAT_GAP / 2
         }
+    }
+    for (p in bridges) {
+        val sp = free.getValue(p.gs[0])
+        if (sp.isEmpty()) {
+            seatOutside(p)
+            continue
+        }
+        val seat = sp.removeAt(
+            sp.indices.minBy { k ->
+                p.gs.drop(1).sumOf { g -> max(0f, hypot(sp[k].x - hx[g], sp[k].y - hy[g]) - r[g]).toDouble() }
+            }
+        )
         seats[p.id] = seat
         tethers[p.id] = p.gs.drop(1).filter { !inside(seat.x, seat.y, it) }.map { ids[it] }
     }
     for ((_, ppl) in byMask) {
         if (ppl[0].gs.size != 1) continue
-        val g = ppl[0].gs[0]
-        val sp = free.getValue(g)
-        // Anyone past the grow caps goes on a spiral round the circle's centre, so no two share a spot.
-        ppl.forEachIndexed { k, p -> seats[p.id] = sp.getOrNull(k) ?: spiral(hx[g], hy[g], k - sp.size) }
+        val sp = free.getValue(ppl[0].gs[0])
+        ppl.forEachIndexed { k, p -> if (k < sp.size) seats[p.id] = sp[k] else seatOutside(p) }
     }
-    if (focused != null) seats[focused.id] = Point(0f, 0f)
-    val bottom = grid.maxY
+    val bottom = max(grid.maxY, outside.maxOfOrNull { it.y + SEAT_GAP } ?: grid.maxY)
+    val middle = (tops.minOf { hx[it] - r[it] } + tops.maxOf { hx[it] + r[it] }) / 2
     also.forEachIndexed { k, id ->
         val row = k / ALSO_PER_ROW
         val cols = min(ALSO_PER_ROW, also.size - row * ALSO_PER_ROW)
-        seats[id] = Point((k % ALSO_PER_ROW - (cols - 1) / 2f) * SEAT_GAP, bottom + 4 + row * SEAT_GAP)
+        seats[id] = Point(middle + (k % ALSO_PER_ROW - (cols - 1) / 2f) * SEAT_GAP, bottom + 4 + row * SEAT_GAP)
     }
     val circles = LinkedHashMap<String, VennCircle>()
     for (g in tops + subs) {
@@ -535,81 +572,9 @@ private val RIM_TRIES =
     floatArrayOf(0f, 0.3f, -0.3f, 0.6f, -0.6f, 0.9f, -0.9f, 1.2f, -1.2f, 1.6f, -1.6f, 2f, -2f, 2.5f, -2.5f, PI.toFloat())
 private val SUB_TRIES = floatArrayOf(0f, 0.4f, -0.4f, 0.8f, -0.8f, 1.2f, -1.2f, 1.6f, -1.6f, PI.toFloat())
 
-/** The [k]th spot on a spiral round (x, y), [SEAT_GAP] apart. */
-private fun spiral(x: Float, y: Float, k: Int): Point {
-    val d = SEAT_GAP * sqrt(k.toFloat())
-    val a = k * 2.4f
-    return Point(x + d * cos(a), y + d * sin(a))
-}
-
-private fun adjacent(order: List<Int>, a: Int, b: Int): Boolean {
-    val i = order.indexOf(a)
-    val j = order.indexOf(b)
-    if (i < 0 || j < 0) return false
-    val d = abs(i - j)
-    return d == 1 || d == order.size - 1
-}
-
 /**
- * The cyclic order of [ring] that puts the most people's groups side by side, then the
- * most shared people between neighbours. Every order up to 8 groups, a 2-opt search above that.
- */
-private fun ringOrder(ring: List<Int>, people: List<Member>, shared: Array<IntArray>): List<Int> {
-    if (ring.size <= 2) return ring
-    // People with the same groups score the same, so count each mix once.
-    val mixes = people.filter { it.top.size > 1 }.groupingBy { it.top }.eachCount()
-    fun score(o: List<Int>): Long {
-        fun near(a: Int, b: Int) = a == b || adjacent(o, a, b)
-        val fits = mixes.entries.sumOf { (top, k) -> if (top.all { a -> top.all { b -> near(a, b) } }) k else 0 }
-        val w = o.indices.sumOf { k -> shared[o[k]][o[(k + 1) % o.size]] }
-        return fits.toLong() * 1_000_000 + w
-    }
-    if (ring.size <= 8) {
-        var best = ring
-        var bestScore = Long.MIN_VALUE
-        permutations(ring.drop(1)).forEach { rest ->
-            // Each cycle and its mirror image are the same layout; try one of them.
-            if (rest.size > 1 && rest.first() > rest.last()) return@forEach
-            val o = listOf(ring[0]) + rest
-            val s = score(o)
-            if (s > bestScore) {
-                bestScore = s
-                best = o
-            }
-        }
-        return best
-    }
-    val o = ring.toMutableList()
-    var bestScore = score(o)
-    var improved = true
-    var passes = 0
-    while (improved && passes++ < 50) {
-        improved = false
-        for (i in 1 until o.size - 1) {
-            for (j in i + 1 until o.size) {
-                o.subList(i, j + 1).reverse()
-                val s = score(o)
-                if (s > bestScore) {
-                    bestScore = s
-                    improved = true
-                } else {
-                    o.subList(i, j + 1).reverse()
-                }
-            }
-        }
-    }
-    return o
-}
-
-private fun permutations(xs: List<Int>): Sequence<List<Int>> = if (xs.size <= 1) {
-    sequenceOf(xs)
-} else {
-    xs.asSequence().flatMapIndexed { i, x -> permutations(xs.take(i) + xs.drop(i + 1)).map { listOf(x) + it } }
-}
-
-/**
- * The map sampled every [STEP] units: each cell holds the set of circles it's inside (-1 under a name pill or the
- * focused person), and how far it is from the edge of that patch.
+ * The map sampled every [STEP] units: each cell holds the set of circles it's inside (-1 under a name pill), and how
+ * far it is from the edge of that patch.
  */
 private class Grid {
     var minX = 0f
@@ -630,7 +595,6 @@ private class Grid {
     fun build(
         tops: List<Int>,
         subs: List<Int>,
-        centred: Boolean,
         hx: FloatArray,
         hy: FloatArray,
         r: FloatArray,
@@ -667,13 +631,12 @@ private class Grid {
                 if (dx * dx + dy * dy < rr) cells[i] = cells[i] or bit
             }
         }
-        // Name pills and the focused person: no one is seated under them.
+        // No one is seated under a name pill.
         for (g in drawn) {
             val pw = pill[g].x / 2 + 6
             val ph = pill[g].y / 2 + 8
             box(lx[g] - pw + 0.01f, ly[g] - ph + 0.01f, lx[g] + pw - 0.01f, ly[g] + ph - 0.01f) { i, _, _ -> cells[i] = -1 }
         }
-        if (centred) box(-24f, -24f, 24f, 24f) { i, px, py -> if (px * px + py * py < 576) cells[i] = -1 }
         // Distance to the patch's edge: zero on the edge, then two chamfer passes within the same patch.
         for (i in cells.indices) {
             val m = cells[i]
