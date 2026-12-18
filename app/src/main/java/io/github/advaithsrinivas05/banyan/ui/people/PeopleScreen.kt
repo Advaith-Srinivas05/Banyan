@@ -54,10 +54,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -124,6 +128,7 @@ import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
+import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -154,12 +159,22 @@ data class PeopleState(
     val selected: Set<String> = emptySet(),
     val allSelected: Boolean = false,
     val selectMode: Boolean = false,
-    val locked: Set<String> = emptySet()
+    val locked: Set<String> = emptySet(),
+    val scope: Scope? = null
 ) {
     val selecting get() = selectMode || selected.isNotEmpty()
     val count get() = list.sections.sumOf { it.entries.size }
     val filters get() = listOf(tagFilter != null, !showPhone).count { it }
     val filtered get() = filters > 0
+}
+
+/**
+ * Picking for a sub-group of [parent]: [inParent] narrows the list to its people, [family] is the parent's and its
+ * sub-groups' ids, and the counts are what each side of the switch shows.
+ */
+data class Scope(val parent: Tag, val family: Set<String>, val inParent: Boolean, val inCount: Int, val allCount: Int) {
+    /** Whether [e] isn't in the parent group yet, so picking them adds them to it too. */
+    fun outside(e: Entry) = e is Entry.Phone || e is Entry.Banyan && e.row.tags.none { it.id in family }
 }
 
 /** [except] is left out of the list; members of [group] show ticked and locked. */
@@ -171,6 +186,8 @@ private data class Filters(
     val banyanOnly: Boolean = false,
     val except: String? = null,
     val group: String? = null,
+    // Picking for a sub-group: only the parent group's people, until widened to everyone.
+    val inParent: Boolean = true,
     // Only these people, when set: the tree's search lists who is on the tree.
     val only: Set<String>? = null
 )
@@ -232,7 +249,26 @@ constructor(
             val phone = f.phone && f.tag == null && !f.banyanOnly
             val shown = if (phone) searchContacts(contacts, if (f.searching) f.query else "") else emptyList()
             val rows = found.filter { r -> r.person.id != f.except && f.only?.contains(r.person.id) != false }
-            val list = peopleList(rows, shown, linked, looks, f.searching, phone)
+            val parent = tags.firstOrNull { it.id == f.group }?.parentTagId?.let { id -> tags.firstOrNull { it.id == id } }
+            var scope: Scope? = null
+            val list = if (parent == null) {
+                peopleList(rows, shown, linked, looks, f.searching, phone)
+            } else {
+                val family = tags.filter { it.id == parent.id || it.parentTagId == parent.id }.mapTo(HashSet()) { it.id }
+                val (inside, out) = rows.partition { r -> r.tags.any { it.id in family } }
+                val others = if (phone) contacts.count { it.key !in linked && it.key !in looks } else 0
+                scope = Scope(parent, family, f.inParent, inside.count { !it.person.isMe }, rows.count { !it.person.isMe } + others)
+                when {
+                    // Search reaches past the parent group, with those outside it in a section of their own.
+                    f.searching && f.query.isNotBlank() -> {
+                        val mine = peopleList(inside, emptyList(), linked, looks, true, false)
+                        val rest = peopleList(out, shown, linked, looks, true, phone).sections.flatMap { it.entries }
+                        if (rest.isEmpty()) mine else mine.copy(sections = mine.sections + Section("Not in ${parent.name} yet", rest))
+                    }
+                    f.inParent -> peopleList(inside, emptyList(), linked, looks, f.searching, false)
+                    else -> peopleList(rows, shown, linked, looks, f.searching, phone)
+                }
+            }
             val locked = if (f.group ==
                 null
             ) {
@@ -254,7 +290,8 @@ constructor(
                 selected = sel?.keys.orEmpty(),
                 allSelected = all.isNotEmpty() && sel.orEmpty().keys.containsAll(all),
                 selectMode = sel != null,
-                locked = locked
+                locked = locked,
+                scope = scope
             ).also {
                 if (f == Filters() && sel == null) lastTab = it
             }
@@ -288,6 +325,9 @@ constructor(
         picked.update { it ?: emptyMap() }
     }
 
+    /** Narrows a sub-group's picker to its parent group's people, or widens it to everyone. */
+    fun inParent(on: Boolean) = filters.update { it.copy(inParent = on) }
+
     fun toggleTag(id: String) = filters.update { it.copy(tag = if (it.tag == id) null else id) }
 
     fun showPhone(on: Boolean) = filters.update { it.copy(phone = on) }
@@ -317,15 +357,23 @@ constructor(
         viewModelScope.launch { tagDao.upsert(tag) }
     }
 
-    /** Adds everyone picked to [groups], then calls [onDone]; phone contacts are saved into Banyan first. */
-    fun addPickedTo(groups: Set<String>, onDone: () -> Unit = {}) = act(onDone) { all ->
-        val ids = all.mapNotNull { e ->
-            when (e) {
-                is Entry.Banyan -> e.row.person.id
-                is Entry.Phone -> sync.importContact(e.contact.key, null, null)
+    /**
+     * Adds everyone picked to [groups], then calls [onDone]; phone contacts are saved into Banyan first. Picking for a
+     * sub-group, those not in its parent group yet join that too.
+     */
+    fun addPickedTo(groups: Set<String>, onDone: () -> Unit = {}) {
+        val scope = state.value.scope
+        act(onDone) { all ->
+            val rows = all.mapNotNull { e ->
+                val id = when (e) {
+                    is Entry.Banyan -> e.row.person.id
+                    is Entry.Phone -> sync.importContact(e.contact.key, null, null)
+                }
+                id?.let { it to (scope?.outside(e) == true) }
             }
+            groups.forEach { g -> tagDao.addMembers(rows.map { PersonTag(it.first, g) }) }
+            scope?.let { s -> tagDao.addMembers(rows.filter { it.second }.map { PersonTag(it.first, s.parent.id) }) }
         }
-        groups.forEach { g -> tagDao.addMembers(ids.map { PersonTag(it, g) }) }
     }
 
     fun starPicked() = act { all ->
@@ -424,7 +472,8 @@ fun PeopleScreen(
             onGroupPicked = if (pick is PeoplePick.Group) ({ viewModel.addPickedTo(setOf(pick.tagId), onBack) }) else ({ grouping = true }),
             onStarPicked = { onPhone(viewModel::starPicked) },
             onDeletePicked = { deleting = true },
-            onBack = onBack
+            onBack = onBack,
+            onInParent = viewModel::inParent
         ),
         pick = pick
     )
@@ -466,7 +515,8 @@ class PeopleActions(
     val onGroupPicked: () -> Unit = {},
     val onStarPicked: () -> Unit = {},
     val onDeletePicked: () -> Unit = {},
-    val onBack: () -> Unit = {}
+    val onBack: () -> Unit = {},
+    val onInParent: (Boolean) -> Unit = {}
 )
 
 private val NewPersonIcon = strokeIcon("New person", "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21c1-4 4-6 8-6c2 0 3.5.5 5 1.5M19 14v6M16 17h6")
@@ -485,6 +535,10 @@ private sealed interface Block {
 
     data object Header : Block {
         override val key = "header"
+    }
+
+    data class Widen(val scope: Scope) : Block {
+        override val key = "switch"
     }
 
     data class You(val me: Person) : Block {
@@ -511,7 +565,8 @@ private sealed interface Block {
 
 private fun blocks(state: PeopleState, pick: PeoplePick?) = buildList {
     if (!state.searching) add(Block.Header)
-    if (!state.searching) state.me?.let { add(Block.You(it)) }
+    if (!state.searching) state.scope?.let { add(Block.Widen(it)) }
+    if (!state.searching && state.scope?.inParent != true) state.me?.let { add(Block.You(it)) }
     fun section(letter: String, entries: List<Entry>) {
         if (entries.isEmpty()) return
         add(Block.Letter(letter))
@@ -539,6 +594,18 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             if (state.searching) SearchField(state.query, actions)
+            if (state.searching && selecting) {
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AllCircle(state.allSelected, "All", actions.onSelectAll, inline = true)
+                    Text(
+                        "${state.selected.size} selected",
+                        Modifier.weight(1f).padding(start = 8.dp),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TextButton(actions.onClearSelection) { Text("Cancel") }
+                }
+            }
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = if (selecting) 104.dp else 24.dp)) {
                 items(blocks, key = { it.key }) { b ->
                     when (b) {
@@ -548,6 +615,7 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
                             pick is PeoplePick.Find -> PickTitle("Find in tree", actions) { Icons(state.filters, actions, canAdd) }
                             else -> TabTitle("People") { Icons(state.filters, actions) }
                         }
+                        is Block.Widen -> ScopeSwitch(b.scope, actions.onInParent)
                         is Block.You -> YouCard(b.me, enabled = !selecting) {
                             if (pick is PeoplePick.One) {
                                 actions.onSelect(
@@ -560,13 +628,15 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
                         is Block.Letter -> LetterLabel(b.letter)
                         is Block.Item -> {
                             val locked = b.entry.key in state.locked
+                            val on = b.entry.key in state.selected || locked
                             PersonRow(
                                 b,
                                 actions,
-                                b.entry.key in state.selected || locked,
+                                on,
                                 selecting || pick is PeoplePick.One,
                                 pick != null,
-                                locked
+                                locked,
+                                state.scope?.takeIf { on && !locked && it.outside(b.entry) }?.let { "Joins ${it.parent.name} too" }
                             )
                         }
                         Block.ContactsOff -> ContactsOffRow(actions.onAskContacts)
@@ -639,6 +709,19 @@ private fun PickTitle(title: String, actions: PeopleActions, icons: @Composable 
     }
 }
 
+/** "In Family · 18 | Everyone · 240": who a sub-group's picker lists. */
+@Composable
+private fun ScopeSwitch(scope: Scope, onInParent: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 28.dp, bottom = 8.dp)) {
+        SegmentedButton(scope.inParent, { onInParent(true) }, SegmentedButtonDefaults.itemShape(0, 2)) {
+            Text("In ${scope.parent.name} · ${scope.inCount}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        SegmentedButton(!scope.inParent, { onInParent(false) }, SegmentedButtonDefaults.itemShape(1, 2)) {
+            Text("Everyone · ${scope.allCount}", maxLines = 1)
+        }
+    }
+}
+
 /** Adding to a group: one button for everyone picked. */
 @Composable
 private fun AddBar(count: Int, onAdd: () -> Unit, modifier: Modifier) {
@@ -675,9 +758,21 @@ private fun SelectIcons(filters: Int, actions: PeopleActions) {
     FilterButton(filters, actions.onFilter)
 }
 
+/** Select mode's header on a page with a top bar: an "All" circle, [title], Cancel. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SelectTopBar(all: Boolean, title: String, onAll: () -> Unit, onCancel: () -> Unit) {
+    TopAppBar(
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
+        navigationIcon = { AllCircle(all, "All", onAll) },
+        actions = { TextButton(onCancel) { Text("Cancel") } },
+        colors = pageTopAppBarColors()
+    )
+}
+
 /** A circle that picks everyone shown, ticked once they all are, with [label] under it. */
 @Composable
-private fun AllCircle(all: Boolean, label: String, onClick: () -> Unit, inline: Boolean = false) {
+internal fun AllCircle(all: Boolean, label: String, onClick: () -> Unit, inline: Boolean = false) {
     val modifier = Modifier
         .clip(RoundedCornerShape(12.dp))
         .toggleable(all, role = Role.Checkbox) { onClick() }
@@ -697,7 +792,7 @@ private fun AllCircle(all: Boolean, label: String, onClick: () -> Unit, inline: 
 
 /** A tick in the accent fill when [on], else an empty ring. */
 @Composable
-private fun Pick(on: Boolean, size: Dp) {
+internal fun Pick(on: Boolean, size: Dp) {
     val fill = LocalContrast.current
     if (on) {
         Box(Modifier.size(size).clip(CircleShape).background(fill.accentFill), contentAlignment = Alignment.Center) {
@@ -767,14 +862,22 @@ private fun LetterLabel(letter: String) = Text(
 )
 
 @Composable
-private fun PersonRow(block: Block.Item, actions: PeopleActions, on: Boolean, selecting: Boolean, pick: Boolean, locked: Boolean) {
+private fun PersonRow(
+    block: Block.Item,
+    actions: PeopleActions,
+    on: Boolean,
+    selecting: Boolean,
+    pick: Boolean,
+    locked: Boolean,
+    note: String? = null
+) {
     val e = block.entry
     val tap = { if (selecting) actions.onSelect(e) else actions.onOpen(e.key) }
     val hold = if (pick) null else ({ actions.onSelect(e) })
     Box(Modifier.padding(start = 16.dp, end = 28.dp).cardSlice(block.first, block.last)) {
         when (e) {
-            is Entry.Banyan -> PersonListItem(e.row, on, hold, tap, enabled = !locked)
-            is Entry.Phone -> PhoneRow(e, on, hold, tap)
+            is Entry.Banyan -> PersonListItem(e.row, on, hold, tap, enabled = !locked, note = note)
+            is Entry.Phone -> PhoneRow(e, on, hold, tap, note)
         }
     }
 }
@@ -802,7 +905,7 @@ private fun Modifier.cardSlice(first: Boolean, last: Boolean): Modifier {
 }
 
 @Composable
-private fun PhoneRow(entry: Entry.Phone, selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit) {
+private fun PhoneRow(entry: Entry.Phone, selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit, note: String? = null) {
     Row(
         Modifier.pickRow(selected, onLongClick, onClick).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -811,9 +914,9 @@ private fun PhoneRow(entry: Entry.Phone, selected: Boolean, onLongClick: (() -> 
         if (selected) Pick(true, 44.dp) else ContactAvatar(entry.contact, 44.dp)
         Column(Modifier.weight(1f)) {
             Text(entry.contact.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            entry.mightBe?.let {
+            (note ?: entry.mightBe?.let { "Might be ${it.displayName}" })?.let {
                 Text(
-                    "Might be ${it.displayName}",
+                    it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
@@ -936,9 +1039,16 @@ private fun Modifier.pickRow(selected: Boolean, onLongClick: (() -> Unit)?, onCl
     .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
     .combinedClickable(enabled, onLongClick = onLongClick, onClick = onClick)
 
-/** [enabled] is false for someone already in the group being added to: shown ticked and faded. */
+/** [enabled] is false for someone already in the group being added to: shown ticked and faded. [note] replaces the line under the name. */
 @Composable
-private fun PersonListItem(row: PersonRow, selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit, enabled: Boolean = true) {
+private fun PersonListItem(
+    row: PersonRow,
+    selected: Boolean,
+    onLongClick: (() -> Unit)?,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    note: String? = null
+) {
     val p = row.person
     Row(
         Modifier.pickRow(
@@ -968,7 +1078,7 @@ private fun PersonListItem(row: PersonRow, selected: Boolean, onLongClick: (() -
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val sub = listOfNotNull(row.lifeSpan, row.tags.joinToString { it.name }.ifBlank { null })
+            val sub = note?.let(::listOf) ?: listOfNotNull(row.lifeSpan, row.tags.joinToString { it.name }.ifBlank { null })
             if (sub.isNotEmpty()) {
                 Text(
                     sub.joinToString(" · "),

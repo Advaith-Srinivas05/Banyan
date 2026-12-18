@@ -36,6 +36,7 @@ import io.github.advaithsrinivas05.banyan.ui.people.PeopleViewModel
 import io.github.advaithsrinivas05.banyan.ui.people.PersonRow
 import io.github.advaithsrinivas05.banyan.ui.people.peopleList
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -45,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 class PeopleSearchTest {
@@ -173,6 +175,47 @@ class PeopleSearchTest {
         assertEquals("Rahul", sent.last())
         composeRule.onNodeWithContentDescription("Clear search").performClick()
         assertEquals("", sent.last())
+    }
+
+    @Test
+    fun aSubGroupsPickerStartsOnItsGroupAndAddsOutsidersToThatToo() = runBlocking {
+        val cousins = Tag(name = "Cousins", color = 0, parentTagId = FAMILY_TAG_ID)
+        db.tagDao().upsert(cousins)
+        val amma = Person(firstName = "Lakshmi")
+        val friend = Person(firstName = "Kabir")
+        people.save(PersonDetails(amma, tags = listOf(PersonTag(amma.id, FAMILY_TAG_ID))))
+        people.save(PersonDetails(friend))
+        val vm = PeopleViewModel(people, db.tagDao(), testSync(db), PhotoStore(ApplicationProvider.getApplicationContext()))
+        suspend fun names(check: (PeopleState) -> Boolean) =
+            withTimeout(5_000) { vm.state.first { it.loaded && it.scope != null && check(it) } }.list.sections.map { s ->
+                s.letter to
+                    s.entries.map { it.name }
+            }
+        vm.pickFor(cousins.id)
+        assertEquals(listOf("L" to listOf("Lakshmi")), names { it.scope!!.inParent })
+        vm.inParent(false)
+        assertEquals(listOf("K" to listOf("Kabir"), "L" to listOf("Lakshmi")), names { !it.scope!!.inParent })
+        vm.inParent(true)
+        vm.search(true)
+        vm.setQuery("a")
+        val found = names { it.query == "a" && it.list.sections.size == 2 }
+        assertEquals(listOf("L" to listOf("Lakshmi"), "Not in Family yet" to listOf("Kabir")), found)
+
+        val state = vm.state.value
+        vm.toggle(state.list.sections.last().entries.single())
+        withTimeout(5_000) { vm.state.first { it.selected.isNotEmpty() } }
+        vm.addPickedTo(setOf(cousins.id))
+        // The adding resumes on the main looper, which this blocking test holds, so it's run by hand.
+        val tags = withTimeout(5_000) {
+            var t: Set<String>
+            do {
+                ShadowLooper.idleMainLooper()
+                delay(20)
+                t = people.personTags().first().filter { it.personId == friend.id }.map { it.tagId }.toSet()
+            } while (t.size < 2)
+            t
+        }
+        assertEquals(setOf(cousins.id, FAMILY_TAG_ID), tags)
     }
 
     @Test

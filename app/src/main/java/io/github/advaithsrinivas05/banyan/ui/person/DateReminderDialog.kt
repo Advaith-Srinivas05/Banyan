@@ -46,6 +46,20 @@ fun DateReminderDialog(
     defaults: ReminderDefaults,
     onDismiss: () -> Unit,
     onDone: (ImportantDate) -> Unit
+) = RemindersDialog("$title reminders", date, deceased, defaults, onDismiss) { apply -> onDone(apply(date, deceased)) }
+
+/**
+ * The same choice for several dates, starting from [date]'s. [onDone] gets what the choice does to a date, given whether
+ * its person has passed away.
+ */
+@Composable
+fun RemindersDialog(
+    title: String,
+    date: ImportantDate,
+    deceased: Boolean,
+    defaults: ReminderDefaults,
+    onDismiss: () -> Unit,
+    onDone: (apply: (ImportantDate, Boolean) -> ImportantDate) -> Unit
 ) {
     val start = when {
         date.reminderEnabled == false -> BellChoice.OFF
@@ -55,11 +69,9 @@ fun DateReminderDialog(
     }
     var choice by remember { mutableStateOf(start) }
     var picked by remember { mutableStateOf(date.offsets(defaults, deceased).ifEmpty { defaults.offsets }) }
-    // Birthdays and anniversaries of the living follow the defaults on their own; anything else must be switched on.
-    val followsByItself = (date.type == DateType.BIRTHDAY || date.type == DateType.ANNIVERSARY) && !deceased
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("$title reminders") },
+        title = { Text(title) },
         text = {
             Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
                 listOf(
@@ -89,13 +101,17 @@ fun DateReminderDialog(
         },
         confirmButton = {
             TextButton({
-                onDone(
-                    when (choice) {
-                        BellChoice.DEFAULT -> date.copy(reminderEnabled = if (followsByItself) null else true, reminderOffsets = null)
-                        BellChoice.OFF -> date.copy(reminderEnabled = false, reminderOffsets = null)
-                        BellChoice.CHOOSE -> date.copy(reminderEnabled = true, reminderOffsets = picked.sorted().joinToString(","))
+                val c = choice
+                val days = picked.sorted().joinToString(",")
+                onDone { d, dead ->
+                    // Birthdays and anniversaries of the living follow the defaults on their own; anything else must be switched on.
+                    val followsByItself = (d.type == DateType.BIRTHDAY || d.type == DateType.ANNIVERSARY) && !dead
+                    when (c) {
+                        BellChoice.DEFAULT -> d.copy(reminderEnabled = if (followsByItself) null else true, reminderOffsets = null)
+                        BellChoice.OFF -> d.copy(reminderEnabled = false, reminderOffsets = null)
+                        BellChoice.CHOOSE -> d.copy(reminderEnabled = true, reminderOffsets = days)
                     }
-                )
+                }
             }, enabled = choice != BellChoice.CHOOSE || picked.isNotEmpty()) { Text("Done") }
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } }

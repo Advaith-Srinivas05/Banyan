@@ -53,6 +53,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Interaction
 import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
 import io.github.advaithsrinivas05.banyan.data.db.InteractionType
 import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.db.newId
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.since
@@ -161,7 +162,8 @@ fun PhoneEntrySheet(
 
 /**
  * Logs a catch-up with [person], or edits [editing]. The date is required and the time optional: without one, today's
- * entry is stamped now (so it sorts by when it was logged) and an earlier day's at noon. [onDeleted] gets an undo.
+ * entry is stamped now (so it sorts by when it was logged) and an earlier day's at noon. [onDeleted] gets an undo. With
+ * [also], the same new entry is logged for each of them too.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -170,6 +172,7 @@ fun LogSheet(
     onDismiss: () -> Unit,
     editing: Interaction? = null,
     onDeleted: (undo: () -> Unit) -> Unit = {},
+    also: List<Person> = emptyList(),
     viewModel: LogViewModel = hiltViewModel()
 ) {
     val zone = ZoneId.systemDefault()
@@ -181,7 +184,7 @@ fun LogSheet(
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     val today = LocalDate.now()
-    val name = person.firstName ?: person.nicknames ?: person.lastName.orEmpty()
+    val name = if (also.isEmpty()) person.firstName ?: person.nicknames ?: person.lastName.orEmpty() else "${also.size + 1} people"
 
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -251,6 +254,7 @@ fun LogSheet(
                         val i = (editing ?: Interaction(personId = person.id, type = kind.type, timestamp = at))
                             .copy(type = kind.type, timestamp = at, timeKnown = t != null, note = note.trim().ifEmpty { null })
                         viewModel.save(i)
+                        also.forEach { viewModel.save(i.copy(id = newId(), personId = it.id)) }
                         onDismiss()
                     },
                     colors = accentButtonColors()

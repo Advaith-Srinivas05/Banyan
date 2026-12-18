@@ -1,10 +1,13 @@
 package io.github.advaithsrinivas05.banyan
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.domain.DateType
@@ -14,6 +17,7 @@ import io.github.advaithsrinivas05.banyan.domain.upcoming
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.home.HomeContent
 import io.github.advaithsrinivas05.banyan.ui.home.HomeState
+import io.github.advaithsrinivas05.banyan.ui.home.UpcomingAction
 import io.github.advaithsrinivas05.banyan.ui.home.UpcomingContent
 import io.github.advaithsrinivas05.banyan.ui.home.UpcomingState
 import io.github.advaithsrinivas05.banyan.ui.home.comingUp
@@ -118,5 +122,30 @@ class HomeScreenTest {
         composeRule.onNodeWithText("Dev, 4 years").assertDoesNotExist()
         composeRule.onNodeWithText("Other").performClick()
         composeRule.onNodeWithText("Remembering Gopal").assertIsDisplayed()
+    }
+
+    @Test
+    fun longPressPicksDatesAndCountsTheirPeople() {
+        val items = upcoming(
+            listOf(
+                YearlyDate("1", "m", "Meera", false, DateType.BIRTHDAY, null, 13, 12, 1996),
+                YearlyDate("2", "d", "Dev", false, DateType.ANNIVERSARY, null, 2, 1, 2023),
+                YearlyDate("3", "a", "Anu", false, DateType.ANNIVERSARY, null, 2, 1, 2023)
+            ),
+            today,
+            366
+        )
+        val picked = mutableStateOf<Set<String>?>(null)
+        var acted: UpcomingAction? = null
+        composeRule.setContent {
+            BanyanTheme { UpcomingContent(UpcomingState(items), {}, {}, today, picked.value, { picked.value = it }) { acted = it } }
+        }
+        composeRule.onNodeWithText("Meera turns 30").performTouchInput { longClick() }
+        composeRule.onNodeWithText("Dev and Anu, 4 years").performClick()
+        composeRule.onNodeWithText("2 dates · 3 people").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Reminder").performClick()
+        assertEquals(UpcomingAction.REMINDER, acted)
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertEquals(null, picked.value)
     }
 }
