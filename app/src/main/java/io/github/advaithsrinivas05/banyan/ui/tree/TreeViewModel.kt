@@ -36,11 +36,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A bubble: [color] is the person's first tag colour (ARGB), or null for the theme default. */
 /** [lifeSpan] is "1938 to 2016" or "Passed away" for someone who has died, else null. */
@@ -108,10 +111,6 @@ constructor(
 
     private val view = MutableStateFlow(TreeView())
 
-    private val viewWithSpots = combine(view, positionDao.observe(SMALL_TREES)) { v, spots ->
-        v to spots.associate { it.personId to (it.x to it.y) }
-    }
-
     private val data = combine(people.people(), relationships.all(), people.personTags(), tagDao.observeAll(), people.dates()) {
             all,
             links,
@@ -127,9 +126,9 @@ constructor(
             dates.groupBy { it.personId },
             personTags.filter { it.tagId == FAMILY_TAG_ID }.map { it.personId }.toSet()
         )
-    }
+    }.distinctUntilChanged()
 
-    private class Data(
+    private data class Data(
         val all: List<Person>,
         val links: List<Relationship>,
         val tagColors: Map<String, List<Int?>>,
@@ -137,80 +136,137 @@ constructor(
         val familyGroup: Set<String>
     )
 
+    /**
+     * Everything that depends on who is in the family and how they're linked: the main layout, folds, and each
+     * small tree's own layout. It is the slow part, so moving a small tree doesn't redo it.
+     */
+    private class Structure(
+        val me: String,
+        val layout: FamilyLayout,
+        val root: String,
+        val view: TreeView,
+        val hidden: Map<String, Int>,
+        val canFold: Set<Pair<String, Fold>>,
+        val relation: Map<String, String>,
+        val family: Set<String>,
+        val withChildren: Set<String>,
+        // Each small tree once, with its members oldest first; the first member with a saved spot places it.
+        val small: List<Pair<List<String>, FamilyLayout>>,
+        val nodes: Map<String, TreeNode>,
+        val people: List<Person>,
+        val links: List<FamilyLink>
+    )
+
+    private val structure = combine(data, view) { d, v ->
+        val me = d.all.firstOrNull { it.isMe } ?: return@combine null
+        val links = d.links.map { it.asFamilyLink() }
+        val ids = d.all.map { it.id }.toSet()
+        val family = familyMembers(me.id, ids, links)
+        val focus = v.focus?.takeIf { v.mode == TreeMode.DESCENDANTS && it in family }
+        val root = focus ?: me.id
+        val pool = focus?.let { descendantsOf(it, links) } ?: ids
+        val base = familyMembers(root, pool, links)
+        val cutter = FoldCutter(links, root)
+        val cuts = v.folds.filterKeys { it in base }.mapValues { (p, f) -> cutter.cut(p, f) }
+        val shown = pool - cuts.values.flatten().toSet()
+        val hidden = cuts.mapValues { (_, cut) -> base.size - familyMembers(root, pool - cut, links).size }
+        val born = d.dates.mapValues { (_, ds) ->
+            ds.firstOrNull { it.type == DateType.BIRTHDAY }?.let { (it.year ?: 9999) * 10_000 + it.month * 100 + it.day }
+        }
+        // Siblings read oldest first; people without a birthday keep the list's name order after them.
+        val byAge = d.all.sortedBy { born[it.id] ?: Int.MAX_VALUE }
+        val layout = layoutFamily(root, byAge.filter { it.id in shown }.map { it.id }, links)
+        val byId = d.all.associateBy { it.id }
+        // Small trees only show with the whole family, not in one person's line.
+        val small = ArrayList<Pair<List<String>, FamilyLayout>>()
+        if (focus == null) {
+            val seen = HashSet<String>()
+            for (p in byAge) {
+                if (p.id !in d.familyGroup || p.id in family || p.id in seen) continue
+                val members = familyMembers(p.id, ids, links)
+                seen += members
+                val order = byAge.map { it.id }.filter { it in members }
+                small += order to layoutFamily(order.first(), order, links)
+            }
+        }
+        val canFold = layout.x.keys.flatMap { p ->
+            Fold.entries.filter { f -> v.folds[p] != f && cutter.cut(p, f).any { it in layout.x } }.map { p to it }
+        }.toSet()
+        val relation = d.links.mapNotNull { r ->
+            val other = when (me.id) {
+                r.personB -> r.personA
+                r.personA -> r.personB
+                else -> return@mapNotNull null
+            }
+            // Stored as "personA is <type> of personB", so personA's role is the type itself.
+            val type = if (r.personA == other) r.type else r.type.inverse
+            byId[other]?.let { other to roleLabel(type, r.status, it.sex) }
+        }.toMap()
+        val inTree = layout.x.keys + small.flatMap { it.first }
+        Structure(
+            me.id,
+            layout,
+            root,
+            v.copy(focus = focus, mode = if (focus == null && v.mode == TreeMode.DESCENDANTS) TreeMode.ME else v.mode),
+            hidden.filterValues { it > 0 },
+            canFold,
+            relation,
+            family,
+            links.filter { it.type in parentTypes && it.from in family && it.to in family }.map { it.from }.toSet(),
+            small,
+            inTree.associateWith { id ->
+                val p = byId.getValue(id)
+                TreeNode(p, treeLabel(p), d.tagColors[id]?.firstNotNullOfOrNull { it }, lifeSpan(p, d.dates[id].orEmpty()))
+            },
+            d.all,
+            links
+        )
+    }.flowOn(Dispatchers.Default)
+
+    /** Spot changes not yet read back from the database, applied over what it holds so a drop shows at once. */
+    private val pending = MutableStateFlow<List<SpotEdit>>(emptyList())
+
+    private class SpotEdit(val members: Set<String>, val spot: LayoutPosition?) {
+        fun applyTo(spots: Map<String, Pair<Float, Float>>) =
+            (spots - members).let { s -> spot?.let { s + (it.personId to (it.x to it.y)) } ?: s }
+
+        fun isIn(spots: Map<String, Pair<Float, Float>>) = applyTo(spots) == spots
+    }
+
+    private val saved = positionDao.observe(SMALL_TREES).map { rows -> rows.associate { it.personId to (it.x to it.y) } }
+
+    private val spots = combine(saved, pending) { db, edits -> edits.fold(db) { s, e -> e.applyTo(s) } }.distinctUntilChanged()
+
     /** Null while loading or before the user's own profile exists. */
     val state =
-        combine(data, viewWithSpots) { d, (v, spots) ->
-            val me = d.all.firstOrNull { it.isMe } ?: return@combine null
-            val links = d.links.map { it.asFamilyLink() }
-            val ids = d.all.map { it.id }.toSet()
-            val family = familyMembers(me.id, ids, links)
-            val focus = v.focus?.takeIf { v.mode == TreeMode.DESCENDANTS && it in family }
-            val root = focus ?: me.id
-            val pool = focus?.let { descendantsOf(it, links) } ?: ids
-            val base = familyMembers(root, pool, links)
-            val cutter = FoldCutter(links, root)
-            val cuts = v.folds.filterKeys { it in base }.mapValues { (p, f) -> cutter.cut(p, f) }
-            val shown = pool - cuts.values.flatten().toSet()
-            val hidden = cuts.mapValues { (_, cut) -> base.size - familyMembers(root, pool - cut, links).size }
-            val born = d.dates.mapValues { (_, ds) ->
-                ds.firstOrNull { it.type == DateType.BIRTHDAY }?.let { (it.year ?: 9999) * 10_000 + it.month * 100 + it.day }
-            }
-            // Siblings read oldest first; people without a birthday keep the list's name order after them.
-            val byAge = d.all.sortedBy { born[it.id] ?: Int.MAX_VALUE }
-            val ordered = byAge.filter { it.id in shown }
-            val layout = layoutFamily(root, ordered.map { it.id }, links)
-            val byId = d.all.associateBy { it.id }
-            // Small trees only show with the whole family, not in one person's line.
+        combine(structure, spots) { st, spots ->
+            st ?: return@combine null
             val small = HashMap<String, SmallTree>()
-            if (focus == null) {
-                for (p in byAge) {
-                    if (p.id !in d.familyGroup || p.id in family || p.id in small) continue
-                    val members = familyMembers(p.id, ids, links)
-                    val order = byAge.map { it.id }.filter { it in members }
-                    // The tree's origin is saved under whichever member was dragged last.
-                    val at = order.firstNotNullOfOrNull { spots[it] }
-                    val tree = SmallTree(members, layoutFamily(order.first(), order, links), at)
-                    members.forEach { small[it] = tree }
-                }
+            for ((order, layout) in st.small) {
+                val tree = SmallTree(order.toSet(), layout, order.firstNotNullOfOrNull { spots[it] })
+                order.forEach { small[it] = tree }
             }
-            val placed = small.values.filter { it.at != null }.distinct()
-            val positions = placed.flatMap { t ->
-                val (ax, ay) = t.at!!
-                t.members.map { it to (ax + t.layout.x.getValue(it) to ay + t.layout.generation.getValue(it)) }
-            }.toMap()
-            fun nodeOf(id: String): TreeNode {
-                val p = byId.getValue(id)
-                return TreeNode(p, treeLabel(p), d.tagColors[id]?.firstNotNullOfOrNull { it }, lifeSpan(p, d.dates[id].orEmpty()))
+            val positions = HashMap<String, Pair<Float, Float>>()
+            for (t in small.values.distinct()) {
+                val (ax, ay) = t.at ?: continue
+                t.members.forEach { positions[it] = ax + t.layout.x.getValue(it) to ay + t.layout.generation.getValue(it) }
             }
-            val canFold = layout.x.keys.flatMap { p ->
-                Fold.entries.filter { f -> v.folds[p] != f && cutter.cut(p, f).any { it in layout.x } }.map { p to it }
-            }.toSet()
-            val relation = d.links.mapNotNull { r ->
-                val other = when (me.id) {
-                    r.personB -> r.personA
-                    r.personA -> r.personB
-                    else -> return@mapNotNull null
-                }
-                // Stored as "personA is <type> of personB", so personA's role is the type itself.
-                val type = if (r.personA == other) r.type else r.type.inverse
-                byId[other]?.let { other to roleLabel(type, r.status, it.sex) }
-            }.toMap()
             TreeState(
-                (layout.x.keys + positions.keys).associateWith(::nodeOf),
-                layout,
-                me.id,
-                root,
-                v.copy(focus = focus, mode = if (focus == null && v.mode == TreeMode.DESCENDANTS) TreeMode.ME else v.mode),
-                hidden.filterValues { it > 0 },
-                canFold,
+                (st.layout.x.keys + positions.keys).associateWith(st.nodes::getValue),
+                st.layout,
+                st.me,
+                st.root,
+                st.view,
+                st.hidden,
+                st.canFold,
                 positions,
-                relation,
-                family,
-                links.filter { it.type in parentTypes && it.from in family && it.to in family }.map { it.from }.toSet(),
+                st.relation,
+                st.family,
+                st.withChildren,
                 small,
-                d.all.filter { small[it.id]?.at == null && it.id in small }.map { nodeOf(it.id) },
-                d.all,
-                links
+                st.people.filter { it.id in small && it.id !in positions }.map { st.nodes.getValue(it.id) },
+                st.people,
+                st.links
             )
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -225,14 +281,28 @@ constructor(
     /** Makes [id] visible if they're in the family: back to the whole family, nothing folded. */
     fun reveal() = view.update { TreeView(if (it.mode == TreeMode.OLDEST) TreeMode.OLDEST else TreeMode.ME) }
 
+    /** Shows [edit] at once, saves it, and drops it from [pending] once the database reads back the same. */
+    private fun save(edit: SpotEdit, write: suspend () -> Unit) {
+        pending.update { it + edit }
+        viewModelScope.launch {
+            try {
+                write()
+                withTimeoutOrNull(5_000) { saved.first { edit.isIn(it) } }
+            } finally {
+                pending.update { it - edit }
+            }
+        }
+    }
+
     /**
      * Places [id]'s small tree so that [id] sits at [x], [y] in layout units, or moves it there if it's already placed.
      * It snaps to the rows and half columns the layout uses, then slides along its row to the nearest spot where it
-     * doesn't land on anyone.
+     * doesn't land on anyone. Returns where [id] ends up, as [TreeState.positions] will have it, or null if [id] isn't
+     * in a small tree.
      */
-    fun place(id: String, x: Float, y: Float) {
-        val s = state.value ?: return
-        val tree = s.smallTrees[id] ?: return
+    fun place(id: String, x: Float, y: Float): Pair<Float, Float>? {
+        val s = state.value ?: return null
+        val tree = s.smallTrees[id] ?: return null
         val lx = tree.layout.x
         val lg = tree.layout.generation
         val others = (s.nodes.keys - tree.members).map { o ->
@@ -245,13 +315,15 @@ constructor(
         }
         // Half a column at a time, right then left: 0, 0.5, -0.5, 1, -1 ...
         val at = generateSequence(0) { if (it > 0) -it else -it + 1 }.take(2_000).map { col + it / 2f }.firstOrNull(::clear) ?: col
-        viewModelScope.launch { positionDao.replace(SMALL_TREES, tree.members, LayoutPosition(id, SMALL_TREES, at, row)) }
+        val spot = LayoutPosition(id, SMALL_TREES, at, row)
+        save(SpotEdit(tree.members, spot)) { positionDao.replace(SMALL_TREES, tree.members, spot) }
+        return at + lx.getValue(id) to row + lg.getValue(id)
     }
 
     /** Puts [id]'s small tree back in the drawer. */
     fun unplace(id: String) {
         val tree = state.value?.smallTrees?.get(id) ?: return
-        viewModelScope.launch { positionDao.delete(SMALL_TREES, tree.members) }
+        save(SpotEdit(tree.members, null)) { positionDao.delete(SMALL_TREES, tree.members) }
     }
 
     /**

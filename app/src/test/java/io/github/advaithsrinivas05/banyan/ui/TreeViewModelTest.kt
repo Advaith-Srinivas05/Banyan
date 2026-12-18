@@ -173,4 +173,20 @@ class TreeViewModelTest {
             assertTrue("$id lands on me at $px", kotlin.math.abs(px - mine.first) >= 1.5f)
         }
     }
+
+    @Test
+    fun placingShowsAtOnceWhereItSaysAndTheLastMoveWins() = runBlocking {
+        add(Person(firstName = "Arjun", isMe = true))
+        val x = add(Person(firstName = "Xavier"), family = true)
+        val vm = treeViewModel()
+        withTimeout(5_000) { vm.state.filterNotNull().first() }
+
+        val first = vm.place(x.id, 5f, 2f)
+        val second = vm.place(x.id, 9f, 3f)
+        assertEquals(9f to 3f, second)
+        val placed = withTimeout(5_000) { vm.state.filterNotNull().first { it.positions[x.id] == second } }
+        assertTrue(first != second)
+        assertEquals(setOf(x.id), placed.positions.keys)
+        assertTrue(placed.drawer.isEmpty())
+    }
 }
