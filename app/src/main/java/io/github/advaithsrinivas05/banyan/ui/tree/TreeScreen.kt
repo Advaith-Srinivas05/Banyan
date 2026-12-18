@@ -25,12 +25,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -42,10 +44,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -55,6 +61,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,8 +91,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.advaithsrinivas05.banyan.data.TreeLines
@@ -122,6 +132,13 @@ private val DescendantsIcon = strokeIcon(
     "Descendants",
     "M14.5 5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M8.5 19a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M20.5 19a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0M12 7.5V12M6 16.5V12h12v4.5"
 )
+
+private val EveryoneIcon = strokeIcon(
+    "Everyone",
+    "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"
+)
+private val CurvedIcon = strokeIcon("Curved", "M12 3v5c0 5-7 3-7 10v3M12 8c0 5 7 3 7 10v3")
+private val SquareIcon = strokeIcon("Square", "M12 3v9M5 21v-9h14v9")
 
 private val UpIcon = strokeIcon("Above", "M12 19V5M6 11l6-6 6 6")
 private val DownIcon = strokeIcon("Below", "M12 5v14M6 13l6 6 6-6")
@@ -569,29 +586,80 @@ private fun Toolbar(
     modifier: Modifier
 ) {
     var menu by remember { mutableStateOf(false) }
+    val lines by viewModel.lines.collectAsStateWithLifecycle()
     val mode = state.view.mode
     fun pick(m: TreeMode) = if (mode == m) recenter() else viewModel.show(m)
-    Surface(modifier, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow, shadowElevation = 6.dp) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            // While one person's line is shown, their name takes Me's place; tapping it goes back to everyone.
-            val focus = state.nodes[state.root]?.label?.takeIf { mode == TreeMode.DESCENDANTS }
-            if (focus != null) {
-                ToolItem(true, DescendantsIcon, focus, closable = true, clickLabel = "Show everyone", onClick = leaveLine)
-            } else {
-                ToolItem(mode == TreeMode.ME, MeIcon, "Me", clickLabel = "Recenter") { pick(TreeMode.ME) }
-            }
-            ToolItem(mode == TreeMode.OLDEST, OldestIcon, "Oldest", clickLabel = "Recenter") { pick(TreeMode.OLDEST) }
-            VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
-            IconButton(fitAll) { Icon(FitIcon, "Fit all") }
-            Box {
-                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More options") }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Show everyone") }, {
-                        menu = false
-                        viewModel.unfoldAll()
-                    }, enabled = state.view.folds.isNotEmpty())
+    var width by remember { mutableIntStateOf(0) }
+    Box(modifier) {
+        Surface(
+            Modifier.onSizeChanged { width = it.width },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shadowElevation = 6.dp
+        ) {
+            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // While one person's line is shown, their name takes Me's place; tapping it goes back to everyone.
+                val focus = state.nodes[state.root]?.label?.takeIf { mode == TreeMode.DESCENDANTS }
+                if (focus != null) {
+                    ToolItem(true, DescendantsIcon, focus, closable = true, clickLabel = "Show everyone", onClick = leaveLine)
+                } else {
+                    ToolItem(mode == TreeMode.ME, MeIcon, "Me", clickLabel = "Recenter") { pick(TreeMode.ME) }
                 }
+                ToolItem(mode == TreeMode.OLDEST, OldestIcon, "Oldest", clickLabel = "Recenter") { pick(TreeMode.OLDEST) }
+                VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
+                IconButton(fitAll) { Icon(FitIcon, "Fit all") }
+                IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "More options") }
             }
+        }
+        TreeMenu(
+            menu,
+            { menu = false },
+            with(LocalDensity.current) { width.toDp() },
+            lines,
+            viewModel::setLines,
+            onShowEveryone = viewModel::unfoldAll.takeIf { state.view.folds.isNotEmpty() }
+        )
+    }
+}
+
+/** The toolbar's menu: as wide as the toolbar and just above it. Picking lines keeps it open, so both can be tried. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TreeMenu(
+    open: Boolean,
+    onClose: () -> Unit,
+    width: Dp,
+    lines: TreeLines,
+    onLines: (TreeLines) -> Unit,
+    onShowEveryone: (() -> Unit)?
+) = DropdownMenu(open, onClose, Modifier.width(width), offset = DpOffset(0.dp, (-8).dp), shape = RoundedCornerShape(18.dp)) {
+    DropdownMenuItem(
+        { Text("Show everyone") },
+        {
+            onClose()
+            onShowEveryone?.invoke()
+        },
+        leadingIcon = { Icon(EveryoneIcon, null) },
+        enabled = onShowEveryone != null
+    )
+    HorizontalDivider()
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp)) {
+        TreeLines.entries.forEachIndexed { i, l ->
+            SegmentedButton(
+                selected = l == lines,
+                onClick = { onLines(l) },
+                shape = SegmentedButtonDefaults.itemShape(i, TreeLines.entries.size),
+                contentPadding = PaddingValues(horizontal = 6.dp),
+                icon = { Icon(if (l == TreeLines.CURVED) CurvedIcon else SquareIcon, null, Modifier.size(20.dp)) },
+                label = {
+                    Text(
+                        l.label,
+                        Modifier.semantics { contentDescription = "${l.label} lines" },
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp)
+                    )
+                }
+            )
         }
     }
 }

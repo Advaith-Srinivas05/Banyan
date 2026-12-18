@@ -75,9 +75,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.BuildConfig
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.SampleFamily
-import io.github.advaithsrinivas05.banyan.data.ThemeColors
-import io.github.advaithsrinivas05.banyan.data.ThemeMode
-import io.github.advaithsrinivas05.banyan.data.TreeLines
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.ReadResult
@@ -93,6 +90,7 @@ import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.SettingsPageRoute
+import io.github.advaithsrinivas05.banyan.ui.start.ThemeScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -117,7 +115,6 @@ constructor(
 ) : ViewModel() {
     val themeMode = settings.themeMode
     val themeColors = settings.themeColors
-    val treeLines = settings.treeLines
 
     val keepInTouch = settings.keepInTouchReminders
     val dates = settings.dateReminders
@@ -136,15 +133,9 @@ constructor(
         viewModelScope.launch { Reminders.run(context, Reminders.deps(context), force = true) }
     }
 
-    fun setThemeMode(mode: ThemeMode) = settings.setThemeMode(mode)
-
-    fun setThemeColors(colors: ThemeColors) = settings.setThemeColors(colors)
-
     val appLock = settings.appLock
 
     fun setAppLock(on: Boolean) = settings.setAppLock(on)
-
-    fun setTreeLines(style: TreeLines) = settings.setTreeLines(style)
 
     /** False in the play build, which can't read calls or texts. */
     val logsAvailable get() = logs.available
@@ -266,7 +257,7 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
                     }
                     ClickRow("Show first-run setup again", "Next time the app opens") {
                         viewModel.showOfferAgain()
-                        toast("The contacts step shows next time Banyan opens")
+                        toast("Themes and permissions show next time Banyan opens")
                     }
                 }
                 return@Column
@@ -351,7 +342,6 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
     val context = LocalContext.current
     val mode by viewModel.themeMode.collectAsStateWithLifecycle()
     val colors by viewModel.themeColors.collectAsStateWithLifecycle()
-    val lines by viewModel.treeLines.collectAsStateWithLifecycle()
     val dates by viewModel.dates.collectAsStateWithLifecycle()
     val keep by viewModel.keepInTouch.collectAsStateWithLifecycle()
     val time by viewModel.time.collectAsStateWithLifecycle()
@@ -361,7 +351,7 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
     val allowed = rememberOnResume { viewModel.grants.count { it.allowed(context) } }
     val blocked = rememberOnResume(phone) { phone.reading.filterNot { hasPermission(context, it.second) }.map { it.first } }
     SettingsGroup(null) {
-        PageRow(SettingsPage.LOOK, "${colors.label}, ${mode.label}, ${lines.label.lowercase()} lines", onOpen)
+        PageRow(SettingsPage.LOOK, "${colors.label}, ${mode.label}", onOpen)
         PageRow(
             SettingsPage.REMINDERS,
             when {
@@ -466,6 +456,7 @@ internal fun SearchResults(query: String, logs: Boolean, onOpen: (SettingsPage) 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
+    if (page == SettingsPage.LOOK) return ThemeScreen(onBack, inSettings = true)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val message: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text, withDismissAction = true) } }
@@ -489,7 +480,7 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
         ) {
             when (page) {
-                SettingsPage.LOOK -> LookSettings(viewModel)
+                SettingsPage.LOOK -> Unit
                 SettingsPage.REMINDERS -> ReminderSettings(viewModel, message)
                 SettingsPage.PHONE -> PhoneSettings(
                     onCalendars = { onOpen(CalendarsRoute) },

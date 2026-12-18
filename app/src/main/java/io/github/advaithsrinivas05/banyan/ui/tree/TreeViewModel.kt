@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.TreeLines
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.LayoutPosition
@@ -105,10 +106,12 @@ constructor(
     private val relationships: RelationshipRepository,
     tagDao: TagDao,
     private val positionDao: LayoutPositionDao,
-    settings: AppSettings,
+    private val settings: AppSettings,
     private val connections: ConnectionSaver
 ) : ViewModel() {
     val lines = settings.treeLines
+
+    fun setLines(lines: TreeLines) = settings.setTreeLines(lines)
 
     private val view = MutableStateFlow(TreeView())
 

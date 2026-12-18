@@ -9,8 +9,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Light or dark. [SYSTEM] (Auto) copies the phone's dark mode setting; [BLACK] (AMOLED) is dark on true black, for OLED screens. */
-enum class ThemeMode(val label: String) { SYSTEM("Auto"), LIGHT("Light"), DARK("Dark"), BLACK("AMOLED") }
+/** Light or dark, whatever the phone is set to. [BLACK] (AMOLED) is dark on true black, for OLED screens. */
+enum class ThemeMode(val label: String) { LIGHT("Light"), DARK("Dark"), BLACK("AMOLED") }
 
 /** The colour themes; each has a light and a dark mode. */
 enum class ThemeColors(val label: String) {
@@ -42,7 +42,7 @@ constructor(@ApplicationContext context: Context) {
         if (prefs.getString(THEME, null) == ThemeMode.DARK.name && prefs.getBoolean(OLD_PURE_BLACK, false)) {
             ThemeMode.BLACK
         } else {
-            ThemeMode.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeMode.SYSTEM
+            ThemeMode.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeMode.LIGHT
         }
     )
 

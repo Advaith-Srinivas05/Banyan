@@ -2,7 +2,6 @@ package io.github.advaithsrinivas05.banyan.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
@@ -23,6 +22,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.data.ThemeColors
+import io.github.advaithsrinivas05.banyan.data.ThemeMode
 
 // Mocha pages and lifted, outlined cream cards; the brand role is espresso (see BrandColors).
 private val EspressoLight =
@@ -179,7 +179,14 @@ data class PaletteMode(val scheme: ColorScheme, val contrast: Contrast, val bran
 
 /** A theme: one [Mode] for light and one for dark. Adding a theme means adding one of these. */
 @Immutable
-data class BanyanPalette(val light: PaletteMode, val dark: PaletteMode)
+data class BanyanPalette(val light: PaletteMode, val dark: PaletteMode) {
+    /** The mode [look] shows. */
+    fun look(look: ThemeMode) = when (look) {
+        ThemeMode.LIGHT -> light
+        ThemeMode.DARK -> dark
+        ThemeMode.BLACK -> dark.pureBlack()
+    }
+}
 
 val Espresso = BanyanPalette(PaletteMode(EspressoLight, LightContrast, LightBrand), PaletteMode(EspressoDark, DarkContrast, DarkBrand))
 
@@ -486,7 +493,7 @@ fun PaletteMode.pureBlack(): PaletteMode {
 /** App theme: [colors] picks the palette, [pureBlack] turns its dark mode black (the Black look). */
 @Composable
 fun BanyanTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     colors: ThemeColors = ThemeColors.ESPRESSO,
     pureBlack: Boolean = false,
     content: @Composable () -> Unit

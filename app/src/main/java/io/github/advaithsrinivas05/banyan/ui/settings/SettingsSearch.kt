@@ -10,13 +10,12 @@ class SettingEntry(val page: SettingsPage, val title: String, private val words:
 
 /** Every setting on the [SettingsPage]s; a new one needs a line here to be found. */
 private val ENTRIES = listOf(
-    SettingEntry(SettingsPage.LOOK, "Light or dark", "theme mode auto night amoled black"),
+    SettingEntry(SettingsPage.LOOK, "Light or dark", "theme mode night amoled black"),
     SettingEntry(
         SettingsPage.LOOK,
         "Colours",
         "colors theme palette espresso graphite slate forest berry lavender sunset material you"
     ),
-    SettingEntry(SettingsPage.LOOK, "Tree lines", "curved square"),
     SettingEntry(SettingsPage.REMINDERS, "Birthdays and anniversaries", "dates notifications"),
     SettingEntry(SettingsPage.REMINDERS, "Remind me", "days week before on the day early"),
     SettingEntry(SettingsPage.REMINDERS, "People who have passed away", "remember deceased died birthdays"),

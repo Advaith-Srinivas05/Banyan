@@ -116,7 +116,7 @@ constructor(
 }
 
 /**
- * The second setup step: everything Banyan can read, all off. Android only asks for what was turned on, and a refusal
+ * The last setup step: everything Banyan can read, all off. Android only asks for what was turned on, and a refusal
  * just turns the row back off, so nothing is asked twice. [onDone] gets whether contacts were allowed.
  */
 @Composable

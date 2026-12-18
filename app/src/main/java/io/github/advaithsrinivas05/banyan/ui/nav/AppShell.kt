@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
@@ -72,6 +73,8 @@ import io.github.advaithsrinivas05.banyan.ui.phone.DatesToMatchScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.PermissionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPageScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
+import io.github.advaithsrinivas05.banyan.ui.start.StartScreen
+import io.github.advaithsrinivas05.banyan.ui.start.ThemeScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.touch.OverdueScreen
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeScreen
@@ -109,26 +112,53 @@ class ShellViewModel @Inject constructor(people: PersonRepository, settings: App
 @Composable
 fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: ShellViewModel = hiltViewModel()) {
     val offered by shell.contactsOffered.collectAsStateWithLifecycle()
+    // Setup is the start page, your name, the theme, then permissions. Once your name is saved it resumes at the theme.
+    var begun by rememberSaveable { mutableStateOf(false) }
+    var themed by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     LaunchedEffect(Unit) { shell.problems.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     when (shell.needsMe.collectAsStateWithLifecycle().value) {
         null -> Unit
         true ->
-            EditPersonScreen(
-                hiltViewModel<EditPersonViewModel, EditPersonViewModel.Factory>(
-                    key = "onboarding",
-                    creationCallback = { it.create(EditPersonRoute(asMe = true)) }
-                ),
-                onBack = {},
-                onSaved = {},
-                onboarding = true
-            )
-        false ->
-            if (!offered) {
-                PermissionsScreen(onDone = {})
+            if (!begun) {
+                StatusBarOver(LocalBrand.current.container)
+                StartScreen(onBegin = { begun = true })
             } else {
-                Tabs(openRoute, onRouteOpened)
+                StatusBarOver(MaterialTheme.colorScheme.background)
+                BackHandler { begun = false }
+                EditPersonScreen(
+                    hiltViewModel<EditPersonViewModel, EditPersonViewModel.Factory>(
+                        key = "onboarding",
+                        creationCallback = { it.create(EditPersonRoute(asMe = true)) }
+                    ),
+                    onBack = {},
+                    onSaved = {},
+                    onboarding = true
+                )
             }
+        false ->
+            if (offered) {
+                Tabs(openRoute, onRouteOpened)
+            } else {
+                StatusBarOver(MaterialTheme.colorScheme.background)
+                if (!themed) {
+                    ThemeScreen(onLeave = { themed = true })
+                } else {
+                    BackHandler { themed = false }
+                    PermissionsScreen(onDone = {})
+                }
+            }
+    }
+}
+
+/** Makes the status bar icons light or dark to suit [under], the colour behind them. */
+@Composable
+private fun StatusBarOver(under: Color) {
+    val lightUnder = under.luminance() > 0.5f
+    val activity = LocalActivity.current
+    val view = LocalView.current
+    LaunchedEffect(lightUnder) {
+        activity?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = lightUnder }
     }
 }
 
@@ -145,12 +175,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     val current = backStack.last()
     // Status bar icons follow whatever is under them: the brand band on Home and the edit page, else the page.
     val onBrand = current is HomeRoute || current is EditPersonRoute
-    val lightUnder = (if (onBrand) LocalBrand.current.container else MaterialTheme.colorScheme.background).luminance() > 0.5f
-    val activity = LocalActivity.current
-    val view = LocalView.current
-    LaunchedEffect(lightUnder) {
-        activity?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = lightUnder }
-    }
+    StatusBarOver(if (onBrand) LocalBrand.current.container else MaterialTheme.colorScheme.background)
     val open: (NavKey) -> Unit = { backStack.add(it) }
     // Someone picked in the Tree tab's search, for the tree to jump to.
     var jump by rememberSaveable { mutableStateOf<String?>(null) }
@@ -321,7 +346,7 @@ private val TABS = listOf(HomeRoute, TreeRoute, GroupsRoute, PeopleRoute, Settin
 private val tabFade = NavDisplay.transitionSpec { fadeIn(tween(250)) togetherWith fadeOut(tween(250)) }
 
 @Composable
-private fun BottomBar(selected: Int, highlight: () -> Float, onSelect: (Int) -> Unit) {
+internal fun BottomBar(selected: Int, highlight: () -> Float, onSelect: (Int) -> Unit) {
     val items =
         listOf(
             "Home" to rememberVectorPainter(Icons.Default.Home),

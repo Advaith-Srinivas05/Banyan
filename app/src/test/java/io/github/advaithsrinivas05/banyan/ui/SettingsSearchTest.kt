@@ -41,8 +41,8 @@ class SettingsSearchTest {
     @Test
     fun aResultOpensItsPage() {
         var opened: SettingsPage? = null
-        composeRule.setContent { BanyanTheme { Column { SearchResults("square", true) { opened = it } } } }
-        composeRule.onNodeWithText("Tree lines").performClick()
+        composeRule.setContent { BanyanTheme { Column { SearchResults("amoled", true) { opened = it } } } }
+        composeRule.onNodeWithText("Light or dark").performClick()
         assertEquals(SettingsPage.LOOK, opened)
     }
 
