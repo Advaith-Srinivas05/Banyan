@@ -88,8 +88,15 @@ data class SourceEvent(val key: String, val source: String, val title: String, v
     val fingerprint get() = "$title|${date.month}|${date.day}|${date.year}"
 }
 
-/** An event already dealt with: matched to [dateId], or skipped (null). */
-data class SeenEvent(val key: String, val source: String, val title: String, val fingerprint: String, val dateId: String?)
+/** An event already dealt with: matched to [dateId], or skipped (null). [partnerDateId] is a shared anniversary's second copy. */
+data class SeenEvent(
+    val key: String,
+    val source: String,
+    val title: String,
+    val fingerprint: String,
+    val dateId: String?,
+    val partnerDateId: String? = null
+)
 
 enum class SuggestionKind { NEW, CHANGED, REMOVED }
 
@@ -98,7 +105,7 @@ data class DateSuggestion(val kind: SuggestionKind, val event: SourceEvent?, val
 
 /**
  * What to ask about, given the [events] now in the chosen [sources], what was [seen] before, and which matched dates
- * still exist. Skipped events, and events whose date was deleted in Banyan, are never asked about again.
+ * still exist. Skipped events are never asked about again; an event whose date was deleted in Banyan is asked about anew.
  */
 fun dateSuggestions(events: List<SourceEvent>, seen: List<SeenEvent>, liveDates: Set<String>, sources: Set<String>): List<DateSuggestion> {
     val byKey = seen.associateBy { it.key }
@@ -106,7 +113,7 @@ fun dateSuggestions(events: List<SourceEvent>, seen: List<SeenEvent>, liveDates:
     val asks = events.mapNotNull { e ->
         val s = byKey[e.key]
         when {
-            s == null -> DateSuggestion(SuggestionKind.NEW, e, null)
+            s == null || (s.dateId != null && s.dateId !in liveDates) -> DateSuggestion(SuggestionKind.NEW, e, null)
             s.dateId in liveDates && s.fingerprint != e.fingerprint -> DateSuggestion(SuggestionKind.CHANGED, e, s)
             else -> null
         }
@@ -114,4 +121,12 @@ fun dateSuggestions(events: List<SourceEvent>, seen: List<SeenEvent>, liveDates:
     val removed = seen.filter { it.source in sources && it.key !in current && it.dateId in liveDates }
         .map { DateSuggestion(SuggestionKind.REMOVED, null, it) }
     return asks + removed
+}
+
+/** The [events] already dealt with and not waiting on a change: matched to a live date, or skipped (a null dateId). */
+fun settledEvents(events: List<SourceEvent>, seen: List<SeenEvent>, liveDates: Set<String>): List<Pair<SourceEvent, SeenEvent>> {
+    val byKey = seen.associateBy { it.key }
+    return events.mapNotNull { e ->
+        byKey[e.key]?.takeIf { it.dateId == null || (it.dateId in liveDates && it.fingerprint == e.fingerprint) }?.let { e to it }
+    }
 }

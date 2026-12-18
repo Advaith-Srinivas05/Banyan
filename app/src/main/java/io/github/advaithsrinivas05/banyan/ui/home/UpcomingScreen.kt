@@ -66,6 +66,7 @@ import io.github.advaithsrinivas05.banyan.ui.people.Pick
 import io.github.advaithsrinivas05.banyan.ui.people.SelectTopBar
 import io.github.advaithsrinivas05.banyan.ui.person.ReminderDefaults
 import io.github.advaithsrinivas05.banyan.ui.person.RemindersDialog
+import io.github.advaithsrinivas05.banyan.ui.settings.CalendarIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
@@ -111,6 +112,8 @@ constructor(
     private val groups: GroupRepository,
     private val sync: PhoneSync
 ) : ViewModel() {
+    val dateSources = settings.dateSources
+
     private val reminders = combine(settings.reminderOffsets, settings.rememberDeceased, settings.dateReminders) { o, r, on ->
         Triple(o, r, on)
     }
@@ -160,8 +163,14 @@ constructor(
 enum class UpcomingAction { GROUP, REMINDER, FAVOURITE }
 
 @Composable
-fun UpcomingScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel: UpcomingViewModel = hiltViewModel()) {
+fun UpcomingScreen(
+    onBack: () -> Unit,
+    onOpenPerson: (String) -> Unit,
+    onMatchDates: () -> Unit,
+    viewModel: UpcomingViewModel = hiltViewModel()
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val sources by viewModel.dateSources.collectAsStateWithLifecycle()
     var picked by remember { mutableStateOf<Set<String>?>(null) }
     var action by remember { mutableStateOf<UpcomingAction?>(null) }
     val items = state.items.filter { it.key in picked.orEmpty() }
@@ -171,7 +180,14 @@ fun UpcomingScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel
         picked = null
     }
     val askWrite = rememberPermissionAsk(Manifest.permission.WRITE_CONTACTS) { star() }
-    UpcomingContent(state, onBack, onOpenPerson, picked = picked, onPicked = { picked = it }) { a ->
+    UpcomingContent(
+        state,
+        onBack,
+        onOpenPerson,
+        picked = picked,
+        onPicked = { picked = it },
+        onMatchDates = onMatchDates.takeIf { sources.isNotEmpty() }
+    ) { a ->
         when {
             a != UpcomingAction.FAVOURITE -> action = a
             viewModel.needsWrite() -> askWrite()
@@ -213,6 +229,7 @@ fun UpcomingContent(
     today: LocalDate = LocalDate.now(),
     picked: Set<String>? = null,
     onPicked: (Set<String>?) -> Unit = {},
+    onMatchDates: (() -> Unit)? = null,
     onAction: (UpcomingAction) -> Unit = {}
 ) {
     var filter by rememberSaveable { mutableStateOf(UpcomingFilter.ALL) }
@@ -239,6 +256,7 @@ fun UpcomingContent(
                     TopAppBar(
                         title = { Text("Upcoming") },
                         navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                        actions = { onMatchDates?.let { IconButton(it) { Icon(CalendarIcon, "Dates to match") } } },
                         colors = pageTopAppBarColors()
                     )
                 }

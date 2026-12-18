@@ -19,6 +19,8 @@ import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Direction
 import io.github.advaithsrinivas05.banyan.domain.PhoneEvent
+import io.github.advaithsrinivas05.banyan.domain.SeenEvent
+import io.github.advaithsrinivas05.banyan.domain.SourceEvent
 import io.github.advaithsrinivas05.banyan.domain.YearlyDay
 import io.github.advaithsrinivas05.banyan.testSync
 import kotlinx.coroutines.flow.first
@@ -189,5 +191,32 @@ class PhoneSyncDaoTest {
         dao.deleteImported()
         assertEquals(emptyList<String>(), dao.skips())
         assertEquals(listOf("manual"), keep.forPerson(asha.id).first().map { it.id })
+    }
+
+    @Test
+    fun sharedAnniversaryGoesOnBothAndFollowsRematchAndUnmatch() = runBlocking {
+        val ravi = Person(firstName = "Ravi")
+        val kavya = Person(firstName = "Kavya")
+        listOf(asha, ravi, kavya).forEach { people.save(PersonDetails(it)) }
+        val sync = testSync(db)
+        val event = SourceEvent("ev", "cal:1", "Asha and Ravi", YearlyDay(11, 22, 2009))
+        fun seen() = runBlocking {
+            dao.seen().single().let { SeenEvent(it.key, it.source, it.title, it.fingerprint, it.dateId, it.partnerDateId) }
+        }
+
+        sync.match(event, asha.id, DateType.ANNIVERSARY, true, ravi.id)
+        val first = seen()
+        assertEquals(listOf(asha.id, ravi.id), listOf(first.dateId, first.partnerDateId).map { dao.date(it!!)!!.personId })
+
+        // Swapping the partner keeps the second date's id; dropping them deletes it.
+        sync.rematch(event, first, asha.id, DateType.ANNIVERSARY, true, kavya.id)
+        assertEquals(kavya.id, dao.date(first.partnerDateId!!)!!.personId)
+        sync.rematch(event, seen(), asha.id, DateType.BIRTHDAY, false, null)
+        assertNull(dao.date(first.partnerDateId!!))
+        assertNull(seen().partnerDateId)
+
+        sync.unmatch(seen())
+        assertNull(dao.date(first.dateId!!))
+        assertEquals(0, dao.seen().size)
     }
 }

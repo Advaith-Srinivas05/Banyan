@@ -38,6 +38,7 @@ import io.github.advaithsrinivas05.banyan.domain.dateSuggestions
 import io.github.advaithsrinivas05.banyan.domain.logEntries
 import io.github.advaithsrinivas05.banyan.domain.numberKey
 import io.github.advaithsrinivas05.banyan.domain.numberLinks
+import io.github.advaithsrinivas05.banyan.domain.settledEvents
 import io.github.advaithsrinivas05.banyan.domain.syncWay
 import java.io.File
 import javax.inject.Inject
@@ -135,9 +136,13 @@ constructor(
     private val links = db.contactLinkDao()
     private val mutex = Mutex()
     private val suggestions = MutableStateFlow<List<DateSuggestion>>(emptyList())
+    private val settledList = MutableStateFlow<List<Pair<SourceEvent, SeenEvent>>>(emptyList())
 
     /** The "Dates to match" list as of the last [run]. */
     val dateSuggestions: StateFlow<List<DateSuggestion>> = suggestions
+
+    /** Events already matched or skipped, as of the last [run], for the Matched tab. */
+    val settled: StateFlow<List<Pair<SourceEvent, SeenEvent>>> = settledList
 
     /** How many Activity entries came from the phone. */
     val importedCount: Flow<Int> = dao.observeImportedCount()
@@ -535,8 +540,10 @@ constructor(
             if (AppSettings.CONTACT_BIRTHDAYS in chosen && contactsOn()) add(AppSettings.CONTACT_BIRTHDAYS)
         }
         val events = calendars.yearlyEvents(ids) + if (AppSettings.CONTACT_BIRTHDAYS in readable) contactBirthdays() else emptyList()
-        val seen = dao.seen().map { SeenEvent(it.key, it.source, it.title, it.fingerprint, it.dateId) }
-        suggestions.value = dateSuggestions(events, seen, dao.dateIds().toSet(), readable)
+        val seen = dao.seen().map { SeenEvent(it.key, it.source, it.title, it.fingerprint, it.dateId, it.partnerDateId) }
+        val live = dao.dateIds().toSet()
+        suggestions.value = dateSuggestions(events, seen, live, readable)
+        settledList.value = settledEvents(events, seen, live)
     }
 
     // Linked contacts already bring their birthday with them, so only unlinked ones are offered.
@@ -547,20 +554,21 @@ constructor(
         }
     }
 
-    /** Adds [event] to [personId] as a [type] date, with its year only if [withYear]. */
-    suspend fun match(event: SourceEvent, personId: String, type: DateType, withYear: Boolean) = settle {
-        val d = event.date
-        val date = ImportantDate(
-            personId = personId,
-            type = type,
-            label = event.title.takeIf { type == DateType.CUSTOM },
-            day = d.day,
-            month = d.month,
-            year = d.year.takeIf { withYear }
-        )
-        dao.insertDate(date)
-        dao.upsertSeen(event.seen(date.id))
+    /** Adds [event] to [personId], and to [partnerId] for a shared anniversary, as a [type] date, with its year only if [withYear]. */
+    suspend fun match(event: SourceEvent, personId: String, type: DateType, withYear: Boolean, partnerId: String? = null) = settle {
+        val dates = listOfNotNull(personId, partnerId).map { event.dateFor(it, type, withYear) }
+        dates.forEach { dao.insertDate(it) }
+        dao.upsertSeen(event.seen(dates[0].id, dates.getOrNull(1)?.id))
     }
+
+    private fun SourceEvent.dateFor(personId: String, type: DateType, withYear: Boolean) = ImportantDate(
+        personId = personId,
+        type = type,
+        label = title.takeIf { type == DateType.CUSTOM },
+        day = date.day,
+        month = date.month,
+        year = date.year.takeIf { withYear }
+    )
 
     /** Creates a person called [name] and gives them [event] as a [type] date. */
     suspend fun matchNewPerson(event: SourceEvent, name: String, type: DateType, withYear: Boolean) {
@@ -570,22 +578,51 @@ constructor(
         match(event, p.id, type, withYear)
     }
 
+    /**
+     * Points [seen]'s matched date at [personId] as a [type] date instead, keeping the date's id, and its second copy at
+     * [partnerId]: made, moved or deleted to suit.
+     */
+    suspend fun rematch(event: SourceEvent, seen: SeenEvent, personId: String, type: DateType, withYear: Boolean, partnerId: String?) =
+        settle {
+            fun ImportantDate.forPerson(who: String) = copy(
+                personId = who,
+                type = type,
+                label = event.title.takeIf { type == DateType.CUSTOM },
+                year = event.date.year.takeIf { withYear }
+            )
+            val date = seen.dateId?.let { dao.date(it) } ?: return@settle
+            dao.insertDate(date.forPerson(personId))
+            val old = seen.partnerDateId?.let { dao.date(it) }
+            val partner = partnerId?.let { old?.forPerson(it) ?: event.dateFor(it, type, withYear) }
+            if (partner == null) old?.let { dao.deleteDate(it.id) } else dao.insertDate(partner)
+            dao.upsertSeen(event.seen(date.id, partner?.id))
+        }
+
+    /** Deletes [seen]'s matched dates and asks about the event again. */
+    suspend fun unmatch(seen: SeenEvent) = settle {
+        listOfNotNull(seen.dateId, seen.partnerDateId).forEach { dao.deleteDate(it) }
+        dao.deleteSeen(seen.key)
+    }
+
     /** Never asks about [event] again. */
     suspend fun skip(event: SourceEvent) = settle { dao.upsertSeen(event.seen(null)) }
 
     /** A changed event: [apply] moves the matched date to the event's new day, otherwise the date stays as it is. */
     suspend fun settleChange(s: DateSuggestion, apply: Boolean) = settle {
         val e = s.event!!
-        val id = s.seen!!.dateId
-        val date = id?.let { dao.date(it) }
-        if (apply && date != null) dao.insertDate(date.copy(day = e.date.day, month = e.date.month, year = date.year?.let { e.date.year }))
-        dao.upsertSeen(e.seen(id))
+        val seen = s.seen!!
+        if (apply) {
+            listOfNotNull(seen.dateId, seen.partnerDateId).mapNotNull { dao.date(it) }.forEach { date ->
+                dao.insertDate(date.copy(day = e.date.day, month = e.date.month, year = date.year?.let { e.date.year }))
+            }
+        }
+        dao.upsertSeen(e.seen(seen.dateId, seen.partnerDateId))
     }
 
     /** An event gone from its calendar: [remove] deletes the matched date too, otherwise it stays as plain Banyan data. */
     suspend fun settleRemoval(s: DateSuggestion, remove: Boolean) = settle {
         val seen = s.seen!!
-        if (remove) seen.dateId?.let { dao.deleteDate(it) }
+        if (remove) listOfNotNull(seen.dateId, seen.partnerDateId).forEach { dao.deleteDate(it) }
         dao.deleteSeen(seen.key)
     }
 
@@ -596,7 +633,8 @@ constructor(
         }
     }
 
-    private fun SourceEvent.seen(dateId: String?) = SeenEventRow(key, source, title, fingerprint, dateId)
+    private fun SourceEvent.seen(dateId: String?, partnerDateId: String? = null) =
+        SeenEventRow(key, source, title, fingerprint, dateId, partnerDateId)
 }
 
 private fun Bitmap.centerSquare(): Bitmap {

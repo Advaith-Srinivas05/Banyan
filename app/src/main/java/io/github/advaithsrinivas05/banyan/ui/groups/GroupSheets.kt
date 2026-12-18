@@ -153,14 +153,14 @@ fun ColourSquare(color: Int, size: Dp, name: String, onPick: (Int) -> Unit) {
 
 /** An icon on a rounded tile in the page colour, as the sheet's rows lead with. */
 @Composable
-private fun Tile(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary, fill: Color = MaterialTheme.colorScheme.surface) =
+internal fun Tile(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary, fill: Color = MaterialTheme.colorScheme.surface) =
     Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(fill), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(20.dp), tint = tint)
     }
 
 /** One of the sheet's sections: a lifted card of rows, under its [title] when there is one. */
 @Composable
-private fun SheetCard(title: String?, content: @Composable ColumnScope.() -> Unit) {
+internal fun SheetCard(title: String?, content: @Composable ColumnScope.() -> Unit) {
     title?.let {
         Text(
             it,
@@ -179,25 +179,30 @@ private fun SheetCard(title: String?, content: @Composable ColumnScope.() -> Uni
     )
 }
 
+/** A row of a [SheetCard]; [sub] is a smaller line under [text]. */
 @Composable
-private fun CardRow(
+internal fun CardRow(
     lead: @Composable () -> Unit,
     text: String,
     modifier: Modifier,
     color: Color = MaterialTheme.colorScheme.onSurface,
+    sub: String? = null,
     trail: @Composable () -> Unit = {}
 ) = Row(
-    modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+    modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = if (sub == null) 0.dp else 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp)
 ) {
     lead()
-    Text(text, Modifier.weight(1f), color = color, style = MaterialTheme.typography.bodyLarge)
+    Column(Modifier.weight(1f)) {
+        Text(text, color = color, style = MaterialTheme.typography.bodyLarge)
+        sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
     trail()
 }
 
 @Composable
-private fun CardDivider() = HorizontalDivider(Modifier.padding(start = 66.dp), color = MaterialTheme.colorScheme.outlineVariant)
+internal fun CardDivider() = HorizontalDivider(Modifier.padding(start = 66.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
 private fun Value(text: String) {

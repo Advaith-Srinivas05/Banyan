@@ -104,7 +104,7 @@ class PhoneMatchTest {
     }
 
     @Test
-    fun suggestsNewChangedAndRemovedEventsOnce() {
+    fun suggestsNewChangedAndRemovedEventsAndListsSettledOnes() {
         fun ev(key: String, title: String, day: Int) = SourceEvent(key, "cal:1", title, YearlyDay(5, day, null))
         val kept = ev("a", "Asha's birthday", 1)
         val moved = ev("b", "Ravi's birthday", 2)
@@ -120,8 +120,14 @@ class PhoneMatchTest {
         val now = listOf(kept, moved.copy(date = YearlyDay(5, 9, null)), fresh, ev("skipped", "Skip", 4), ev("deletedHere", "Moved", 5))
         val s = dateSuggestions(now, seen, setOf("d1", "d2", "d3", "d5"), setOf("cal:1"))
         assertEquals(
-            listOf(SuggestionKind.CHANGED to "b", SuggestionKind.NEW to "c", SuggestionKind.REMOVED to "gone"),
+            listOf(
+                SuggestionKind.CHANGED to "b",
+                SuggestionKind.NEW to "c",
+                SuggestionKind.NEW to "deletedHere",
+                SuggestionKind.REMOVED to "gone"
+            ),
             s.map { it.kind to (it.event?.key ?: it.seen!!.key) }
         )
+        assertEquals(listOf("a", "skipped"), settledEvents(now, seen, setOf("d1", "d2", "d3", "d5")).map { it.first.key })
     }
 }

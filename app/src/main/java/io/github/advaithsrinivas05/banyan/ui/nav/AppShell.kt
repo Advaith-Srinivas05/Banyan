@@ -272,7 +272,9 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     pick = PeoplePick.Find(findIn)
                 )
             }
-            entry<UpcomingRoute> { UpcomingScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
+            entry<UpcomingRoute> {
+                UpcomingScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }, onMatchDates = { open(DatesToMatchRoute) })
+            }
             entry<OverdueRoute> { OverdueScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<SettingsRoute>(metadata = tabFade) {
                 TabFrame { SettingsScreen(onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }

@@ -213,9 +213,19 @@ val Interaction.talked get() = type != InteractionType.NOTE && !(type == Interac
 @Entity(tableName = "import_skip")
 data class ImportSkip(@PrimaryKey val id: String)
 
-/** A calendar event or contact birthday already dealt with: matched to [dateId], or skipped when that is null. */
+/**
+ * A calendar event or contact birthday already dealt with: matched to [dateId], or skipped when that is null. A shared
+ * anniversary also has the second partner's copy in [partnerDateId].
+ */
 @Entity(tableName = "seen_event")
-data class SeenEventRow(@PrimaryKey val key: String, val source: String, val title: String, val fingerprint: String, val dateId: String?)
+data class SeenEventRow(
+    @PrimaryKey val key: String,
+    val source: String,
+    val title: String,
+    val fingerprint: String,
+    val dateId: String?,
+    val partnerDateId: String? = null
+)
 
 /**
  * Targets exactly one of [personId] or [tagId]; a person rule overrides tag rules. A person rule with a null

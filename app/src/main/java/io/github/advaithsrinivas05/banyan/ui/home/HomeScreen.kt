@@ -53,6 +53,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouch
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
@@ -121,8 +122,14 @@ fun dueFaces(k: KeepInTouch, now: Long): List<DueFace> = k.overdue(now + SOON_DA
 @HiltViewModel
 class HomeViewModel
 @Inject
-constructor(private val people: PersonRepository, sync: PhoneSync, keep: KeepInTouchRepository) : ViewModel() {
+constructor(
+    private val people: PersonRepository,
+    sync: PhoneSync,
+    keep: KeepInTouchRepository,
+    settings: AppSettings
+) : ViewModel() {
     val toMatch = sync.dateSuggestions
+    val dateSources = settings.dateSources
     val state =
         combine(people.people(), people.dates(), keep.state) { all, dates, k ->
             HomeState(
@@ -148,6 +155,7 @@ fun HomeScreen(
 ) {
     val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
     val toMatch by viewModel.toMatch.collectAsStateWithLifecycle()
+    val sources by viewModel.dateSources.collectAsStateWithLifecycle()
     var logging by remember { mutableStateOf<Person?>(null) }
     HomeContent(
         state,
@@ -159,7 +167,11 @@ fun HomeScreen(
         toMatch = toMatch.size,
         onMatchDates = onMatchDates
     ) {
-        if (toMatch.isNotEmpty() && state.anyDates) MatchDatesCard(toMatch, onMatchDates)
+        when {
+            !state.anyDates -> Unit
+            toMatch.isNotEmpty() -> MatchDatesCard(toMatch, onMatchDates)
+            sources.isNotEmpty() -> AllMatched(onMatchDates)
+        }
     }
     logging?.let { LogSheet(it, { logging = null }) }
 }
@@ -192,6 +204,19 @@ private fun MatchDatesCard(list: List<DateSuggestion>, onReview: () -> Unit) {
         }
     }
 }
+
+/** Once every calendar date is dealt with, a quiet way back to change them. */
+@Composable
+private fun AllMatched(onReview: () -> Unit) =
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "All calendar dates matched",
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        TextButton(onReview) { Text("Review") }
+    }
 
 /** Draws this [by] higher and gives the space back, so it overlaps whatever sits above it. */
 private fun Modifier.pullUp(by: Dp) = layout { measurable, constraints ->
