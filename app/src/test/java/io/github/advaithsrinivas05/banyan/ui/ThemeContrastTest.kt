@@ -53,6 +53,8 @@ class ThemeContrastTest {
         check("accent text on card", 4.5) { scheme.primary to scheme.surfaceContainerLow }
         check("error on card", 4.5) { scheme.error to scheme.surfaceContainerLow }
         check("selected text", 4.5) { scheme.onSecondaryContainer to scheme.secondaryContainer }
+        check("dates tile", 4.5) { scheme.onTertiaryContainer to scheme.tertiaryContainer }
+        check("dates tile on page", 1.15) { scheme.tertiaryContainer to scheme.background }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
@@ -61,6 +63,8 @@ class ThemeContrastTest {
         check("text on accent fill", 4.5) { contrast.onAccentFill to contrast.accentFill }
         check("brand text", 4.5) { brand.content to brand.container }
         check("brand muted", 3.0) { brand.muted to brand.container }
+        check("muted on sunken brand", 4.5) { brand.muted to brand.sunken }
+        check("accent on sunken brand", 4.5) { brand.accent to brand.sunken }
         check("initials on avatar", 3.0) { scheme.onSecondary to scheme.secondary }
         check("highlight on card", 3.0) { scheme.tertiary to scheme.surfaceContainerLow }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())

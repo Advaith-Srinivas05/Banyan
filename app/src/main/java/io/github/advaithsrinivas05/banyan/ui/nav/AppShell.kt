@@ -70,8 +70,7 @@ import io.github.advaithsrinivas05.banyan.ui.person.PersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.phone.CalendarsScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.DatesToMatchScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.PermissionsScreen
-import io.github.advaithsrinivas05.banyan.ui.settings.PermissionStatusScreen
-import io.github.advaithsrinivas05.banyan.ui.settings.ReminderOptionsScreen
+import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPageScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.touch.OverdueScreen
@@ -205,9 +204,12 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                 TabFrame {
                     HomeScreen(
                         onOpenPerson = { open(PersonRoute(it)) },
+                        onEditPerson = { open(EditPersonRoute(it)) },
+                        onAddPerson = { open(EditPersonRoute()) },
                         onSeeOverdue = { open(OverdueRoute) },
                         onSeeUpcoming = { open(UpcomingRoute) },
-                        onMatchDates = { open(DatesToMatchRoute) }
+                        onMatchDates = { open(DatesToMatchRoute) },
+                        onCalendars = { open(CalendarsRoute) }
                     )
                 }
             }
@@ -279,9 +281,8 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
             entry<SettingsRoute>(metadata = tabFade) {
                 TabFrame { SettingsScreen(onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
             }
-            entry<ReminderOptionsRoute> { ReminderOptionsScreen(onBack = back) }
+            entry<SettingsPageRoute> { SettingsPageScreen(it.page, onBack = back, onOpen = open) }
             entry<CalendarsRoute> { CalendarsScreen(onBack = back) }
-            entry<PermissionStatusRoute> { PermissionStatusScreen(onBack = back) }
             entry<DatesToMatchRoute> { DatesToMatchScreen(onBack = back) }
             entry<PersonRoute> { key ->
                 PersonScreen(

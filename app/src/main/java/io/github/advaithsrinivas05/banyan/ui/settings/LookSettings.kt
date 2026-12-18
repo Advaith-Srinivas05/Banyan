@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,13 +24,12 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -45,73 +43,109 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.advaithsrinivas05.banyan.data.ThemeColors
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
+import io.github.advaithsrinivas05.banyan.data.TreeLines
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
 import io.github.advaithsrinivas05.banyan.ui.theme.materialYouAvailable
 import io.github.advaithsrinivas05.banyan.ui.theme.paletteFor
 import io.github.advaithsrinivas05.banyan.ui.theme.pureBlack
 
-/** One sheet for the whole theme: the look on top, the colours below, each drawn as a small Home in that look. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Light or dark, the colours, each drawn as a small Home in that look, and the tree's lines. */
 @Composable
-internal fun ThemeSheet(
-    mode: ThemeMode,
-    colors: ThemeColors,
-    onMode: (ThemeMode) -> Unit,
-    onColors: (ThemeColors) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val systemDark = isSystemInDarkTheme()
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-            Text("Theme", Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                ThemeMode.entries.forEachIndexed { i, m ->
-                    SegmentedButton(
-                        selected = m == mode,
-                        onClick = { onMode(m) },
-                        shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
-                        // Icon over label: side by side, AMOLED doesn't fit a quarter of a phone.
-                        icon = {},
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                        label = {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(m.icon, null, Modifier.size(18.dp))
-                                Text(
-                                    m.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp)
-                                )
-                            }
-                        }
-                    )
-                }
-            }
+internal fun LookSettings(viewModel: SettingsViewModel) {
+    val mode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val colors by viewModel.themeColors.collectAsStateWithLifecycle()
+    val lines by viewModel.treeLines.collectAsStateWithLifecycle()
+    SettingsGroup("Light or dark") {
+        Column(Modifier.padding(12.dp)) {
+            ModePicker(mode, viewModel::setThemeMode)
             Text(
                 mode.detail,
-                Modifier.padding(top = 8.dp, bottom = 16.dp),
+                Modifier.padding(start = 4.dp, top = 8.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ThemeColors.entries.chunked(4).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { c ->
-                            val palette = paletteFor(c)
-                            val look = when {
-                                mode == ThemeMode.LIGHT || (mode == ThemeMode.SYSTEM && !systemDark) -> palette.light
-                                mode == ThemeMode.BLACK -> palette.dark.pureBlack()
-                                else -> palette.dark
-                            }
-                            ColourCard(c, look, c == colors, Modifier.weight(1f)) { onColors(c) }
-                        }
+        }
+    }
+    SettingsGroup("Colours") { ColourGrid(mode, colors, viewModel::setThemeColors) }
+    SettingsGroup("Tree lines") {
+        Row(Modifier.selectableGroup().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TreeLines.entries.forEach { l -> LinesCard(l, l == lines, Modifier.weight(1f)) { viewModel.setTreeLines(l) } }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ModePicker(mode: ThemeMode, onMode: (ThemeMode) -> Unit) = SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    ThemeMode.entries.forEachIndexed { i, m ->
+        SegmentedButton(
+            selected = m == mode,
+            onClick = { onMode(m) },
+            shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size),
+            // Icon over label: side by side, AMOLED doesn't fit a quarter of a phone.
+            icon = {},
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+            label = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(m.icon, null, Modifier.size(18.dp))
+                    Text(
+                        m.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp)
+                    )
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ColourGrid(mode: ThemeMode, colors: ThemeColors, onColors: (ThemeColors) -> Unit) {
+    val systemDark = isSystemInDarkTheme()
+    Column(Modifier.selectableGroup().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ThemeColors.entries.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { c ->
+                    val palette = paletteFor(c)
+                    val look = when {
+                        mode == ThemeMode.LIGHT || (mode == ThemeMode.SYSTEM && !systemDark) -> palette.light
+                        mode == ThemeMode.BLACK -> palette.dark.pureBlack()
+                        else -> palette.dark
                     }
+                    ColourCard(c, look, c == colors, Modifier.weight(1f)) { onColors(c) }
                 }
             }
         }
+    }
+}
+
+private val CurvedLinesIcon = strokeIcon("Curved", "M12 3v5c0 5-7 3-7 10M12 8c0 5 7 3 7 10")
+
+@Composable
+private fun LinesCard(lines: TreeLines, picked: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier
+            .clip(shape)
+            .background(scheme.surfaceContainerHigh)
+            .border(if (picked) 2.dp else 1.dp, if (picked) scheme.primary else scheme.outlineVariant, shape)
+            .selectable(picked, role = Role.RadioButton, onClick = onPick)
+            .padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(if (lines == TreeLines.CURVED) CurvedLinesIcon else TreeLinesIcon, null, Modifier.size(32.dp), tint = scheme.primary)
+        Text(
+            lines.label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Normal
+        )
     }
 }
 

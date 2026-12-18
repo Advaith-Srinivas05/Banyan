@@ -37,7 +37,7 @@ private val EspressoLight =
         onSecondaryContainer = Color(0xFF2A1B10),
         tertiary = Color(0xFF4F6B4A),
         onTertiary = Color(0xFFFFFFFF),
-        tertiaryContainer = Color(0xFFDFE7D8),
+        tertiaryContainer = Color(0xFFC3D0BC),
         onTertiaryContainer = Color(0xFF2F3F2C),
         error = Color(0xFFB4472F),
         background = Color(0xFFEFE3D6),
@@ -72,7 +72,7 @@ private val EspressoDark =
         onSecondaryContainer = Color(0xFFD3E2CB),
         tertiary = Color(0xFFB7CCAE),
         onTertiary = Color(0xFF22301F),
-        tertiaryContainer = Color(0xFF33402F),
+        tertiaryContainer = Color(0xFF263023),
         onTertiaryContainer = Color(0xFFD3E2CB),
         error = Color(0xFFFFB8A6),
         background = Color(0xFF4A382B),
@@ -102,7 +102,10 @@ data class BrandColors(
     val accent: Color,
     val onAccent: Color,
     val selected: Color = accent
-)
+) {
+    /** A panel set into the brand colour, such as the next date on Home's banner. */
+    val sunken get() = lerp(container, Color.Black, 0.2f)
+}
 
 private val LightBrand = BrandColors(Color(0xFF3E2A1C), Color(0xFFFFFFFF), Color(0xFFC2AB95), Color(0xFFF1D9BE), Color(0xFF2A1B10))
 private val DarkBrand =
@@ -220,7 +223,8 @@ private fun lightMode(
         onSecondaryContainer = Color(onSelected),
         tertiary = Color(positive),
         onTertiary = white,
-        tertiaryContainer = Color(positiveSoft),
+        // Set apart from the page, which the soft shade alone nearly matches.
+        tertiaryContainer = lerp(Color(positiveSoft), Color(positive), 0.2f),
         onTertiaryContainer = Color(onPositiveSoft),
         error = Color(error),
         background = Color(page),

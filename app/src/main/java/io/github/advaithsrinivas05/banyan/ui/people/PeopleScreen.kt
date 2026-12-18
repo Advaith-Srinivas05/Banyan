@@ -519,7 +519,7 @@ class PeopleActions(
     val onInParent: (Boolean) -> Unit = {}
 )
 
-private val NewPersonIcon = strokeIcon("New person", "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21c1-4 4-6 8-6c2 0 3.5.5 5 1.5M19 14v6M16 17h6")
+internal val NewPersonIcon = strokeIcon("New person", "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21c1-4 4-6 8-6c2 0 3.5.5 5 1.5M19 14v6M16 17h6")
 private val FilterIcon = strokeIcon("Filter", "M4 6h16M7 12h10M10 18h4")
 private val ContactsBookIcon = strokeIcon(
     "Contacts",

@@ -23,13 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /** One choice in a [PickSheet]; a disabled one is shown greyed out to explain why it can't be picked. */
-class PickOption<T>(
-    val value: T,
-    val label: String,
-    val detail: String? = null,
-    val enabled: Boolean = true,
-    val preview: (@Composable () -> Unit)? = null
-)
+class PickOption<T>(val value: T, val label: String, val detail: String? = null, val enabled: Boolean = true)
 
 /** A bottom sheet of radio choices; a tap picks and closes it. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,7 +52,6 @@ internal fun <T> PickSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        o.preview?.invoke()
                         Column(Modifier.weight(1f)) {
                             Text(o.label, style = MaterialTheme.typography.bodyLarge)
                             o.detail?.let {

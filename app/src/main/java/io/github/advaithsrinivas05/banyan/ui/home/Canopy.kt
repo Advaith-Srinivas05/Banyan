@@ -14,7 +14,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -55,6 +56,9 @@ import kotlin.math.roundToInt
 /** The art is drawn on a 390 wide, 340 tall board and scaled to the screen's width. */
 private const val BOARD_W = 390f
 private const val BOARD_H = 340f
+
+/** The banner's height on a screen [width] wide with [room] to fill: the whole board, or less on a short screen. */
+internal fun canopyHeight(width: Dp, room: Dp) = minOf(width * (BOARD_H / BOARD_W), room * 0.44f)
 
 /** How far the phone is tilted, each from -0.5 to 0.5. Up and down drifts back to how the phone is held. */
 private class Tilt {
@@ -129,9 +133,12 @@ private fun DrawScope.layer(scale: Float, left: Float, top: Float, depth: Float,
     scale(scale, scale, Offset.Zero)
 }, block)
 
-/** Home's banner: a banyan tree in the brand's colours, with the date and greeting over it. It shifts as the phone tilts. */
+/**
+ * Home's banner: a banyan tree in the brand's colours, with the date and greeting over it and [footer] along the
+ * bottom, clear of a card overlapping it by 24dp. It shifts as the phone tilts.
+ */
 @Composable
-internal fun CanopyHeader(today: LocalDate, greeting: String) {
+internal fun CanopyHeader(today: LocalDate, greeting: String, width: Dp, height: Dp, footer: @Composable () -> Unit) {
     val brand = LocalBrand.current
     val context = LocalContext.current
     val still = remember { animationsOff(context) }
@@ -142,45 +149,46 @@ internal fun CanopyHeader(today: LocalDate, greeting: String) {
     val art = listOf(lerp(c, brand.muted, 0.1f)) + listOf(0.22f, 0.36f, 0.5f, 0.68f).map { lerp(c, brand.accent, it) }
     val trunk = lerp(c, Color.Black, 0.35f)
     val roots = lerp(c, brand.muted, 0.3f)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val scale = maxWidth / BOARD_W
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = maxWidth * (BOARD_H / BOARD_W))
-                .clipToBounds()
-                .background(c)
-                .drawBehind {
-                    val s = size.width / BOARD_W
-                    layer(s, -25f, -10f, -6f, tilt) {
-                        oval(art[0], 300f, 300f, 260f, 90f)
-                        oval(art[0], 60f, 330f, 180f, 70f, 0.7f)
-                        listOf(Triple(380f, 70f, 2f), Triple(250f, 40f, 1.5f), Triple(420f, 150f, 1.5f))
-                            .forEach { (x, y, r) -> drawCircle(brand.accent, r, Offset(x, y)) }
-                    }
-                    layer(s, 35f, -10f, 10f, tilt) {
-                        withTransform({ rotate(sway, Offset(308f, 360f)) }) {
-                            drawPath(trunkPath, trunk)
-                            rootLines.forEach { (x, ys) -> drawLine(roots, Offset(x, ys.first), Offset(x, ys.second), 2.5f) }
-                            oval(art[1], 300f, 150f, 150f, 62f)
-                            oval(art[2], 230f, 130f, 80f, 48f)
-                            oval(art[2], 350f, 118f, 96f, 54f)
-                            oval(art[3], 292f, 96f, 70f, 42f)
-                        }
-                    }
-                    layer(s, -25f, -10f, 26f, tilt) {
-                        oval(art[3], 440f, 40f, 90f, 60f)
-                        oval(art[4], 410f, 10f, 60f, 40f)
-                        oval(trunk, 200f, 370f, 70f, 28f)
-                        listOf(Triple(230f, 210f, 3f), Triple(330f, 250f, 2.5f), Triple(400f, 200f, 2f)).forEachIndexed { i, (x, y, r) ->
-                            drawCircle(brand.accent, r, Offset(x, y), glows[i].value)
-                        }
+    val scale = width / BOARD_W
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = height)
+            .clipToBounds()
+            .background(c)
+            .drawBehind {
+                val s = size.width / BOARD_W
+                layer(s, -25f, -10f, -6f, tilt) {
+                    oval(art[0], 300f, 300f, 260f, 90f)
+                    oval(art[0], 60f, 330f, 180f, 70f, 0.7f)
+                    listOf(Triple(380f, 70f, 2f), Triple(250f, 40f, 1.5f), Triple(420f, 150f, 1.5f))
+                        .forEach { (x, y, r) -> drawCircle(brand.accent, r, Offset(x, y)) }
+                }
+                layer(s, 35f, -10f, 10f, tilt) {
+                    withTransform({ rotate(sway, Offset(308f, 360f)) }) {
+                        drawPath(trunkPath, trunk)
+                        rootLines.forEach { (x, ys) -> drawLine(roots, Offset(x, ys.first), Offset(x, ys.second), 2.5f) }
+                        oval(art[1], 300f, 150f, 150f, 62f)
+                        oval(art[2], 230f, 130f, 80f, 48f)
+                        oval(art[2], 350f, 118f, 96f, 54f)
+                        oval(art[3], 292f, 96f, 70f, 42f)
                     }
                 }
-                .statusBarsPadding()
-                .offset { IntOffset((tilt.x * -4 * scale.toPx()).roundToInt(), (tilt.y * -2.4f * scale.toPx()).roundToInt()) }
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 44.dp)
-        ) {
+                layer(s, -25f, -10f, 26f, tilt) {
+                    oval(art[3], 440f, 40f, 90f, 60f)
+                    oval(art[4], 410f, 10f, 60f, 40f)
+                    oval(trunk, 200f, 370f, 70f, 28f)
+                    listOf(Triple(230f, 210f, 3f), Triple(330f, 250f, 2.5f), Triple(400f, 200f, 2f)).forEachIndexed { i, (x, y, r) ->
+                        drawCircle(brand.accent, r, Offset(x, y), glows[i].value)
+                    }
+                }
+            }
+            .statusBarsPadding()
+            .offset { IntOffset((tilt.x * -4 * scale.toPx()).roundToInt(), (tilt.y * -2.4f * scale.toPx()).roundToInt()) }
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 36.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(Modifier.padding(horizontal = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BanyanLogo(28.dp, tile = brand.content, mark = c)
                 Text(
@@ -205,5 +213,6 @@ internal fun CanopyHeader(today: LocalDate, greeting: String) {
                 color = brand.content
             )
         }
+        footer()
     }
 }

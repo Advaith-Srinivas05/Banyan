@@ -5,6 +5,7 @@ import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
+import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPage
 import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute : NavKey
@@ -22,11 +23,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object OverdueRoute : NavKey
 
-@Serializable data object ReminderOptionsRoute : NavKey
-
-@Serializable data object PermissionStatusRoute : NavKey
-
-/** [tagId] is the group the import screen starts with. */
+@Serializable data class SettingsPageRoute(val page: SettingsPage) : NavKey
 
 @Serializable data object CalendarsRoute : NavKey
 

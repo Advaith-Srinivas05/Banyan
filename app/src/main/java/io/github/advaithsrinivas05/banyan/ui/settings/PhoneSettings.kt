@@ -140,7 +140,7 @@ private fun PermissionSwitch(title: String, detail: String, icon: ImageVector, p
 
 /** Settings for everything Banyan reads from the phone, and deleting what it read. */
 @Composable
-fun PhoneCard(
+internal fun PhoneSettings(
     onCalendars: () -> Unit,
     onDatesToMatch: () -> Unit,
     onRead: (ReadResult) -> Unit,
@@ -171,7 +171,7 @@ fun PhoneCard(
         onPauseOrDispose {}
     }
 
-    SettingsGroup("Phone") {
+    SettingsGroup("Contacts") {
         PermissionSwitch("Phone contacts", "Keeps linked people up to date", ContactIcon, Manifest.permission.READ_CONTACTS, contacts) {
             viewModel.setContacts(it)
         }
@@ -180,14 +180,8 @@ fun PhoneCard(
                 if (accounts.isEmpty()) askWrite() else pickAccount = true
             }
         }
-        if (viewModel.logsAvailable) {
-            PermissionSwitch("Read call log", "Calls show up in Activity", Icons.Default.Call, Manifest.permission.READ_CALL_LOG, calls) {
-                viewModel.setReading(calls = true, on = it, onRead = onRead)
-            }
-            PermissionSwitch("Read texts", "Who and when, never what was said", TextIcon, Manifest.permission.READ_SMS, texts) {
-                viewModel.setReading(calls = false, on = it, onRead = onRead)
-            }
-        }
+    }
+    SettingsGroup("Calendars") {
         ClickRow("Sync dates from calendars", calendarNames ?: "Off", CalendarIcon, onClick = onCalendars)
         if (sources.isNotEmpty()) {
             ClickRow(
@@ -198,15 +192,27 @@ fun PhoneCard(
             )
         }
     }
-    if (imported > 0) {
-        SettingsGroup("Your data") {
-            ClickRow(
-                "Delete calls and texts read from the phone",
-                "${count(imported, "entry", "entries")}. Ones you logged yourself stay.",
-                TrashIcon
-            ) {
-                deleting = imported
-                confirmDelete = true
+    if (viewModel.logsAvailable || imported > 0) {
+        SettingsGroup("Calls and texts") {
+            if (viewModel.logsAvailable) {
+                PermissionSwitch(
+                    "Read call log",
+                    "Calls show up in Activity",
+                    Icons.Default.Call,
+                    Manifest.permission.READ_CALL_LOG,
+                    calls
+                ) {
+                    viewModel.setReading(calls = true, on = it, onRead = onRead)
+                }
+                PermissionSwitch("Read texts", "Who and when, never the words", TextIcon, Manifest.permission.READ_SMS, texts) {
+                    viewModel.setReading(calls = false, on = it, onRead = onRead)
+                }
+            }
+            if (imported > 0) {
+                ClickRow("Delete what was read", "${count(imported, "entry", "entries")}. Ones you logged stay.", TrashIcon) {
+                    deleting = imported
+                    confirmDelete = true
+                }
             }
         }
     }

@@ -2,38 +2,36 @@ package io.github.advaithsrinivas05.banyan.ui.settings
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import android.text.format.DateFormat
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,10 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.advaithsrinivas05.banyan.data.AppSettings
@@ -56,31 +53,30 @@ import io.github.advaithsrinivas05.banyan.domain.REMINDER_CHOICES
 import io.github.advaithsrinivas05.banyan.domain.offsetsLabel
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
-import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
-import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-private enum class Dialog { OFFSETS, TIME, STYLE, ALARMS }
+private enum class Dialog { TIME, ALARMS }
 
 private fun notificationsAllowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 /**
- * Date and keep-in-touch reminders. Turning either on asks for notifications, then (Android 12 and later) for exact
- * alarms; the switch only turns on once both are allowed.
+ * Date and keep-in-touch reminders, when they go out and how they look. Turning either on asks for notifications, then
+ * (Android 12 and later) for exact alarms; the switch only turns on once both are allowed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RemindersCard(viewModel: SettingsViewModel, onOptions: () -> Unit) {
+internal fun ReminderSettings(viewModel: SettingsViewModel, message: (String) -> Unit) {
     val context = LocalContext.current
     val dates by viewModel.dates.collectAsStateWithLifecycle()
     val keep by viewModel.keepInTouch.collectAsStateWithLifecycle()
     val offsets by viewModel.offsets.collectAsStateWithLifecycle()
     val time by viewModel.time.collectAsStateWithLifecycle()
     val style by viewModel.style.collectAsStateWithLifecycle()
+    val rememberDeceased by viewModel.rememberDeceased.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<Dialog?>(null) }
     // The switch being turned on while permissions are asked for.
     var pending by remember { mutableStateOf<(AppSettings.() -> Unit)?>(null) }
@@ -89,7 +85,6 @@ internal fun RemindersCard(viewModel: SettingsViewModel, onOptions: () -> Unit) 
         canAlarm = Reminders.canSchedule(context)
         onPauseOrDispose {}
     }
-    val toast = { text: String -> Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
     val finish = {
         val p = pending
         pending = null
@@ -97,18 +92,16 @@ internal fun RemindersCard(viewModel: SettingsViewModel, onOptions: () -> Unit) 
         if (canAlarm) {
             viewModel.change(p ?: {})
         } else if (p != null) {
-            toast("Reminders need the Alarms & reminders permission.")
+            message("Reminders need the Alarms & reminders permission.")
         }
     }
     val alarmPage = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { finish() }
-    val askAlarms = {
-        alarmPage.launch(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
-    }
+    val askAlarms = { alarmPage.launch(alarmSettings(context)) }
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         when {
             !granted -> {
                 pending = null
-                toast("Allow notifications in system settings to get reminders.")
+                message("Allow notifications in system settings to get reminders.")
             }
             Reminders.canSchedule(context) -> finish()
             else -> dialog = Dialog.ALARMS
@@ -127,19 +120,51 @@ internal fun RemindersCard(viewModel: SettingsViewModel, onOptions: () -> Unit) 
         }
     }
 
-    SettingsGroup("Reminders") {
-        if ((dates || keep) && !canAlarm) {
+    if ((dates || keep) && !canAlarm) {
+        Spacer(Modifier.height(16.dp))
+        SettingsGroup(null) {
             ClickRow("Reminders paused", "Allow alarms and reminders so they can go out", BellOffIcon, warn = true) { askAlarms() }
         }
-        SwitchRow(
-            "Birthdays and anniversaries",
-            if (dates) offsetsLabel(offsets) else "Notifications for dates coming up",
-            dates,
-            CalendarIcon
-        ) { switch(it) { v -> setDateReminders(v) } }
+    }
+    SettingsGroup("Dates") {
+        SwitchRow("Birthdays and anniversaries", "Notifications for dates coming up", dates, CalendarIcon) {
+            switch(it) { v -> setDateReminders(v) }
+        }
+        if (dates) {
+            OffsetChips(offsets) { picked ->
+                if (picked.isEmpty()) {
+                    message("Keep at least one, or turn the switch off")
+                } else {
+                    viewModel.change { setReminderOffsets(picked) }
+                }
+            }
+            SwitchRow("People who have passed away", "Remind me of their birthdays too", rememberDeceased) {
+                viewModel.change { setRememberDeceased(it) }
+            }
+        }
+    }
+    SettingsGroup("Catching up") {
         SwitchRow("Keep in touch", "When it's time to catch up", keep, ClockIcon) { switch(it) { v -> setKeepInTouchReminders(v) } }
-        if (dates || keep) {
-            ClickRow("Time and style", "${timeLabel(time)}, ${style.label.lowercase()}", BellIcon, onClick = onOptions)
+    }
+    if (dates || keep) {
+        SettingsGroup("All reminders") {
+            ClickRow("Time", null, BellIcon, trailing = {
+                Text(
+                    timeLabel(time),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }) { dialog = Dialog.TIME }
+            Column(Modifier.selectableGroup()) {
+                NotifyStyle.entries.forEach { s ->
+                    SettingRow(
+                        s.label,
+                        s.detail,
+                        modifier = Modifier.selectable(s == style, role = Role.RadioButton) { viewModel.change { setNotifyStyle(s) } }
+                    ) { RadioButton(s == style, null) }
+                }
+            }
         }
     }
 
@@ -165,68 +190,6 @@ internal fun RemindersCard(viewModel: SettingsViewModel, onOptions: () -> Unit) 
                 }) { Text("Cancel") }
             }
         )
-        else -> Unit
-    }
-}
-
-private fun timeLabel(minutes: Int) = LocalTime.of(minutes / 60, minutes % 60).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-
-/** When reminders go out, how they look, and the date-reminder details: kept off the main page to keep it short. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ReminderOptionsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
-    val context = LocalContext.current
-    val dates by viewModel.dates.collectAsStateWithLifecycle()
-    val offsets by viewModel.offsets.collectAsStateWithLifecycle()
-    val rememberDeceased by viewModel.rememberDeceased.collectAsStateWithLifecycle()
-    val time by viewModel.time.collectAsStateWithLifecycle()
-    val style by viewModel.style.collectAsStateWithLifecycle()
-    var dialog by remember { mutableStateOf<Dialog?>(null) }
-    Scaffold(
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text("Time and style") },
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                    colors = pageTopAppBarColors()
-                )
-                BarEdge()
-            }
-        }
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            SettingsGroup("All reminders") {
-                ClickRow("Time", timeLabel(time), ClockIcon) { dialog = Dialog.TIME }
-                ClickRow("Style", style.label + ". " + style.detail, BellIcon) { dialog = Dialog.STYLE }
-            }
-            if (dates) {
-                SettingsGroup("Birthdays and anniversaries") {
-                    ClickRow("Remind me", offsetsLabel(offsets), CalendarIcon) { dialog = Dialog.OFFSETS }
-                    SwitchRow("Remember people who have passed away", "Remind me of their birthdays too", rememberDeceased) {
-                        viewModel.change { setRememberDeceased(it) }
-                    }
-                }
-            }
-        }
-    }
-
-    val close = { dialog = null }
-    when (dialog) {
-        Dialog.OFFSETS -> {
-            var picked by remember { mutableStateOf(offsets) }
-            AlertDialog(
-                onDismissRequest = close,
-                title = { Text("Remind me") },
-                text = { OffsetChecks(picked) { picked = it } },
-                confirmButton = {
-                    TextButton({
-                        viewModel.change { setReminderOffsets(picked) }
-                        close()
-                    }, enabled = picked.isNotEmpty()) { Text("Save") }
-                },
-                dismissButton = { TextButton(close) { Text("Cancel") } }
-            )
-        }
         Dialog.TIME -> {
             val state = rememberTimePickerState(time / 60, time % 60, DateFormat.is24HourFormat(context))
             AlertDialog(
@@ -242,38 +205,24 @@ fun ReminderOptionsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = hil
                 dismissButton = { TextButton(close) { Text("Cancel") } }
             )
         }
-        Dialog.STYLE -> AlertDialog(
-            onDismissRequest = close,
-            title = { Text("Notification style") },
-            text = {
-                Column(Modifier.selectableGroup()) {
-                    NotifyStyle.entries.forEach { s ->
-                        Row(
-                            Modifier.fillMaxWidth().selectable(s == style, role = Role.RadioButton) {
-                                viewModel.change { setNotifyStyle(s) }
-                                close()
-                            }.padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(s == style, null)
-                            Column(Modifier.padding(start = 16.dp)) {
-                                Text(s.label)
-                                Text(
-                                    s.detail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(close) { Text("Cancel") } }
-        )
-        else -> Unit
+        null -> Unit
     }
 }
+
+internal fun timeLabel(minutes: Int): String =
+    LocalTime.of(minutes / 60, minutes % 60).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+
+/** The reminder choices as chips, lined up under their switch's words. */
+@Composable
+private fun OffsetChips(picked: Set<Int>, onChange: (Set<Int>) -> Unit) =
+    FlowRow(Modifier.padding(start = 54.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        REMINDER_CHOICES.forEach { n ->
+            val on = n in picked
+            val tick: (@Composable () -> Unit)? =
+                if (on) ({ Icon(Icons.Default.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null
+            FilterChip(on, { onChange(if (on) picked - n else picked + n) }, { Text(offsetsLabel(setOf(n))) }, leadingIcon = tick)
+        }
+    }
 
 /** A tick per reminder choice: on the day, 1, 3, 7 and 14 days before. */
 @Composable
