@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -38,12 +40,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,7 +54,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -74,8 +75,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -115,6 +114,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.ComingLater
 import io.github.advaithsrinivas05.banyan.ui.common.ContactAvatar
 import io.github.advaithsrinivas05.banyan.ui.common.FloatingBar
 import io.github.advaithsrinivas05.banyan.ui.common.LocalBarHidden
+import io.github.advaithsrinivas05.banyan.ui.common.PeopleSearchField
 import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
@@ -123,6 +123,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
+import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -152,7 +153,8 @@ data class PeopleState(
     val loaded: Boolean = false,
     val selected: Set<String> = emptySet(),
     val allSelected: Boolean = false,
-    val selectMode: Boolean = false
+    val selectMode: Boolean = false,
+    val locked: Set<String> = emptySet()
 ) {
     val selecting get() = selectMode || selected.isNotEmpty()
     val count get() = list.sections.sumOf { it.entries.size }
@@ -160,7 +162,33 @@ data class PeopleState(
     val filtered get() = filters > 0
 }
 
-private data class Filters(val query: String, val searching: Boolean, val tag: String?, val phone: Boolean, val banyanOnly: Boolean)
+/** [except] is left out of the list; members of [group] show ticked and locked. */
+private data class Filters(
+    val query: String = "",
+    val searching: Boolean = false,
+    val tag: String? = null,
+    val phone: Boolean = true,
+    val banyanOnly: Boolean = false,
+    val except: String? = null,
+    val group: String? = null,
+    // Only these people, when set: the tree's search lists who is on the tree.
+    val only: Set<String>? = null
+)
+
+/** What the list is open for, when it isn't the People tab. */
+sealed interface PeoplePick {
+    /** The tree's search: the people on the tree, [onTree] (everyone in Banyan when not known), to glide to. */
+    data class Find(val onTree: Set<String>?) : PeoplePick
+
+    /**
+     * One person or phone contact, leaving out [except]; [title] heads the page. With [banyanOnly], Banyan people
+     * only and no adding someone new.
+     */
+    data class One(val title: String, val except: String? = null, val banyanOnly: Boolean = false) : PeoplePick
+
+    /** People to add to group [tagId]; its members show ticked and can't be unticked. */
+    data class Group(val tagId: String) : PeoplePick
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -176,7 +204,7 @@ constructor(
     // select mode, which stays on with nobody picked until it's cancelled.
     private val picked = MutableStateFlow<Map<String, Entry>?>(null)
 
-    private val filters = MutableStateFlow(Filters("", searching = false, tag = null, phone = true, banyanOnly = false))
+    private val filters = MutableStateFlow(Filters())
 
     private val results = filters.map { it.query to it.tag }.distinctUntilChanged().flatMapLatest { (q, t) -> people.search(q, t) }
 
@@ -203,23 +231,32 @@ constructor(
             val on = sync.contactsOn()
             val phone = f.phone && f.tag == null && !f.banyanOnly
             val shown = if (phone) searchContacts(contacts, if (f.searching) f.query else "") else emptyList()
-            val list = peopleList(found, shown, linked, looks, f.searching, phone)
-            val all = pickable(list).map { it.key }
+            val rows = found.filter { r -> r.person.id != f.except && f.only?.contains(r.person.id) != false }
+            val list = peopleList(rows, shown, linked, looks, f.searching, phone)
+            val locked = if (f.group ==
+                null
+            ) {
+                emptySet()
+            } else {
+                rows.filter { r -> r.tags.any { it.id == f.group } }.mapTo(HashSet()) { it.person.id }
+            }
+            val all = pickable(list).map { it.key } - locked
             PeopleState(
                 f.query,
                 f.searching,
                 f.tag,
                 f.phone,
                 tags,
-                me,
+                me?.takeIf { it.id != f.except && f.only?.contains(it.id) != false },
                 list,
                 on,
                 loaded = true,
                 selected = sel?.keys.orEmpty(),
                 allSelected = all.isNotEmpty() && sel.orEmpty().keys.containsAll(all),
-                selectMode = sel != null
+                selectMode = sel != null,
+                locked = locked
             ).also {
-                if (f == Filters("", searching = false, tag = null, phone = true, banyanOnly = false) && sel == null) lastTab = it
+                if (f == Filters() && sel == null) lastTab = it
             }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeopleState())
 
@@ -233,8 +270,23 @@ constructor(
 
     fun search(on: Boolean) = filters.update { it.copy(searching = on, query = "") }
 
-    /** Search over Banyan people only, for picking someone to jump to on the tree. */
-    fun pickOnly() = filters.update { it.copy(searching = true, banyanOnly = true) }
+    /** Starts a fresh list of Banyan people, only [only] when given, for picking someone to jump to on the tree. */
+    fun pickFrom(only: Set<String>?) {
+        filters.value = Filters(banyanOnly = true, only = only)
+        picked.value = null
+    }
+
+    /** Starts a fresh list for picking one person, leaving out [except]; Banyan people only with [banyanOnly]. */
+    fun pickOne(except: String?, banyanOnly: Boolean = false) {
+        filters.value = Filters(except = except, banyanOnly = banyanOnly)
+        picked.value = null
+    }
+
+    /** Opens select mode for adding people to group [tagId]. */
+    fun pickFor(tagId: String) {
+        filters.update { it.copy(group = tagId) }
+        picked.update { it ?: emptyMap() }
+    }
 
     fun toggleTag(id: String) = filters.update { it.copy(tag = if (it.tag == id) null else id) }
 
@@ -249,7 +301,7 @@ constructor(
 
     /** Picks everyone shown, or nobody when everyone shown is already picked. */
     fun toggleAll() {
-        val shown = pickable(state.value.list)
+        val shown = pickable(state.value.list).filter { it.key !in state.value.locked }
         picked.update {
             val sel = it.orEmpty()
             if (shown.all { e -> e.key in sel }) sel - shown.map { e -> e.key }.toSet() else sel + shown.associateBy { e -> e.key }
@@ -265,8 +317,8 @@ constructor(
         viewModelScope.launch { tagDao.upsert(tag) }
     }
 
-    /** Adds everyone picked to [groups]; phone contacts are saved into Banyan first. */
-    fun addPickedTo(groups: Set<String>) = act { all ->
+    /** Adds everyone picked to [groups], then calls [onDone]; phone contacts are saved into Banyan first. */
+    fun addPickedTo(groups: Set<String>, onDone: () -> Unit = {}) = act(onDone) { all ->
         val ids = all.mapNotNull { e ->
             when (e) {
                 is Entry.Banyan -> e.row.person.id
@@ -303,25 +355,37 @@ constructor(
         }
     }
 
-    private fun act(block: suspend (Collection<Entry>) -> Unit) {
+    private fun act(onDone: () -> Unit = {}, block: suspend (Collection<Entry>) -> Unit) {
         val all = picked.value.orEmpty().values
         picked.value = null
-        viewModelScope.launch { block(all) }
+        viewModelScope.launch {
+            block(all)
+            onDone()
+        }
     }
 }
 
-/** The People tab, or full-screen search for picking someone on the tree when [onBack] is set. */
+/** The People tab, or the same list opened to [pick] from, which [onBack] closes. [onPick] gets the one picked. */
 @Composable
 fun PeopleScreen(
     onOpen: (String) -> Unit,
     onAdd: (tagId: String?) -> Unit,
-    onBack: (() -> Unit)? = null,
+    onBack: () -> Unit = {},
+    pick: PeoplePick? = null,
+    onPick: (Entry) -> Unit = {},
     viewModel: PeopleViewModel = hiltViewModel()
 ) {
-    if (onBack != null) LaunchedEffect(Unit) { viewModel.pickOnly() }
+    LaunchedEffect(Unit) {
+        when (pick) {
+            is PeoplePick.Find -> viewModel.pickFrom(pick.onTree)
+            is PeoplePick.One -> viewModel.pickOne(pick.except, pick.banyanOnly)
+            is PeoplePick.Group -> viewModel.pickFor(pick.tagId)
+            null -> Unit
+        }
+    }
     val live by viewModel.state.collectAsStateWithLifecycle()
     // The tab opens on its last list while this visit's loads, so it fades in filled instead of filling mid-fade.
-    val state = if (!live.loaded && onBack == null) PeopleViewModel.lastTab ?: live else live
+    val state = if (!live.loaded && pick == null) PeopleViewModel.lastTab ?: live else live
     val askContacts = rememberPermissionAsk(Manifest.permission.READ_CONTACTS) { if (it) viewModel.contactsAllowed() }
     var filtering by remember { mutableStateOf(false) }
     var grouping by remember { mutableStateOf(false) }
@@ -340,26 +404,29 @@ fun PeopleScreen(
             action()
         }
     }
-    val bar = LocalBarHidden.current
-    LaunchedEffect(state.selecting) { bar.value = state.selecting }
-    DisposableEffect(Unit) { onDispose { bar.value = false } }
+    if (pick == null) {
+        val bar = LocalBarHidden.current
+        LaunchedEffect(state.selecting) { bar.value = state.selecting }
+        DisposableEffect(Unit) { onDispose { bar.value = false } }
+    }
     PeopleContent(
         state,
         PeopleActions(
             onQuery = viewModel::setQuery,
-            onSearch = { if (onBack != null && !it) onBack() else viewModel.search(it) },
+            onSearch = viewModel::search,
             onOpen = onOpen,
             onAdd = { onAdd(state.tagFilter) },
             onFilter = { filtering = true },
             onAskContacts = askContacts,
-            onSelect = viewModel::toggle,
+            onSelect = if (pick is PeoplePick.One) onPick else viewModel::toggle,
             onSelectAll = viewModel::toggleAll,
-            onClearSelection = viewModel::clearSelection,
-            onGroupPicked = { grouping = true },
+            onClearSelection = if (pick is PeoplePick.Group) onBack else viewModel::clearSelection,
+            onGroupPicked = if (pick is PeoplePick.Group) ({ viewModel.addPickedTo(setOf(pick.tagId), onBack) }) else ({ grouping = true }),
             onStarPicked = { onPhone(viewModel::starPicked) },
-            onDeletePicked = { deleting = true }
+            onDeletePicked = { deleting = true },
+            onBack = onBack
         ),
-        pick = onBack != null
+        pick = pick
     )
     if (filtering) FilterSheet(state, viewModel::toggleTag, viewModel::showPhone) { filtering = false }
     if (grouping) {
@@ -398,7 +465,8 @@ class PeopleActions(
     val onClearSelection: () -> Unit = {},
     val onGroupPicked: () -> Unit = {},
     val onStarPicked: () -> Unit = {},
-    val onDeletePicked: () -> Unit = {}
+    val onDeletePicked: () -> Unit = {},
+    val onBack: () -> Unit = {}
 )
 
 private val NewPersonIcon = strokeIcon("New person", "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21c1-4 4-6 8-6c2 0 3.5.5 5 1.5M19 14v6M16 17h6")
@@ -441,7 +509,7 @@ private sealed interface Block {
     }
 }
 
-private fun blocks(state: PeopleState, pick: Boolean) = buildList {
+private fun blocks(state: PeopleState, pick: PeoplePick?) = buildList {
     if (!state.searching) add(Block.Header)
     if (!state.searching) state.me?.let { add(Block.You(it)) }
     fun section(letter: String, entries: List<Entry>) {
@@ -454,15 +522,19 @@ private fun blocks(state: PeopleState, pick: Boolean) = buildList {
     if (state.loaded && state.count == 0 && state.list.favourites.isEmpty()) {
         add(Block.Empty(if (state.searching || state.filtered) "No matches." else "No one here yet. Tap + to add someone."))
     }
-    if (state.loaded && !state.contactsOn && !pick && !state.searching) add(Block.ContactsOff)
+    if (state.loaded && !state.contactsOn && pick !is PeoplePick.Find && !state.searching) add(Block.ContactsOff)
 }
 
 @Composable
-fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = false) {
+fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? = null) {
     val list = rememberLazyListState()
     val blocks = blocks(state, pick)
     val scope = rememberCoroutineScope()
-    val selecting = state.selecting && !pick
+    // Adding to a group is select mode throughout, even for the moment between adding and leaving.
+    val selecting = state.selecting && pick !is PeoplePick.Find || pick is PeoplePick.Group
+    val group = (pick as? PeoplePick.Group)?.let { g -> state.tags.firstOrNull { it.id == g.tagId }?.name.orEmpty() }
+    // The tree's search and a Banyan-only pick choose among people who exist, so there's nobody to add.
+    val canAdd = pick == null || pick is PeoplePick.One && !pick.banyanOnly
     BackHandler(selecting && !state.searching) { actions.onClearSelection() }
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
@@ -470,14 +542,33 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = if (selecting) 104.dp else 24.dp)) {
                 items(blocks, key = { it.key }) { b ->
                     when (b) {
-                        Block.Header -> if (selecting) {
-                            SelectHeader(state, actions)
-                        } else {
-                            TabTitle("People") { Icons(state.filters, actions) }
+                        Block.Header -> when {
+                            selecting -> SelectHeader(state, actions, group?.let { "Add to $it" } ?: "Select people")
+                            pick is PeoplePick.One -> PickTitle(pick.title, actions) { Icons(state.filters, actions, canAdd) }
+                            pick is PeoplePick.Find -> PickTitle("Find in tree", actions) { Icons(state.filters, actions, canAdd) }
+                            else -> TabTitle("People") { Icons(state.filters, actions) }
                         }
-                        is Block.You -> YouCard(b.me, enabled = !selecting) { actions.onOpen(b.me.id) }
+                        is Block.You -> YouCard(b.me, enabled = !selecting) {
+                            if (pick is PeoplePick.One) {
+                                actions.onSelect(
+                                    Entry.Banyan(PersonRow(b.me, emptyList()))
+                                )
+                            } else {
+                                actions.onOpen(b.me.id)
+                            }
+                        }
                         is Block.Letter -> LetterLabel(b.letter)
-                        is Block.Item -> PersonRow(b, actions, b.entry.key in state.selected, selecting, pick)
+                        is Block.Item -> {
+                            val locked = b.entry.key in state.locked
+                            PersonRow(
+                                b,
+                                actions,
+                                b.entry.key in state.selected || locked,
+                                selecting || pick is PeoplePick.One,
+                                pick != null,
+                                locked
+                            )
+                        }
                         Block.ContactsOff -> ContactsOffRow(actions.onAskContacts)
                         is Block.Empty -> ComingLater(b.text)
                     }
@@ -492,10 +583,14 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
                 }
             }
             AnimatedVisibility(show, Modifier.align(Alignment.TopEnd).padding(8.dp), enter = fadeIn(), exit = fadeOut()) {
-                FloatingPill { if (selecting) SelectIcons(state.filters, actions) else Icons(state.filters, actions) }
+                FloatingPill { if (selecting) SelectIcons(state.filters, actions) else Icons(state.filters, actions, canAdd) }
             }
         }
-        if (selecting) PickedBar(actions, state.selected.isNotEmpty(), Modifier.align(Alignment.BottomCenter))
+        if (group != null) {
+            AddBar(state.selected.size, actions.onGroupPicked, Modifier.align(Alignment.BottomCenter))
+        } else if (selecting) {
+            PickedBar(actions, state.selected.isNotEmpty(), Modifier.align(Alignment.BottomCenter))
+        }
         val letters = blocks.mapIndexedNotNull { i, b -> (b as? Block.Letter)?.let { it.letter to i } }.toMap()
         if (!state.searching && state.count >= 30) {
             LetterStrip(letters.keys, Modifier.align(Alignment.CenterEnd)) { l ->
@@ -506,8 +601,8 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: Boolean = fa
 }
 
 @Composable
-private fun Icons(filters: Int, actions: PeopleActions) {
-    IconButton(actions.onAdd) { Icon(NewPersonIcon, "Add person") }
+private fun Icons(filters: Int, actions: PeopleActions, add: Boolean = true) {
+    if (add) IconButton(actions.onAdd) { Icon(NewPersonIcon, "Add person") }
     IconButton({ actions.onSearch(true) }) { Icon(Icons.Default.Search, "Search people") }
     FilterButton(filters, actions.onFilter)
 }
@@ -527,16 +622,44 @@ private fun FilterButton(filters: Int, onClick: () -> Unit) = IconButton(onClick
     }
 }
 
-/** The select-mode header: an "All" circle, the count, then Cancel, search and filter. */
+/** A picking page's header: back, [title], then [icons]. */
 @Composable
-private fun SelectHeader(state: PeopleState, actions: PeopleActions) {
+private fun PickTitle(title: String, actions: PeopleActions, icons: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(actions.onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        Text(
+            title,
+            Modifier.weight(1f).padding(start = 4.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        icons()
+    }
+}
+
+/** Adding to a group: one button for everyone picked. */
+@Composable
+private fun AddBar(count: Int, onAdd: () -> Unit, modifier: Modifier) {
+    Button(
+        onAdd,
+        modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(52.dp),
+        enabled = count > 0,
+        colors = accentButtonColors()
+    ) { Text(if (count == 1) "Add 1 person" else "Add $count people") }
+}
+
+/** The select-mode header: an "All" circle, the count (or [title] before anyone is picked), then Cancel, search and filter. */
+@Composable
+private fun SelectHeader(state: PeopleState, actions: PeopleActions, title: String) {
     Row(
         Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AllCircle(state.allSelected, "All", actions.onSelectAll)
         Text(
-            if (state.selected.isEmpty()) "Select people" else "${state.selected.size} selected",
+            if (state.selected.isEmpty()) title else "${state.selected.size} selected",
             Modifier.weight(1f).padding(start = 8.dp),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
@@ -598,21 +721,10 @@ private fun PickedBar(actions: PeopleActions, any: Boolean, modifier: Modifier) 
 
 @Composable
 private fun SearchField(query: String, actions: PeopleActions) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
     BackHandler { actions.onSearch(false) }
     Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton({ actions.onSearch(false) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-        OutlinedTextField(
-            query,
-            actions.onQuery,
-            Modifier.weight(1f).focusRequester(focus),
-            placeholder = { Text("Search people", maxLines = 1) },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton({ actions.onQuery("") }) { Icon(Icons.Default.Clear, "Clear search") } },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp)
-        )
+        PeopleSearchField(query, actions.onQuery, Modifier.weight(1f), focus = true)
     }
 }
 
@@ -655,13 +767,13 @@ private fun LetterLabel(letter: String) = Text(
 )
 
 @Composable
-private fun PersonRow(block: Block.Item, actions: PeopleActions, on: Boolean, selecting: Boolean, pick: Boolean) {
+private fun PersonRow(block: Block.Item, actions: PeopleActions, on: Boolean, selecting: Boolean, pick: Boolean, locked: Boolean) {
     val e = block.entry
     val tap = { if (selecting) actions.onSelect(e) else actions.onOpen(e.key) }
     val hold = if (pick) null else ({ actions.onSelect(e) })
     Box(Modifier.padding(start = 16.dp, end = 28.dp).cardSlice(block.first, block.last)) {
         when (e) {
-            is Entry.Banyan -> PersonListItem(e.row, on, hold, tap)
+            is Entry.Banyan -> PersonListItem(e.row, on, hold, tap, enabled = !locked)
             is Entry.Phone -> PhoneRow(e, on, hold, tap)
         }
     }
@@ -820,15 +932,21 @@ private fun FilterSheet(state: PeopleState, onTag: (String) -> Unit, onPhone: (B
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Modifier.pickRow(selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit) = fillMaxWidth()
+private fun Modifier.pickRow(selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit, enabled: Boolean = true) = fillMaxWidth()
     .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-    .combinedClickable(onLongClick = onLongClick, onClick = onClick)
+    .combinedClickable(enabled, onLongClick = onLongClick, onClick = onClick)
 
+/** [enabled] is false for someone already in the group being added to: shown ticked and faded. */
 @Composable
-private fun PersonListItem(row: PersonRow, selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit) {
+private fun PersonListItem(row: PersonRow, selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit, enabled: Boolean = true) {
     val p = row.person
     Row(
-        Modifier.pickRow(selected, onLongClick, onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.pickRow(
+            selected,
+            onLongClick,
+            onClick,
+            enabled
+        ).alpha(if (enabled) 1f else 0.5f).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {

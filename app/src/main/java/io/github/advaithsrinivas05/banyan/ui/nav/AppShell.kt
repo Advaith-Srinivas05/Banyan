@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -57,13 +58,12 @@ import io.github.advaithsrinivas05.banyan.ui.common.LocalBarHidden
 import io.github.advaithsrinivas05.banyan.ui.common.TabBar
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonScreen
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
-import io.github.advaithsrinivas05.banyan.ui.groups.AddMembersScreen
-import io.github.advaithsrinivas05.banyan.ui.groups.AddMembersViewModel
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupScreen
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupViewModel
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupsScreen
 import io.github.advaithsrinivas05.banyan.ui.home.HomeScreen
 import io.github.advaithsrinivas05.banyan.ui.home.UpcomingScreen
+import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonViewModel
@@ -155,6 +155,8 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     val open: (NavKey) -> Unit = { backStack.add(it) }
     // Someone picked in the Tree tab's search, for the tree to jump to.
     var jump by rememberSaveable { mutableStateOf<String?>(null) }
+    // Who is on the tree, for its search to list. Not saved: after the app is killed, the search lists everyone.
+    var findIn by remember { mutableStateOf<Set<String>?>(null) }
     // Someone just added from the tree, for it to glide to and name.
     var added by rememberSaveable { mutableStateOf<String?>(null) }
     val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
@@ -185,7 +187,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
         Scaffold(
             bottomBar = { if (!barHidden.value) BottomBar(tab, { highlight.value }) { backStack.selectTab(TABS[it]) } },
             contentWindowInsets = WindowInsets(0)
-        ) { padding -> Box(Modifier.padding(padding)) { content() } }
+        ) { padding -> Box(Modifier.padding(padding).consumeWindowInsets(padding)) { content() } }
     }
 
     NavDisplay(
@@ -215,7 +217,10 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                         onOpenPerson = { open(PersonRoute(it)) },
                         onNewPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) },
                         onOpenActivity = { open(PersonRoute(it, activity = true)) },
-                        onFind = { open(SearchRoute(pick = true)) },
+                        onFind = {
+                            findIn = it
+                            open(SearchRoute(pick = true))
+                        },
                         jumpTo = jump,
                         onJumpHandled = { jump = null },
                         added = added,
@@ -242,12 +247,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                 )
             }
             entry<AddMembersRoute> { key ->
-                AddMembersScreen(
-                    hiltViewModel<AddMembersViewModel, AddMembersViewModel.Factory>(creationCallback = {
-                        it.create(key)
-                    }),
-                    onBack = back
-                )
+                PeopleScreen(onOpen = {}, onAdd = {}, onBack = back, pick = PeoplePick.Group(key.tagId))
             }
             entry<PeopleRoute>(metadata = tabFade) {
                 TabFrame {
@@ -268,7 +268,8 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                         }
                     },
                     onAdd = {},
-                    onBack = back
+                    onBack = back,
+                    pick = PeoplePick.Find(findIn)
                 )
             }
             entry<UpcomingRoute> { UpcomingScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }

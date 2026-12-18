@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,7 +46,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -74,6 +76,7 @@ import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -90,6 +93,7 @@ import io.github.advaithsrinivas05.banyan.domain.Fold
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.Camera
 import io.github.advaithsrinivas05.banyan.ui.common.CanvasPeople
+import io.github.advaithsrinivas05.banyan.ui.common.PeopleSearchField
 import io.github.advaithsrinivas05.banyan.ui.common.Tile
 import io.github.advaithsrinivas05.banyan.ui.common.TileButton
 import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
@@ -97,6 +101,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import io.github.advaithsrinivas05.banyan.ui.people.PhoneContactsViewModel
+import io.github.advaithsrinivas05.banyan.ui.person.AddConnection
 import io.github.advaithsrinivas05.banyan.ui.person.ConnectionSheet
 import io.github.advaithsrinivas05.banyan.ui.person.PeekAction
 import io.github.advaithsrinivas05.banyan.ui.person.PersonPeek
@@ -138,7 +143,7 @@ fun TreeScreen(
     onOpenPerson: (String) -> Unit,
     onNewPerson: (NewLink) -> Unit,
     onOpenActivity: (String) -> Unit,
-    onFind: () -> Unit = {},
+    onFind: (onTree: Set<String>) -> Unit = {},
     jumpTo: String? = null,
     onJumpHandled: () -> Unit = {},
     added: String? = null,
@@ -146,7 +151,6 @@ fun TreeScreen(
     viewModel: TreeViewModel = hiltViewModel(),
     phone: PhoneContactsViewModel = hiltViewModel()
 ) {
-    val phoneContacts by phone.unlinked.collectAsStateWithLifecycle()
     val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
     val lines by viewModel.lines.collectAsStateWithLifecycle()
     val density = LocalDensity.current
@@ -455,7 +459,7 @@ fun TreeScreen(
             Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
                 .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
         )
-        FindPill(onFind, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp))
+        FindPill({ onFind(state.nodes.keys) }, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp))
         val puttingBack = session?.let { s -> !s.fromDrawer && state.smallTrees[s.id]?.at != null } == true
         if (state.drawer.isNotEmpty() || puttingBack) {
             Drawer(
@@ -498,11 +502,10 @@ fun TreeScreen(
     }
 
     adding?.let { id -> state.people.firstOrNull { it.id == id } }?.let { profile ->
-        ConnectionSheet(
+        AddConnection(
             profile,
             state.people,
             state.links,
-            editing = null,
             onSave = { other, choice, sex, also, contact ->
                 if (other != null) {
                     viewModel.link(other, profile.id, choice, sex, also).also { if (it == null) announce = other.id }
@@ -515,8 +518,7 @@ fun TreeScreen(
                     null
                 }
             },
-            onDismiss = { adding = null },
-            contacts = phoneContacts
+            onDismiss = { adding = null }
         )
     }
 
@@ -646,8 +648,10 @@ private fun PeekSheet(
 /**
  * Family not in your tree yet: a chip that opens into a panel. Hold someone to drag them out. While a placed small
  * tree is dragged the chip becomes a place to drop it back ([dropHere], lit when [dropActive]). While a drag from the
- * panel is under way ([dragging]) the panel turns invisible but stays composed, so the gesture carries on.
+ * panel is under way ([dragging]) the panel turns invisible but stays composed, so the gesture carries on. While the
+ * keyboard is up the panel sits above it and grows to the status bar, so search results stay in view.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Drawer(
     people: List<TreeNode>,
@@ -675,11 +679,14 @@ private fun Drawer(
             return@Box
         }
         var query by rememberSaveable { mutableStateOf("") }
+        val focus = LocalFocusManager.current
         Surface(
             Modifier
                 .align(Alignment.BottomCenter)
+                .statusBarsPadding()
+                .imePadding()
                 .fillMaxWidth()
-                .fillMaxHeight(0.5f)
+                .fillMaxHeight(if (WindowInsets.isImeVisible) 1f else 0.5f)
                 .graphicsLayer { alpha = if (dragging) 0f else 1f }
                 .onGloballyPositioned { onBounds(it.boundsInParent()) },
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -704,21 +711,21 @@ private fun Drawer(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (people.size > 8) {
-                    OutlinedTextField(
+                    PeopleSearchField(
                         query,
                         { query = it },
                         Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
-                        placeholder = { Text("Search ${people.size} people") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(28.dp)
+                        "Search ${people.size} people"
                     )
                 }
                 val q = query.trim()
                 val shown = people.filter { q.isEmpty() || it.person.displayName.contains(q, true) || it.label.contains(q, true) }
                 LazyVerticalGrid(GridCells.Adaptive(76.dp), contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp, end = 12.dp)) {
                     items(shown, key = { it.person.id }) { n ->
-                        DrawerPerson(n, toBox, onTap, onPickUp)
+                        DrawerPerson(n, toBox, onTap) { id, pointer, at ->
+                            focus.clearFocus()
+                            onPickUp(id, pointer, at)
+                        }
                     }
                 }
             }

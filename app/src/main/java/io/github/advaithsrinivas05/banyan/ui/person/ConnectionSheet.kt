@@ -12,31 +12,26 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,9 +72,10 @@ import io.github.advaithsrinivas05.banyan.domain.RelationType.STEP_SIBLING
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.followOnLinks
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
-import io.github.advaithsrinivas05.banyan.ui.common.ContactAvatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
-import io.github.advaithsrinivas05.banyan.ui.people.searchContacts
+import io.github.advaithsrinivas05.banyan.ui.people.Entry
+import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
+import io.github.advaithsrinivas05.banyan.ui.people.PeoplePicker
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import kotlinx.coroutines.launch
 
@@ -104,12 +100,50 @@ fun moreWords(known: Sex?) = rarer.flatMap { c -> sexes(known).map { RelationWor
     if (known == null) common.map { RelationWord(RelationChoice(it), null) } else emptyList()
 
 /**
- * Picks a person (or "New person", passed to [onSave] as null), then how they relate to [profile] as one word, which
- * also gives their sex unless it's a neutral word, plus any follow-on links worked out from [links] that are still ticked. When [editing] is set, the
- * person is fixed and only the relation changes. [onSave] returns an error to show, or null to close.
- *
- * [contacts] are phone contacts nobody is linked to yet; the search lists them under "On your phone". One picked is
- * passed to [onSave] with a null person, to be added on save. [start] skips the person step.
+ * Picks someone from the People list (or "New person", passed to [onSave] as null), then how they relate to [profile]
+ * in [ConnectionSheet]. A phone contact picked is passed to [onSave] with a null person, to be added on save. Closing
+ * the sheet goes back to the list; saving closes both.
+ */
+@Composable
+fun AddConnection(
+    profile: Person,
+    people: List<Person>,
+    links: List<FamilyLink>,
+    onSave: suspend (Person?, RelationChoice, Sex?, List<Link>, ContactRow?) -> String?,
+    onDismiss: () -> Unit
+) {
+    // The person or contact picked, or NEW for a new person; null while still picking.
+    var picked by remember { mutableStateOf<Any?>(null) }
+    var saved by remember { mutableStateOf(false) }
+    PeoplePicker(
+        PeoplePick.One("Add to ${profile.displayName.substringBefore(' ')}", profile.id),
+        "connect",
+        onPick = { e -> picked = (e as? Entry.Banyan)?.row?.person ?: (e as Entry.Phone).contact },
+        onDismiss = onDismiss,
+        onAdd = { picked = NEW }
+    )
+    picked?.let { p ->
+        key(p) {
+            ConnectionSheet(
+                profile,
+                people,
+                links,
+                editing = null,
+                onSave = { other, choice, sex, also, contact -> onSave(other, choice, sex, also, contact).also { saved = it == null } },
+                onDismiss = { if (saved) onDismiss() else picked = null },
+                start = p as? Person,
+                contact = p as? ContactRow
+            )
+        }
+    }
+}
+
+private val NEW = Any()
+
+/**
+ * How [start] (or [contact], or a new person when both are null) relates to [profile], as one word, which also gives
+ * their sex unless it's a neutral word, plus any follow-on links worked out from [links] that are still ticked. When
+ * [editing] is set, the person is fixed and only the relation changes. [onSave] returns an error to show, or null to close.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -120,14 +154,12 @@ fun ConnectionSheet(
     editing: Connection?,
     onSave: suspend (Person?, RelationChoice, Sex?, List<Link>, ContactRow?) -> String?,
     onDismiss: () -> Unit,
-    contacts: List<ContactRow> = emptyList(),
-    start: Person? = null
+    start: Person? = null,
+    contact: ContactRow? = null
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    var other by remember { mutableStateOf(editing?.other ?: start) }
-    var isNew by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    val other = editing?.other ?: start
     var word by remember { mutableStateOf(editing?.let { RelationWord(it.choice, it.other.sex) }) }
     var more by remember { mutableStateOf(word != null && word !in commonWords(editing?.other?.sex)) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -135,140 +167,94 @@ fun ConnectionSheet(
     var flipped by remember { mutableStateOf(setOf<Link>()) }
     val first = profile.displayName.substringBefore(' ')
     val byId = remember(people) { people.associateBy { it.id } }
-    var contact by remember { mutableStateOf<ContactRow?>(null) }
 
     ModalBottomSheet(onDismiss, sheetState = sheet) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (other == null && !isNew) {
-                Text("Add a connection to $first", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(
-                    query,
-                    { query = it },
-                    Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search people") },
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp)
-                )
-                val q = query.trim()
-                val matches =
-                    people.filter {
-                        it.id != profile.id &&
-                            (q.isEmpty() || it.displayName.contains(q, true) || it.nicknames.orEmpty().contains(q, true))
-                    }
-                LazyColumn {
-                    item {
-                        PickRow({ isNew = true }, label = "New person") {
-                            Icon(Icons.Default.Add, null, Modifier.size(40.dp).padding(8.dp))
-                        }
-                    }
-                    items(matches, key = { it.id }) { p -> PickRow({ other = p }, p) }
-                    val phone = if (q.isEmpty()) emptyList() else searchContacts(contacts, q).take(50)
-                    if (phone.isNotEmpty()) {
-                        item {
-                            Text(
-                                "On your phone",
-                                Modifier.padding(top = 12.dp, bottom = 4.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        items(phone, key = { "c" + it.key }) { c ->
-                            PickRow({
-                                contact = c
-                                isNew = true
-                            }, label = c.name) { ContactAvatar(c, 40.dp) }
-                        }
+            val known = other?.sex
+            val pick = word
+            // Only when adding a current relation; changing an existing one never adds others.
+            val suggestions =
+                if (editing != null || pick == null || pick.choice.status != null) {
+                    emptyList()
+                } else {
+                    followOnLinks(other?.id ?: NEW_PERSON, profile.id, pick.choice.type, links)
+                }
+            val scroll = rememberScrollState()
+            // The suggestions sit below the tiles, so bring them into view when they appear.
+            LaunchedEffect(suggestions) { if (suggestions.isNotEmpty()) scroll.animateScrollTo(scroll.maxValue) }
+            Sentence(other, contact?.name, first, pick?.label)
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(scroll),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val choose = { w: RelationWord ->
+                    word = w
+                    error = null
+                }
+                commonWords(known).chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { w -> WordTile(w.label, w == pick, { choose(w) }, Modifier.weight(1f).height(52.dp)) }
                     }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            } else {
-                val known = other?.sex
-                val pick = word
-                // Only when adding a current relation; changing an existing one never adds others.
-                val suggestions =
-                    if (editing != null || pick == null || pick.choice.status != null) {
-                        emptyList()
-                    } else {
-                        followOnLinks(other?.id ?: NEW_PERSON, profile.id, pick.choice.type, links)
-                    }
-                val scroll = rememberScrollState()
-                // The suggestions sit below the tiles, so bring them into view when they appear.
-                LaunchedEffect(suggestions) { if (suggestions.isNotEmpty()) scroll.animateScrollTo(scroll.maxValue) }
-                Sentence(other, contact?.name, first, pick?.label)
-                Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(scroll),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val choose = { w: RelationWord ->
-                        word = w
-                        error = null
+                    Text(
+                        "More: step, half, adopted, in-law, ex, knows",
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Icon(
+                        if (more) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (more) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        moreWords(known).forEach { w -> WordTile(w.label, w == pick, { choose(w) }, Modifier.height(40.dp)) }
                     }
-                    commonWords(known).chunked(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { w -> WordTile(w.label, w == pick, { choose(w) }, Modifier.weight(1f).height(52.dp)) }
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { more = !more }.padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                }
+                if (suggestions.isNotEmpty()) {
+                    Text("Also", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer).padding(vertical = 4.dp)
                     ) {
-                        Text(
-                            "More: step, half, adopted, in-law, ex, knows",
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Icon(
-                            if (more) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (more) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            moreWords(known).forEach { w -> WordTile(w.label, w == pick, { choose(w) }, Modifier.height(40.dp)) }
-                        }
-                    }
-                    if (suggestions.isNotEmpty()) {
-                        Text("Also", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.secondaryContainer).padding(vertical = 4.dp)
-                        ) {
-                            suggestions.forEach { sug ->
-                                val ticked = sug.on != (sug.link in flipped)
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .toggleable(ticked, role = Role.Checkbox) { flipped = flipped.symmetricToggle(sug.link) }
-                                        .padding(horizontal = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(ticked, null)
-                                    Text(
-                                        describe(sug.link, byId, pick?.sex ?: known),
-                                        Modifier.padding(start = 4.dp, end = 12.dp),
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                }
+                        suggestions.forEach { sug ->
+                            val ticked = sug.on != (sug.link in flipped)
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .toggleable(ticked, role = Role.Checkbox) { flipped = flipped.symmetricToggle(sug.link) }
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(ticked, null)
+                                Text(
+                                    describe(sug.link, byId, pick?.sex ?: known),
+                                    Modifier.padding(start = 4.dp, end = 12.dp),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
                             }
                         }
                     }
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(
-                    {
-                        scope.launch {
-                            val also = suggestions.filter { it.on != (it.link in flipped) }.map { it.link }
-                            error = onSave(other, pick!!.choice, pick.sex, also, contact)
-                            if (error == null) sheet.hide().also { onDismiss() }
-                        }
-                    },
-                    Modifier.fillMaxWidth().height(48.dp),
-                    enabled = pick != null,
-                    colors = accentButtonColors()
-                ) { Text(if (isNew && contact == null) "Next" else "Save") }
             }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(
+                {
+                    scope.launch {
+                        val also = suggestions.filter { it.on != (it.link in flipped) }.map { it.link }
+                        error = onSave(other, pick!!.choice, pick.sex, also, contact)
+                        if (error == null) sheet.hide().also { onDismiss() }
+                    }
+                },
+                Modifier.fillMaxWidth().height(48.dp),
+                enabled = pick != null,
+                colors = accentButtonColors()
+            ) { Text(if (other == null && contact == null) "Next" else "Save") }
         }
     }
 }
@@ -318,16 +304,4 @@ private fun describe(link: Link, byId: Map<String, Person>, newSex: Sex?): Strin
     val sex = if (link.from == NEW_PERSON) newSex else byId[link.from]?.sex
     val role = roleLabel(link.type, null, sex).lowercase()
     return "${name(link.from).replaceFirstChar { it.uppercase() }} is ${name(link.to)}'s $role"
-}
-
-@Composable
-private fun PickRow(onClick: () -> Unit, person: Person? = null, label: String = "", icon: @Composable () -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        if (person == null) icon() else Avatar(person, 40.dp)
-        Text(person?.displayName ?: label, style = MaterialTheme.typography.bodyLarge)
-    }
 }

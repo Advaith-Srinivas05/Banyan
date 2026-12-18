@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,15 +20,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,7 +35,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -55,7 +49,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,15 +70,11 @@ import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.GroupRepository
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
-import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.everyLabel
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
-import io.github.advaithsrinivas05.banyan.ui.common.ContactAvatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.edit.NewTagDialog
-import io.github.advaithsrinivas05.banyan.ui.nav.AddMembersRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.GroupRoute
-import io.github.advaithsrinivas05.banyan.ui.people.searchContacts
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
@@ -454,145 +443,5 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
             },
             dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } }
         )
-    }
-}
-
-@HiltViewModel(assistedFactory = AddMembersViewModel.Factory::class)
-class AddMembersViewModel
-@AssistedInject
-constructor(
-    @Assisted private val route: AddMembersRoute,
-    people: PersonRepository,
-    private val groups: GroupRepository,
-    private val keepInTouch: KeepInTouchRepository,
-    private val sync: PhoneSync
-) : ViewModel() {
-    @AssistedFactory
-    interface Factory {
-        fun create(route: AddMembersRoute): AddMembersViewModel
-    }
-
-    val query = MutableStateFlow("")
-
-    /** Phone contacts nobody is linked to, matching the search. */
-    val contacts =
-        combine(sync.phoneContacts, sync.contactLinks, query) { all, links, q ->
-            val linked = links.map { it.lookupKey }.toSet()
-            searchContacts(all.filter { it.key !in linked }, q)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** The group, and everyone not already in it who matches the search. */
-    val state =
-        combine(groups.all(), people.people(), people.personTags(), query) { tags, all, links, q ->
-            val inside = links.filter { it.tagId == route.tagId }.map { it.personId }.toSet()
-            val words = q.trim().lowercase()
-            tags.firstOrNull { it.id == route.tagId } to all.filter {
-                it.id !in inside && (words.isEmpty() || (it.displayName + " " + it.nicknames.orEmpty()).lowercase().contains(words))
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    /** Adds [ids] to the group; ids starting "c:" are phone contacts, added to Banyan in the group and linked. */
-    fun add(ids: Collection<String>, onDone: () -> Unit) {
-        viewModelScope.launch {
-            val (phone, banyan) = ids.partition { it.startsWith("c:") }
-            groups.addMembers(route.tagId, banyan)
-            if (phone.isNotEmpty()) sync.importContacts(phone.map { it.removePrefix("c:") }.toSet(), route.tagId)
-            onDone()
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AddMembersScreen(viewModel: AddMembersViewModel, onBack: () -> Unit) {
-    val state = viewModel.state.collectAsStateWithLifecycle().value
-    val contacts by viewModel.contacts.collectAsStateWithLifecycle()
-    val query by viewModel.query.collectAsStateWithLifecycle()
-    var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
-    Scaffold(
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text("Add to ${state?.first?.name.orEmpty()}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                    colors = pageTopAppBarColors()
-                )
-                BarEdge()
-            }
-        },
-        bottomBar = {
-            Box(Modifier.navigationBarsPadding().padding(16.dp)) {
-                Button(
-                    { viewModel.add(picked, onBack) },
-                    Modifier.fillMaxWidth(),
-                    enabled = picked.isNotEmpty(),
-                    colors = accentButtonColors()
-                ) { Text(if (picked.size == 1) "Add 1 person" else "Add ${picked.size} people") }
-            }
-        }
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            OutlinedTextField(
-                query,
-                { viewModel.query.value = it },
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Search people") },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) IconButton({ viewModel.query.value = "" }) { Icon(Icons.Default.Clear, "Clear search") }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp)
-            )
-            val people = state?.second.orEmpty()
-            if (state != null && people.isEmpty() && contacts.isEmpty()) {
-                Text(
-                    if (query.isBlank()) "Everyone is already in this group." else "No matches.",
-                    Modifier.fillMaxWidth().padding(32.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
-            LazyColumn {
-                items(people, key = { it.id }) { p ->
-                    val on = p.id in picked
-                    fun toggle() {
-                        picked = if (on) picked - p.id else picked + p.id
-                    }
-                    ListItem(
-                        headlineContent = { Text(p.displayName + if (p.isMe) " (you)" else "") },
-                        leadingContent = { Avatar(p, 40.dp) },
-                        trailingContent = { Checkbox(on, { toggle() }) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable { toggle() }
-                    )
-                }
-                if (contacts.isNotEmpty()) {
-                    item {
-                        Text(
-                            "On your phone",
-                            Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                items(contacts, key = { "c:" + it.key }) { c ->
-                    val id = "c:" + c.key
-                    val on = id in picked
-                    fun toggle() {
-                        picked = if (on) picked - id else picked + id
-                    }
-                    ListItem(
-                        headlineContent = { Text(c.name) },
-                        supportingContent = c.number?.let { { Text(it) } },
-                        leadingContent = { ContactAvatar(c, 40.dp) },
-                        trailingContent = { Checkbox(on, { toggle() }) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clickable { toggle() }
-                    )
-                }
-            }
-        }
     }
 }

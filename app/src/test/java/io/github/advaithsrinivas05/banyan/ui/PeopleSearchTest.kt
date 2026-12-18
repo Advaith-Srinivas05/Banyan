@@ -2,6 +2,9 @@ package io.github.advaithsrinivas05.banyan.ui
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -9,9 +12,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
+import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.CustomField
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
@@ -19,16 +24,21 @@ import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
+import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.system.ContactRow
+import io.github.advaithsrinivas05.banyan.testSync
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleActions
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleContent
+import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleState
+import io.github.advaithsrinivas05.banyan.ui.people.PeopleViewModel
 import io.github.advaithsrinivas05.banyan.ui.people.PersonRow
 import io.github.advaithsrinivas05.banyan.ui.people.peopleList
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -94,6 +104,26 @@ class PeopleSearchTest {
     }
 
     @Test
+    fun addingToAGroupShowsMembersTickedAndOnlyPicksTheOthers() {
+        val group = Tag(name = "Cousins", color = 0)
+        val inGroup = PersonRow(Person(firstName = "Rahul"), listOf(group))
+        val rows = listOf(inGroup, PersonRow(Person(firstName = "Zoya"), emptyList()))
+        val list = peopleList(rows, emptyList(), emptyMap(), emptyMap(), searching = false, phone = true)
+        val picked = mutableListOf<String>()
+        var added = false
+        val actions = PeopleActions({}, {}, {}, {}, {}, {}, onSelect = { picked += it.name }, onGroupPicked = { added = true })
+        val state = PeopleState(tags = listOf(group), list = list, loaded = true, locked = setOf(inGroup.person.id))
+        composeRule.setContent { BanyanTheme { PeopleContent(state, actions, PeoplePick.Group(group.id)) } }
+
+        composeRule.onNodeWithText("Add to Cousins").assertIsDisplayed()
+        composeRule.onNodeWithText("Rahul").performClick()
+        composeRule.onNodeWithText("Zoya").performClick()
+        assertEquals(listOf("Zoya"), picked)
+        composeRule.onNodeWithText("Add 0 people").assertIsNotEnabled()
+        assertEquals(false, added)
+    }
+
+    @Test
     fun longPressPicksAndSelectModeTapsPickInsteadOfOpening() {
         val rows = listOf(Person(firstName = "Rahul"), Person(firstName = "Zoya")).map { PersonRow(it, emptyList()) }
         val list = peopleList(rows, emptyList(), emptyMap(), emptyMap(), searching = false, phone = true)
@@ -128,5 +158,43 @@ class PeopleSearchTest {
         composeRule.onNodeWithText("Rahul").performClick()
         assertEquals(listOf("Rahul", "Zoya", "Rahul"), picked)
         assertEquals(null, opened)
+    }
+
+    @Test
+    fun typingStaysPutWhileTheQueryIsStillOnItsWay() {
+        val sent = mutableListOf<String>()
+        val actions = PeopleActions(onQuery = { sent += it }, onSearch = {}, onOpen = {}, onAdd = {}, onFilter = {}, onAskContacts = {})
+        // The state's query never catches up, as when typing outpaces the view model.
+        composeRule.setContent { BanyanTheme { PeopleContent(PeopleState(searching = true, loaded = true), actions) } }
+        val field = composeRule.onNode(hasSetTextAction())
+        field.performTextInput("Ra")
+        field.performTextInput("hul")
+        field.assertTextContains("Rahul")
+        assertEquals("Rahul", sent.last())
+        composeRule.onNodeWithContentDescription("Clear search").performClick()
+        assertEquals("", sent.last())
+    }
+
+    @Test
+    fun theTreesSearchListsOnlyWhoIsOnTheTreeWithNobodyToAdd() = runBlocking {
+        val me = Person(firstName = "Arjun", isMe = true)
+        val amma = Person(firstName = "Lakshmi")
+        val friend = Person(firstName = "Kabir")
+        listOf(me, amma, friend).forEach { people.save(PersonDetails(it)) }
+        val vm = PeopleViewModel(people, db.tagDao(), testSync(db), PhotoStore(ApplicationProvider.getApplicationContext()))
+        vm.pickFrom(setOf(me.id, amma.id))
+        val state = withTimeout(5_000) { vm.state.first { s -> s.loaded && s.list.sections.isNotEmpty() } }
+        val names = state.list.sections.flatMap { it.entries }.map { it.name }
+        assertEquals(listOf("Lakshmi"), names)
+        assertEquals(me.id, state.me?.id)
+
+        var opened: String? = null
+        val actions = PeopleActions(onQuery = {}, onSearch = {}, onOpen = { opened = it }, onAdd = {}, onFilter = {}, onAskContacts = {})
+        composeRule.setContent { BanyanTheme { PeopleContent(state, actions, PeoplePick.Find(setOf(me.id, amma.id))) } }
+        composeRule.onNodeWithText("Find in tree").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Add person").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Search people").assertIsDisplayed()
+        composeRule.onNodeWithText("Lakshmi").performClick()
+        assertEquals(amma.id, opened)
     }
 }

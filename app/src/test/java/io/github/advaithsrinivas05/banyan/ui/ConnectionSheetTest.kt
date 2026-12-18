@@ -4,7 +4,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.system.ContactRow
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
@@ -39,7 +38,7 @@ class ConnectionSheetTest {
     private var savedContact: ContactRow? = null
     private val meena = ContactRow("k1", "Meena Iyer", null, false, "98765 43210")
 
-    private fun show(error: String? = null) = composeRule.setContent {
+    private fun show(error: String? = null, start: Person? = null, contact: ContactRow? = null) = composeRule.setContent {
         BanyanTheme {
             ConnectionSheet(
                 mom,
@@ -54,15 +53,15 @@ class ConnectionSheetTest {
                     error
                 },
                 onDismiss = {},
-                contacts = listOf(meena)
+                start = start,
+                contact = contact
             )
         }
     }
 
     @Test
     fun picksPersonThenARarerRelationWhichSetsTheirSex() {
-        show()
-        composeRule.onNodeWithText("Ravi").performClick()
+        show(start = ravi)
         composeRule.onNodeWithText("Ravi is Lakshmi's \u2026").assertExists()
         composeRule.onNodeWithText("More: step, half, adopted, in-law, ex, knows").performClick()
         composeRule.onNodeWithText("Ex-wife").performScrollTo().performClick()
@@ -76,7 +75,6 @@ class ConnectionSheetTest {
     @Test
     fun aNewSisterGetsTheParentUnlessUnticked() {
         show()
-        composeRule.onNodeWithText("New person").performClick()
         composeRule.onNodeWithText("Sister").performClick()
         composeRule.onNodeWithText("Suresh is the new person's father").assertExists()
         composeRule.onNodeWithText("Next").performClick()
@@ -85,12 +83,9 @@ class ConnectionSheetTest {
     }
 
     @Test
-    fun searchFindsPhoneContactsByNameOrNumberAndSavesThePickedOne() {
-        show()
-        composeRule.onNodeWithText("Meena Iyer").assertDoesNotExist()
-        composeRule.onNodeWithText("Search people").performTextInput("43210")
-        composeRule.onNodeWithText("On your phone").assertExists()
-        composeRule.onNodeWithText("Meena Iyer").performClick()
+    fun aPickedPhoneContactIsSavedWithoutAPerson() {
+        show(contact = meena)
+        composeRule.onNodeWithText("Meena is Lakshmi's \u2026").assertExists()
         composeRule.onNodeWithText("Sister").performClick()
         composeRule.onNodeWithText("Save").performClick()
         composeRule.waitForIdle()
@@ -100,8 +95,7 @@ class ConnectionSheetTest {
 
     @Test
     fun aKnownSexShowsOnlyTheirWords() {
-        show()
-        composeRule.onNodeWithText("Suresh").performClick()
+        show(start = dad)
         composeRule.onNodeWithText("Brother").assertExists()
         composeRule.onNodeWithText("Mother").assertDoesNotExist()
     }
@@ -109,7 +103,6 @@ class ConnectionSheetTest {
     @Test
     fun knowsIsBehindMoreAndErrorsShow() {
         show(error = "They're already linked this way.")
-        composeRule.onNodeWithText("New person").performClick()
         composeRule.onNodeWithText("More: step, half, adopted, in-law, ex, knows").performClick()
         composeRule.onNodeWithText("Knows").performScrollTo().performClick()
         composeRule.onNodeWithText("Next").performClick()

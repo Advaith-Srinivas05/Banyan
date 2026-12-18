@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -79,6 +77,9 @@ import io.github.advaithsrinivas05.banyan.domain.guessTitle
 import io.github.advaithsrinivas05.banyan.domain.peopleNamed
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.people.Entry
+import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
+import io.github.advaithsrinivas05.banyan.ui.people.PeoplePicker
 import io.github.advaithsrinivas05.banyan.ui.settings.CountBadge
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsHeading
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
@@ -402,7 +403,18 @@ private fun ChangeSheet(
     onAdd: (MatchChoice) -> Unit
 ) {
     var choice by remember { mutableStateOf(start) }
-    var query by remember { mutableStateOf("") }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) {
+        PeoplePicker(
+            PeoplePick.One("Whose date is it?", banyanOnly = true),
+            "date",
+            onPick = { e ->
+                (e as? Entry.Banyan)?.let { choice = choice.copy(personId = it.row.person.id) }
+                picking = false
+            },
+            onDismiss = { picking = false }
+        )
+    }
     ModalBottomSheet(onDismiss) {
         Column(
             Modifier.navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
@@ -410,41 +422,26 @@ private fun ChangeSheet(
         ) {
             Header(e.title, ctx.sources[e.source] ?: "Calendar") { Leaf(e.date.month, e.date.day) }
             SettingsHeading("Whose date is it?")
-            OutlinedTextField(
-                query,
-                { query = it },
-                Modifier.fillMaxWidth(),
-                placeholder = { Text("Search people") },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp)
-            )
-            val q = query.trim().lowercase()
-            val shown = { list: List<Person> -> list.filter { q.isEmpty() || q in it.displayName.lowercase() } }
-            val named = shown(matches.mapNotNull { ctx.people[it] })
-            val rest = shown(ctx.people.values.filter { it.id !in matches }.sortedBy { it.displayName.lowercase() })
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
-                fun group(title: String, people: List<Person>) {
-                    if (people.isEmpty()) return
-                    item(key = title) {
-                        Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    items(people, key = { it.id }) { p ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .selectable(choice.personId == p.id, role = Role.RadioButton) { choice = choice.copy(personId = p.id) }
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Avatar(p, 32.dp)
-                            Text(p.displayName, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            RadioButton(choice.personId == p.id, null)
-                        }
+            // The people the name matches, and whoever was picked, are a tap away; anyone else is found in the People list.
+            val quick = (matches + listOfNotNull(choice.personId)).distinct().mapNotNull { ctx.people[it] }
+            Column {
+                quick.forEach { p ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .selectable(choice.personId == p.id, role = Role.RadioButton) { choice = choice.copy(personId = p.id) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Avatar(p, 32.dp)
+                        Text(p.displayName, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        RadioButton(choice.personId == p.id, null)
                     }
                 }
-                group("Matching the name", named)
-                group(if (named.isEmpty()) "Everyone" else "Everyone else", rest)
+                OutlinedButton({ picking = true }, Modifier.padding(top = 4.dp)) {
+                    Icon(Icons.Default.Search, null, Modifier.size(18.dp))
+                    Text(if (quick.isEmpty()) "Pick someone" else "Someone else", Modifier.padding(start = 8.dp))
+                }
             }
             SettingsHeading("Kind of date")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

@@ -106,6 +106,7 @@ import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.data.system.ContactRow
 import io.github.advaithsrinivas05.banyan.data.system.PhoneContact
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.FamilyLink
@@ -436,7 +437,6 @@ fun PersonScreen(
     phone: PhoneContactsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val phoneContacts by phone.unlinked.collectAsStateWithLifecycle()
     var confirmDelete by remember { mutableStateOf(false) }
     // The sheet is open when this is non-null; Unit means adding, a Connection means editing it.
     var sheetFor by remember { mutableStateOf<Any?>(null) }
@@ -835,27 +835,24 @@ fun PersonScreen(
     }
     if (sheetFor != null && s != null) {
         val editing = sheetFor as? Connection
-        ConnectionSheet(
-            s.details.person,
-            s.people,
-            s.links,
-            editing,
-            onSave = { other, choice, sex, also, contact ->
-                when {
-                    other != null -> viewModel.saveLink(other, choice, sex, editing?.link, also)
-                    contact != null ->
-                        phone.addAsRelative(contact.key, viewModel.ensureSaved(), choice, sex, also).let {
-                            if (it == null) "That contact is no longer on your phone." else null
-                        }
-                    else -> {
-                        onAddPerson(NewLink(viewModel.ensureSaved(), choice.type, choice.status, sex, also))
-                        null
+        val save: suspend (Person?, RelationChoice, Sex?, List<Link>, ContactRow?) -> String? = { other, choice, sex, also, contact ->
+            when {
+                other != null -> viewModel.saveLink(other, choice, sex, editing?.link, also)
+                contact != null ->
+                    phone.addAsRelative(contact.key, viewModel.ensureSaved(), choice, sex, also).let {
+                        if (it == null) "That contact is no longer on your phone." else null
                     }
+                else -> {
+                    onAddPerson(NewLink(viewModel.ensureSaved(), choice.type, choice.status, sex, also))
+                    null
                 }
-            },
-            onDismiss = { sheetFor = null },
-            contacts = phoneContacts
-        )
+            }
+        }
+        if (editing != null) {
+            ConnectionSheet(s.details.person, s.people, s.links, editing, save, onDismiss = { sheetFor = null })
+        } else {
+            AddConnection(s.details.person, s.people, s.links, save, onDismiss = { sheetFor = null })
+        }
     }
     val phoneEntry = editingLog?.takeIf { it.source != InteractionSource.MANUAL }
     if (phoneEntry != null) {
