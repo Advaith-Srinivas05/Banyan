@@ -6,8 +6,10 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -221,6 +223,35 @@ class PeopleSearchTest {
         assertEquals("Rahul", sent.last())
         composeRule.onNodeWithContentDescription("Clear search").performClick()
         assertEquals("", sent.last())
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp")
+    fun twoGroupsShowAnyoneInEitherAndTheirPillsDropThem() = runBlocking {
+        val cousins = Tag(name = "Cousins", color = 0, parentTagId = FAMILY_TAG_ID)
+        val work = Tag(name = "Work", color = 0)
+        db.tagDao().upsert(cousins)
+        db.tagDao().upsert(work)
+        listOf("Lakshmi" to FAMILY_TAG_ID, "Arjun" to cousins.id, "Nina" to work.id, "Kabir" to null).forEach { (name, tag) ->
+            val p = Person(firstName = name)
+            people.save(PersonDetails(p, tags = listOfNotNull(tag?.let { PersonTag(p.id, it) })))
+        }
+        val vm = PeopleViewModel(people, db.tagDao(), testSync(db), PhotoStore(ApplicationProvider.getApplicationContext()))
+        suspend fun names(groups: Set<String>) = withTimeout(5_000) { vm.state.first { it.loaded && it.groups == groups } }
+            .list.sections.flatMap { s -> s.entries.map { it.name } }.toSet()
+        assertEquals(setOf("Lakshmi", "Arjun", "Nina", "Kabir"), names(emptySet()))
+        assertEquals(2, vm.state.value.sizes[FAMILY_TAG_ID])
+        vm.toggleGroup(FAMILY_TAG_ID)
+        assertEquals(setOf("Lakshmi", "Arjun"), names(setOf(FAMILY_TAG_ID)))
+        vm.toggleGroup(work.id)
+        assertEquals(setOf("Lakshmi", "Arjun", "Nina"), names(setOf(FAMILY_TAG_ID, work.id)))
+
+        val dropped = mutableListOf<String>()
+        val actions = PeopleActions({}, {}, {}, {}, {}, {}, onGroup = { dropped += it }, onClearGroups = { dropped += "all" })
+        composeRule.setContent { BanyanTheme { PeopleContent(vm.state.value, actions) } }
+        composeRule.onNode(hasText("Work") and hasContentDescription("Remove")).performClick()
+        composeRule.onNodeWithText("Clear").performClick()
+        assertEquals(listOf(work.id, "all"), dropped)
     }
 
     @Test

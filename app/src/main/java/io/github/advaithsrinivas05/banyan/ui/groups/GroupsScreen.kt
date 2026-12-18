@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -37,7 +36,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -47,12 +45,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -96,7 +91,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -255,7 +249,7 @@ fun GroupsScreen(
             }
         }
     }
-    if (filtering) GroupFilterSheet(viewModel) { filtering = false }
+    if (filtering) MapFilterSheet(viewModel) { filtering = false }
     if (creating) {
         val tags = viewModel.cards.collectAsStateWithLifecycle().value.orEmpty().map { it.tag }
         NewTagDialog(tags, onDismiss = { creating = false }, noun = "group") { name, color, parent ->
@@ -347,28 +341,26 @@ private fun AvatarStack(people: List<Person>, color: Color) {
 private val FilterIcon = strokeIcon("Filter groups", "M4 6h16M7 12h10M10 18h4")
 
 /** Shows or hides top-level groups (and everyone only in them) on the map. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GroupFilterSheet(viewModel: GroupsViewModel, onDismiss: () -> Unit) {
+private fun MapFilterSheet(viewModel: GroupsViewModel, onDismiss: () -> Unit) {
     val state = viewModel.map.collectAsStateWithLifecycle().value ?: return
-    ModalBottomSheet(onDismiss) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Show groups", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(viewModel::showAll, enabled = state.hidden.isNotEmpty()) { Text("Show all") }
-            }
-            state.groups.forEach { t ->
-                val on = t.id !in state.hidden
-                ListItem(
-                    headlineContent = { Text(t.name) },
-                    leadingContent = { Box(Modifier.size(14.dp).clip(CircleShape).background(Color(t.color))) },
-                    trailingContent = { Checkbox(on, null) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.toggleable(on, role = Role.Checkbox) { viewModel.toggle(t.id) }
-                )
-            }
-        }
-    }
+    val hits = viewModel.index.collectAsStateWithLifecycle().value.groups.filter { it.parent == null }
+    val shown = hits.map { it.tag.id }.filter { it !in state.hidden }.toSet()
+    GroupFilterSheet(
+        "Show on the map",
+        hits.map { it.tag },
+        hits.associate { it.tag.id to it.count },
+        shown,
+        viewModel::toggle,
+        "Show all",
+        (viewModel::showAll).takeIf { state.hidden.isNotEmpty() },
+        when (shown.size) {
+            0 -> "Done"
+            1 -> "Show 1 group"
+            else -> "Show ${shown.size} groups"
+        },
+        onDismiss
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

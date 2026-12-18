@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -91,10 +94,9 @@ data class UpcomingState(
     val tags: List<Tag> = emptyList()
 )
 
-enum class UpcomingFilter(val label: String) { ALL("All"), BIRTHDAYS("Birthdays"), ANNIVERSARIES("Anniversaries"), OTHER("Other") }
+enum class UpcomingFilter(val label: String) { BIRTHDAYS("Birthdays"), ANNIVERSARIES("Anniversaries"), OTHER("Other") }
 
 fun Upcoming.matches(f: UpcomingFilter) = when (f) {
-    UpcomingFilter.ALL -> true
     UpcomingFilter.BIRTHDAYS -> type == DateType.BIRTHDAY && !remembering
     UpcomingFilter.ANNIVERSARIES -> type == DateType.ANNIVERSARY
     UpcomingFilter.OTHER -> type == DateType.CUSTOM || type == DateType.DEATH || remembering
@@ -232,8 +234,9 @@ fun UpcomingContent(
     onMatchDates: (() -> Unit)? = null,
     onAction: (UpcomingAction) -> Unit = {}
 ) {
-    var filter by rememberSaveable { mutableStateOf(UpcomingFilter.ALL) }
-    val shown = state.items.filter { it.matches(filter) }
+    // None picked shows every date.
+    var filters by rememberSaveable { mutableStateOf(emptySet<UpcomingFilter>()) }
+    val shown = state.items.filter { u -> filters.isEmpty() || filters.any(u::matches) }
     fun toggle(key: String) {
         val p = picked.orEmpty()
         onPicked(if (key in p) p - key else p + key)
@@ -271,7 +274,16 @@ fun UpcomingContent(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(UpcomingFilter.entries) { f -> FilterChip(filter == f, { filter = f }, { Text(f.label) }) }
+                        items(UpcomingFilter.entries) { f ->
+                            val on = f in filters
+                            FilterChip(
+                                on,
+                                { filters = if (on) filters - f else filters + f },
+                                { Text(f.label) },
+                                leadingIcon = if (on) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null,
+                                shape = CircleShape
+                            )
+                        }
                     }
                 }
                 if (shown.isEmpty()) {

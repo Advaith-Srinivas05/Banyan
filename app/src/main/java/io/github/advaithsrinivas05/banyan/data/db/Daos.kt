@@ -43,25 +43,21 @@ abstract class PersonDao {
     @Query("SELECT * FROM person WHERE isMe = 1")
     abstract fun observeMe(): Flow<Person?>
 
-    /** [like] is a LIKE pattern escaped with backslash; a [tagId] filter includes its sub-tags. */
+    /** [like] is a LIKE pattern escaped with backslash. */
     @Query(
         """
         SELECT * FROM person WHERE
-            (:like = '%%' OR id IN (
+            :like = '%%' OR id IN (
                 SELECT id FROM person
                 WHERE COALESCE(firstName, '') || ' ' || COALESCE(lastName, '') LIKE :like ESCAPE '\'
                     OR nicknames LIKE :like ESCAPE '\' OR notes LIKE :like ESCAPE '\'
                 UNION SELECT personId FROM custom_field WHERE label LIKE :like ESCAPE '\' OR value LIKE :like ESCAPE '\'
                 UNION SELECT personId FROM social_handle WHERE handle LIKE :like ESCAPE '\'
-            ))
-            AND (:tagId IS NULL OR id IN (
-                SELECT personId FROM person_tag
-                WHERE tagId = :tagId OR tagId IN (SELECT id FROM tag WHERE parentTagId = :tagId)
-            ))
+            )
         ORDER BY COALESCE(firstName, nicknames, lastName) COLLATE NOCASE
         """
     )
-    abstract fun search(like: String, tagId: String?): Flow<List<Person>>
+    abstract fun search(like: String): Flow<List<Person>>
 
     @Query("SELECT * FROM person_tag")
     abstract fun observePersonTags(): Flow<List<PersonTag>>

@@ -13,9 +13,8 @@ constructor(private val dao: PersonDao) {
 
     fun me() = dao.observeMe()
 
-    /** People matching [query] in names, nicknames, notes, other details or social handles, optionally within a tag. */
-    fun search(query: String, tagId: String? = null) =
-        dao.search("%" + query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%", tagId)
+    /** People matching [query] in names, nicknames, notes, other details or social handles. */
+    fun search(query: String) = dao.search("%" + query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
 
     fun personTags() = dao.observePersonTags()
 

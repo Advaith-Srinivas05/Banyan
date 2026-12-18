@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -53,12 +54,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -139,8 +140,10 @@ import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
+import io.github.advaithsrinivas05.banyan.ui.groups.GroupFilterSheet
 import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
 import io.github.advaithsrinivas05.banyan.ui.groups.peopleCount
+import io.github.advaithsrinivas05.banyan.ui.groups.togglePicked
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -167,8 +170,10 @@ data class PersonRow(val person: Person, val tags: List<Tag>, val lifeSpan: Stri
 data class PeopleState(
     val query: String = "",
     val searching: Boolean = false,
-    val tagFilter: String? = null,
+    /** The groups picked to show people in; none is everyone. */
+    val groups: Set<String> = emptySet(),
     val showPhone: Boolean = true,
+    /** Every group, in the order they're listed everywhere. */
     val tags: List<Tag> = emptyList(),
     val me: Person? = null,
     val myTags: List<Tag> = emptyList(),
@@ -181,11 +186,13 @@ data class PeopleState(
     val locked: Set<String> = emptySet(),
     val scope: Scope? = null,
     /** Birthdays of the people listed, today and in the next six days. */
-    val birthdays: Int = 0
+    val birthdays: Int = 0,
+    /** How many people are in each group, its sub-groups included. */
+    val sizes: Map<String, Int> = emptyMap()
 ) {
     val selecting get() = selectMode || selected.isNotEmpty()
     val count get() = list.sections.sumOf { it.entries.size }
-    val filters get() = listOf(tagFilter != null, !showPhone).count { it }
+    val filters get() = groups.size + if (showPhone) 0 else 1
     val filtered get() = filters > 0
 }
 
@@ -202,7 +209,7 @@ data class Scope(val parent: Tag, val family: Set<String>, val inParent: Boolean
 private data class Filters(
     val query: String = "",
     val searching: Boolean = false,
-    val tag: String? = null,
+    val groups: Set<String> = emptySet(),
     val phone: Boolean = true,
     val banyanOnly: Boolean = false,
     val except: String? = null,
@@ -211,6 +218,15 @@ private data class Filters(
     val inParent: Boolean = true,
     // Only these people, when set: the tree's search lists who is on the tree.
     val only: Set<String>? = null
+)
+
+/** The people found, with every group, its size and which are [picked]; one deleted while it was picked no longer is. */
+private class Found(
+    val rows: List<PersonRow>,
+    val tags: List<Tag>,
+    val picked: Set<String>,
+    val sizes: Map<String, Int>,
+    val birthdays: Int
 )
 
 /** What the list is open for, when it isn't the People tab. */
@@ -244,7 +260,7 @@ constructor(
 
     private val filters = MutableStateFlow(Filters())
 
-    private val results = filters.map { it.query to it.tag }.distinctUntilChanged().flatMapLatest { (q, t) -> people.search(q, t) }
+    private val results = filters.map { it.query }.distinctUntilChanged().flatMapLatest { people.search(it) }
 
     private val phonebook = combine(sync.phoneContacts, sync.contactLinks, people.people()) { contacts, links, all ->
         val linked = links.associate { it.lookupKey to it.personId }
@@ -256,26 +272,36 @@ constructor(
         Triple(contacts, linked, looks)
     }.flowOn(Dispatchers.Default)
 
-    private val rows = combine(results, tagDao.observeAll(), people.personTags(), people.dates()) { found, tags, links, dates ->
-        val order = groupOrder(tags, links)
-        val tagsOf = links.groupBy({ it.personId }, { it.tagId })
-        val datesOf = dates.groupBy { it.personId }
-        val birthdays = upcoming(yearlyDates(found.filterNot { it.isMe }, dates, emptySet(), false), LocalDate.now(), 6)
-            .count { it.type == DateType.BIRTHDAY && !it.remembering }
-        val rows = found.map { p ->
-            val mine = tagsOf[p.id].orEmpty()
-            PersonRow(p, order.filter { it.id in mine }, lifeSpan(p, datesOf[p.id].orEmpty()))
+    private val groups = filters.map { it.groups }.distinctUntilChanged()
+
+    private val rows =
+        combine(results, tagDao.observeAll(), people.personTags(), people.dates(), groups) { all, tags, links, dates, groups ->
+            val order = groupOrder(tags, links)
+            val tagsOf = links.groupBy({ it.personId }, { it.tagId })
+            val inTag = links.groupBy({ it.tagId }, { it.personId })
+            val members = tags.associate { t ->
+                t.id to (tags.filter { it.parentTagId == t.id } + t).flatMapTo(HashSet()) { inTag[it.id].orEmpty() }
+            }
+            val picked = groups.filterTo(HashSet()) { it in members }
+            val found = if (picked.isEmpty()) all else all.filter { p -> picked.any { p.id in members.getValue(it) } }
+            val datesOf = dates.groupBy { it.personId }
+            val birthdays = upcoming(yearlyDates(found.filterNot { it.isMe }, dates, emptySet(), false), LocalDate.now(), 6)
+                .count { it.type == DateType.BIRTHDAY && !it.remembering }
+            val rows = found.map { p ->
+                val mine = tagsOf[p.id].orEmpty()
+                PersonRow(p, order.filter { it.id in mine }, lifeSpan(p, datesOf[p.id].orEmpty()))
+            }
+            Found(rows, order, picked, members.mapValues { it.value.size }, birthdays)
         }
-        Triple(tags, rows, birthdays)
-    }
 
     val state =
-        combine(filters, rows, phonebook, people.me(), picked) { f, (tags, found, birthdays), book, me, sel ->
+        combine(filters, rows, phonebook, people.me(), picked) { f, found, book, me, sel ->
+            val tags = found.tags
             val (contacts, linked, looks) = book
             val on = sync.contactsOn()
-            val phone = f.phone && f.tag == null && !f.banyanOnly
+            val phone = f.phone && found.picked.isEmpty() && !f.banyanOnly
             val shown = if (phone) searchContacts(contacts, if (f.searching) f.query else "") else emptyList()
-            val rows = found.filter { r -> r.person.id != f.except && f.only?.contains(r.person.id) != false }
+            val rows = found.rows.filter { r -> r.person.id != f.except && f.only?.contains(r.person.id) != false }
             val parent = tags.firstOrNull { it.id == f.group }?.parentTagId?.let { id -> tags.firstOrNull { it.id == id } }
             var scope: Scope? = null
             val list = if (parent == null) {
@@ -307,7 +333,7 @@ constructor(
             PeopleState(
                 f.query,
                 f.searching,
-                f.tag,
+                found.picked,
                 f.phone,
                 tags,
                 me?.takeIf { it.id != f.except && f.only?.contains(it.id) != false },
@@ -320,7 +346,8 @@ constructor(
                 selectMode = sel != null,
                 locked = locked,
                 scope = scope,
-                birthdays = birthdays
+                birthdays = found.birthdays,
+                sizes = found.sizes
             ).also {
                 if (f == Filters() && sel == null) lastTab = it
             }
@@ -355,7 +382,7 @@ constructor(
         picked.value = emptyMap()
         if (!withMe) return
         viewModelScope.launch {
-            val me = rows.first().second.firstOrNull { it.person.isMe }?.let(Entry::Banyan) ?: return@launch
+            val me = rows.first().rows.firstOrNull { it.person.isMe }?.let(Entry::Banyan) ?: return@launch
             picked.update { it?.plus(me.key to me) }
         }
     }
@@ -363,7 +390,9 @@ constructor(
     /** Narrows a sub-group's picker to its parent group's people, or widens it to everyone. */
     fun inParent(on: Boolean) = filters.update { it.copy(inParent = on) }
 
-    fun toggleTag(id: String) = filters.update { it.copy(tag = if (it.tag == id) null else id) }
+    fun toggleGroup(id: String) = filters.update { it.copy(groups = togglePicked(it.groups, id, state.value.tags)) }
+
+    fun clearGroups() = filters.update { it.copy(groups = emptySet()) }
 
     fun showPhone(on: Boolean) = filters.update { it.copy(phone = on) }
 
@@ -499,7 +528,7 @@ fun PeopleScreen(
             onQuery = viewModel::setQuery,
             onSearch = viewModel::search,
             onOpen = onOpen,
-            onAdd = { onAdd(state.tagFilter) },
+            onAdd = { onAdd(state.groups.singleOrNull()) },
             onFilter = { filtering = true },
             onAskContacts = askContacts,
             onSelect = if (pick is PeoplePick.One) onPick else viewModel::toggle,
@@ -509,12 +538,14 @@ fun PeopleScreen(
             onStarPicked = { onPhone(viewModel::starPicked) },
             onDeletePicked = { deleting = true },
             onBack = onBack,
-            onInParent = viewModel::inParent
+            onInParent = viewModel::inParent,
+            onGroup = viewModel::toggleGroup,
+            onClearGroups = viewModel::clearGroups
         ),
         pick = pick,
         onBanner = onBanner
     )
-    if (filtering) FilterSheet(state, viewModel::toggleTag, viewModel::showPhone) { filtering = false }
+    if (filtering) FilterSheet(state, viewModel::toggleGroup, viewModel::clearGroups, viewModel::showPhone) { filtering = false }
     if (grouping) {
         AddToGroupSheet(state.selected.size, state.tags.sortedBy { it.name.lowercase() }, viewModel::createGroup, { grouping = false }) {
             viewModel.addPickedTo(it)
@@ -553,7 +584,9 @@ class PeopleActions(
     val onStarPicked: () -> Unit = {},
     val onDeletePicked: () -> Unit = {},
     val onBack: () -> Unit = {},
-    val onInParent: (Boolean) -> Unit = {}
+    val onInParent: (Boolean) -> Unit = {},
+    val onGroup: (String) -> Unit = {},
+    val onClearGroups: () -> Unit = {}
 )
 
 internal val NewPersonIcon = strokeIcon("New person", "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21c1-4 4-6 8-6c2 0 3.5.5 5 1.5M19 14v6M16 17h6")
@@ -575,6 +608,10 @@ private sealed interface Block {
 
     data object Header : Block {
         override val key = "header"
+    }
+
+    data object Groups : Block {
+        override val key = "groups"
     }
 
     data class Widen(val scope: Scope) : Block {
@@ -605,6 +642,7 @@ private sealed interface Block {
 
 private fun blocks(state: PeopleState, pick: PeoplePick?) = buildList {
     if (!state.searching) add(Block.Header)
+    if (!state.searching && state.groups.isNotEmpty()) add(Block.Groups)
     if (!state.searching) state.scope?.let { add(Block.Widen(it)) }
     // Adding to a group, you stay on top even while only the parent group's people are listed.
     if (!state.searching && (pick is PeoplePick.Group || state.scope?.inParent != true)) state.me?.let { add(Block.You(it)) }
@@ -673,6 +711,7 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
                             pick is PeoplePick.One -> PickTitle(pick.title, actions) { Icons(state.filters, actions, canAdd) }
                             else -> PickTitle("Find in tree", actions) { Icons(state.filters, actions, canAdd) }
                         }
+                        Block.Groups -> PickedGroups(state, actions)
                         is Block.Widen -> ScopeSwitch(b.scope, actions.onInParent)
                         is Block.You -> {
                             val you = Entry.Banyan(PersonRow(b.me, state.myTags))
@@ -779,6 +818,29 @@ private fun PeopleBanner(state: PeopleState, actions: PeopleActions) {
             if (!state.selecting) BannerButton(rememberVectorPainter(NewPersonIcon), "Add person", actions.onAdd)
         }
     ) { BannerSearch("Search people", "Search people", { actions.onSearch(true) }, end = 104.dp) }
+}
+
+/** The groups the list is showing, each with a cross to drop it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PickedGroups(state: PeopleState, actions: PeopleActions) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        state.tags.filter { it.id in state.groups }.forEach { g ->
+            InputChip(
+                true,
+                { actions.onGroup(g.id) },
+                { Text(g.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Box(Modifier.padding(start = 4.dp).size(10.dp).clip(CircleShape).background(Color(g.color))) },
+                trailingIcon = { Icon(Icons.Default.Close, "Remove", Modifier.size(18.dp)) },
+                shape = CircleShape
+            )
+        }
+        TextButton(actions.onClearGroups) { Text("Clear") }
+    }
 }
 
 @Composable
@@ -901,16 +963,18 @@ internal fun AllCircle(all: Boolean, label: String, onClick: () -> Unit, inline:
     }
 }
 
-/** A tick in the accent fill when [on], else an empty ring. */
+private val DashIcon = strokeIcon("Some", "M6 12h12")
+
+/** A tick in the accent fill when [on], or a dash when only [partly] so, else an empty ring. */
 @Composable
-internal fun Pick(on: Boolean, size: Dp) {
+internal fun Pick(on: Boolean, size: Dp, partly: Boolean = false, ring: Color = MaterialTheme.colorScheme.outline) {
     val fill = LocalContrast.current
     if (on) {
         Box(Modifier.size(size).clip(CircleShape).background(fill.accentFill), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Check, null, Modifier.size(size * 0.6f), tint = fill.onAccentFill)
+            Icon(if (partly) DashIcon else Icons.Default.Check, null, Modifier.size(size * 0.6f), tint = fill.onAccentFill)
         }
     } else {
-        Box(Modifier.size(size).border(2.dp, MaterialTheme.colorScheme.outline, CircleShape))
+        Box(Modifier.size(size).border(2.dp, ring, CircleShape))
     }
 }
 
@@ -1106,39 +1170,47 @@ private fun LetterStrip(letters: Set<String>, modifier: Modifier, onLetter: (Str
     }
 }
 
-private val SheetPadding = Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp)
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun FilterSheet(state: PeopleState, onTag: (String) -> Unit, onPhone: (Boolean) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismiss) {
-        Column(SheetPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Filter", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            val visible = state.tags.filter { it.parentTagId == null || it.parentTagId == state.tagFilter || it.id == state.tagFilter }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                visible.forEach { tag ->
-                    FilterChip(
-                        selected = tag.id == state.tagFilter,
-                        onClick = { onTag(tag.id) },
-                        label = { Text(tag.name) },
-                        leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(Color(tag.color))) }
-                    )
-                }
-            }
-            if (state.contactsOn) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Show phone contacts")
-                        if (state.tagFilter != null) {
-                            Text(
-                                "Hidden while a group is picked",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+internal fun FilterSheet(
+    state: PeopleState,
+    onGroup: (String) -> Unit,
+    onClear: () -> Unit,
+    onPhone: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val any = state.groups.isNotEmpty()
+    GroupFilterSheet(
+        "Show people in",
+        state.tags,
+        state.sizes,
+        state.groups,
+        onGroup,
+        "Clear",
+        onClear.takeIf { any },
+        if (state.count == 0) "Done" else "Show ${peopleCount(state.count)}",
+        onDismiss
+    ) {
+        if (state.contactsOn) {
+            HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            val on = state.showPhone && !any
+            Row(
+                Modifier.fillMaxWidth().toggleable(on, enabled = !any, role = Role.Switch, onValueChange = onPhone)
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                Arrangement.spacedBy(14.dp),
+                Alignment.CenterVertically
+            ) {
+                Icon(ContactsBookIcon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f)) {
+                    Text("Phone contacts")
+                    if (any) {
+                        Text(
+                            "Hidden while a group is picked",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Switch(state.showPhone, onPhone)
                 }
+                Switch(on, null, enabled = !any)
             }
         }
     }
