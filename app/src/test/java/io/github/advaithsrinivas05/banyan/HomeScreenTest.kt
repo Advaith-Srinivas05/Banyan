@@ -60,8 +60,20 @@ class HomeScreenTest {
         }
         composeRule.onNodeWithText("Friday, 11 December").assertIsDisplayed()
         composeRule.onNodeWithText("Meera turns 30").assertIsDisplayed()
+        composeRule.onNodeWithText("Next up").assertIsDisplayed()
         composeRule.onNodeWithText("Birthday, tomorrow").assertIsDisplayed()
+        composeRule.onNodeWithText("Nothing else in the next 30 days.").assertExists()
         composeRule.onNodeWithText("See all").assertIsDisplayed()
+    }
+
+    @Test
+    fun withNoDatesThePromptTakesADatesPlace() {
+        var matched = false
+        composeRule.setContent { BanyanTheme { HomeContent(HomeState(), {}, today, toMatch = 2, onMatchDates = { matched = true }) } }
+        composeRule.onNodeWithText("Add the dates that matter").assertIsDisplayed()
+        composeRule.onNodeWithText("See all").assertDoesNotExist()
+        composeRule.onNodeWithText("Add 2 from Contacts").performClick()
+        assertEquals(true, matched)
     }
 
     @Test

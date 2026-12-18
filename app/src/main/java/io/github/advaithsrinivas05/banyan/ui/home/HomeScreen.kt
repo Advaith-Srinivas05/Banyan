@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -21,9 +22,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -62,17 +66,14 @@ import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.domain.upcoming
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
-import io.github.advaithsrinivas05.banyan.ui.common.BanyanLogo
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.person.open
-import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.touch.LogSheet
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -154,9 +155,11 @@ fun HomeScreen(
         onSeeUpcoming = onSeeUpcoming,
         onSeeOverdue = onSeeOverdue,
         onLog = { logging = it },
-        number = { id -> remember(id) { viewModel.number(id) }.collectAsStateWithLifecycle(null).value }
+        number = { id -> remember(id) { viewModel.number(id) }.collectAsStateWithLifecycle(null).value },
+        toMatch = toMatch.size,
+        onMatchDates = onMatchDates
     ) {
-        if (toMatch.isNotEmpty()) MatchDatesCard(toMatch, onMatchDates)
+        if (toMatch.isNotEmpty() && state.anyDates) MatchDatesCard(toMatch, onMatchDates)
     }
     logging?.let { LogSheet(it, { logging = null }) }
 }
@@ -208,57 +211,83 @@ fun HomeContent(
     onSeeOverdue: () -> Unit = {},
     onLog: (Person) -> Unit = {},
     number: @Composable (String) -> String? = { null },
+    toMatch: Int = 0,
+    onMatchDates: () -> Unit = {},
     extra: @Composable () -> Unit = {}
 ) {
-    val (onDay, later) = state.coming.partition { it.date == today }
+    val (onDay, rest) = state.coming.partition { it.date == today }
+    // With nothing today, the soonest day's dates take the card over the header instead.
+    val next = if (onDay.isEmpty()) rest.takeWhile { it.date == rest.first().date } else emptyList()
+    val later = rest.drop(next.size)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Header(today, greeting(hour) + (state.firstName?.let { ", $it" } ?: ""), overlapped = onDay.isNotEmpty())
+        CanopyHeader(today, greeting(hour) + (state.firstName?.let { ", $it" } ?: ""))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (onDay.isNotEmpty()) {
-                TodayCard(onDay, state.people, onOpenPerson, number, Modifier.pullUp(24.dp).padding(horizontal = 16.dp))
-            } else {
-                Spacer(Modifier.height(4.dp))
+            val overlap = Modifier.pullUp(24.dp).padding(horizontal = 16.dp)
+            when {
+                onDay.isNotEmpty() -> TodayCard("Today", onDay, today, state.people, onOpenPerson, number, overlap)
+                next.isNotEmpty() -> TodayCard("Next up", next, today, state.people, onOpenPerson, { null }, overlap)
+                !state.anyDates -> AddDatesCard(toMatch, onMatchDates, overlap)
+                else -> Spacer(Modifier.height(4.dp))
             }
-            ComingUp(state, later, today, onOpenPerson, onSeeUpcoming)
+            if (state.anyDates) ComingUp(later, state.coming.size, today, onOpenPerson, onSeeUpcoming)
             if (state.due.isNotEmpty()) DueRow(state.due, onLog, onSeeOverdue)
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { extra() }
         }
     }
 }
 
+/** Sits where a date would, before there are any: a + in place of a face. */
 @Composable
-private fun Header(today: LocalDate, greeting: String, overlapped: Boolean) {
-    val brand = LocalBrand.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(brand.container)
-            .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = if (overlapped) 44.dp else 24.dp)
+private fun AddDatesCard(toMatch: Int, onMatchDates: () -> Unit, modifier: Modifier) {
+    Card(
+        modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        border = LocalContrast.current.cardBorder
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BanyanLogo(28.dp, tile = brand.content, mark = brand.container)
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Banyan",
-                Modifier.padding(start = 10.dp),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = brand.content
+                "Coming up",
+                Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.tertiary
             )
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiaryContainer),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onTertiaryContainer) }
+                Column(Modifier.weight(1f)) {
+                    Text("Add the dates that matter", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (toMatch > 0) {
+                            "Birthdays and anniversaries show here, with a reminder on the day."
+                        } else {
+                            "Add a birthday or anniversary on someone's profile and it shows here, with a reminder on the day."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (toMatch > 0) {
+                Button(onMatchDates, Modifier.padding(start = 68.dp), colors = accentButtonColors()) {
+                    Text(if (toMatch == 1) "Add 1 from Contacts" else "Add $toMatch from Contacts")
+                }
+            }
         }
-        Text(
-            today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
-            Modifier.padding(top = 20.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = brand.muted
-        )
-        Text(greeting, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = brand.content)
     }
 }
 
 @Composable
 private fun TodayCard(
+    label: String,
     items: List<Upcoming>,
+    today: LocalDate,
     people: Map<String, Person>,
     onOpenPerson: (String) -> Unit,
     number: @Composable (String) -> String?,
@@ -273,7 +302,7 @@ private fun TodayCard(
     ) {
         Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Today",
+                label,
                 Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.tertiary
@@ -288,7 +317,11 @@ private fun TodayCard(
                     people[id]?.let { Avatar(it, 40.dp) }
                     Column(Modifier.weight(1f)) {
                         Text(u.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(u.kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (u.date == today) u.kind else "${u.kind}, ${whenLabel(u.date, today)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 val n = number(id) ?: return@forEach
@@ -318,17 +351,12 @@ private fun SectionLabel(text: String, action: String? = null, onAction: () -> U
 }
 
 @Composable
-private fun ComingUp(state: HomeState, later: List<Upcoming>, today: LocalDate, onOpenPerson: (String) -> Unit, onSeeAll: () -> Unit) {
+private fun ComingUp(later: List<Upcoming>, coming: Int, today: LocalDate, onOpenPerson: (String) -> Unit, onSeeAll: () -> Unit) {
     Column {
-        SectionLabel("Coming up", "See all".takeIf { state.anyDates }, onSeeAll)
-        val hint = when {
-            !state.anyDates -> "Add birthdays and anniversaries on someone's profile to see them here."
-            later.isEmpty() -> if (later.size < state.coming.size) "Nothing else in the next 30 days." else "Nothing in the next 30 days."
-            else -> null
-        }
-        if (hint != null) {
+        SectionLabel("Coming up", "See all", onSeeAll)
+        if (later.isEmpty()) {
             Text(
-                hint,
+                if (coming > 0) "Nothing else in the next 30 days." else "Nothing in the next 30 days.",
                 Modifier.padding(horizontal = 20.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
