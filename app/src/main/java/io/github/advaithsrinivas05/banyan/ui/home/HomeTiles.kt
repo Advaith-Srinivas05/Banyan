@@ -86,7 +86,8 @@ internal fun NextUp(
     people: Map<String, Person>,
     onOpenPerson: (String) -> Unit,
     onSeeAll: () -> Unit,
-    number: @Composable (String) -> String?
+    number: @Composable (String) -> String?,
+    modifier: Modifier = Modifier
 ) {
     val brand = LocalBrand.current
     val context = LocalContext.current
@@ -100,7 +101,7 @@ internal fun NextUp(
         else -> "${dates.size} dates"
     }
     Row(
-        Modifier
+        modifier
             .padding(top = 12.dp)
             .fillMaxWidth()
             .clip(TileShape)

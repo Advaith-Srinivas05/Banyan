@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.Tag
@@ -36,22 +37,28 @@ class GroupsHeaderTest {
     private val search get() = composeRule.onNodeWithContentDescription("Search groups and people")
 
     @Test
-    fun searchIconOpensIntoAPillOnTheMapAndWorksInBothPlaces() {
+    fun searchPillShrinksToAFloatingOneOnTheMapAndWorksInBothPlaces() {
         val move = mutableFloatStateOf(0f)
         var searches = 0
         var news = 0
-        composeRule.setContent { BanyanTheme { GroupsHeader({ move.floatValue }, "4 groups, 31 people", { searches++ }, { news++ }) } }
+        composeRule.setContent {
+            BanyanTheme {
+                GroupsHeader({ move.floatValue }, "4 groups, 31 people", { searches++ }, { news++ })
+            }
+        }
 
+        composeRule.onNodeWithText("Groups").assertIsDisplayed()
         composeRule.onNodeWithText("4 groups, 31 people").assertIsDisplayed()
         search.performClick()
-        val closed = search.getBoundsInRoot()
-        assertEquals(44f, closed.width.value, 0.5f)
+        val wide = search.getBoundsInRoot()
+        assertEquals(56f, wide.height.value, 0.5f)
 
         move.floatValue = 1f
         composeRule.waitForIdle()
-        val open = search.getBoundsInRoot()
-        assertEquals(12f, open.left.value, 0.5f)
-        assertTrue("${open.width}", open.width > 100.dp)
+        val floating = search.getBoundsInRoot()
+        assertEquals(12f, floating.left.value, 0.5f)
+        assertEquals(44f, floating.height.value, 0.5f)
+        assertTrue("${floating.width}", floating.width > 100.dp && floating.width < wide.width)
         search.performClick()
         composeRule.onNodeWithContentDescription("New group").performClick()
         assertEquals(2 to 1, searches to news)

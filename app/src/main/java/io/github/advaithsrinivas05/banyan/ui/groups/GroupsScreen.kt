@@ -56,6 +56,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -68,7 +69,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -156,6 +156,7 @@ fun GroupsScreen(
     onOpenPerson: (String) -> Unit,
     onOpenActivity: (String) -> Unit,
     onAddPeople: (String) -> Unit,
+    onBanner: (Boolean) -> Unit = {},
     viewModel: GroupsViewModel = hiltViewModel()
 ) {
     val showMap by viewModel.showMap.collectAsStateWithLifecycle()
@@ -173,7 +174,7 @@ fun GroupsScreen(
     val move = animateFloatAsState(if (showMap) 1f else 0f, tween(450, easing = LinearOutSlowInEasing), label = "cards to map")
     val mapVisible by remember { derivedStateOf { move.value > 0.2f } }
     val cardsVisible by remember { derivedStateOf { move.value < 0.625f } }
-    var header by remember { mutableIntStateOf(0) }
+    LaunchedEffect(showMap, searching) { onBanner(!showMap && !searching) }
     if (searching) {
         GroupsSearch(viewModel.index.collectAsStateWithLifecycle().value, { searching = false }, onOpenGroup) { id ->
             val map = viewModel.map.value?.takeIf { showMap && id in it.groupsOf }
@@ -186,66 +187,69 @@ fun GroupsScreen(
             }
         }
     } else {
-        Box(Modifier.fillMaxSize()) {
-            if (showMap || mapVisible) {
-                Box(
-                    Modifier.fillMaxSize().graphicsLayer {
-                        alpha = ((move.value - 0.2f) / 0.8f).coerceIn(0f, 1f)
-                        scaleX = 0.96f + 0.04f * move.value
-                        scaleY = scaleX
-                    }
-                ) {
-                    GroupsMapView(viewModel, camera, header, jumpTo, { jumpTo = null }, onOpenPerson, onOpenActivity) { fit = it }
-                    // The map runs under the status bar; keep the clock readable over it.
+        val cards = viewModel.cards.collectAsStateWithLifecycle().value
+        val line = cards?.let { all ->
+            val groups = if (all.size == 1) "1 group" else "${all.size} groups"
+            "$groups, ${peopleCount(all.flatMap { it.members }.distinctBy { it.id }.size)}"
+        }.orEmpty()
+        Scaffold(
+            contentWindowInsets = WindowInsets(0),
+            topBar = { GroupsHeader({ move.value }, line, { searching = true }, { creating = true }) }
+        ) { padding ->
+            Box(Modifier.fillMaxSize()) {
+                if (showMap || mapVisible) {
                     Box(
-                        Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
-                            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
-                    )
-                }
-            }
-            val cards = viewModel.cards.collectAsStateWithLifecycle().value
-            if (cards != null && (!showMap || cardsVisible)) {
-                Box(Modifier.graphicsLayer { alpha = (1 - move.value * 1.6f).coerceIn(0f, 1f) }) {
-                    GroupCards(cards, grid, with(LocalDensity.current) { header.toDp() }, onOpenGroup)
-                }
-            }
-            GroupsHeader(
-                { move.value },
-                cards?.let { all ->
-                    val groups = if (all.size == 1) "1 group" else "${all.size} groups"
-                    "$groups, ${peopleCount(all.flatMap { it.members }.distinctBy { it.id }.size)}"
-                }.orEmpty(),
-                onSearch = { searching = true },
-                onNew = { creating = true },
-                Modifier.onSizeChanged { header = it.height }
-            )
-            Surface(
-                Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shadowElevation = 6.dp
-            ) {
-                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val map = viewModel.map.collectAsStateWithLifecycle().value
-                    val focus = map?.focus?.takeIf { showMap }?.let { map.people[it] }
-                    // While one person's groups are shown, their name takes the place of Cards and Map, as in the tree.
-                    if (focus != null) {
-                        ToolItem(true, MapIcon, treeLabel(focus), closable = true, clickLabel = "Show all groups") { viewModel.focus(null) }
-                    } else {
-                        ToolItem(!showMap, CardsIcon, "Cards") { viewModel.setMap(false) }
-                        ToolItem(showMap, MapIcon, "Map", clickLabel = "Fit all") {
-                            if (showMap) scope.launch { fit?.invoke() } else viewModel.setMap(true)
+                        Modifier.fillMaxSize().graphicsLayer {
+                            alpha = ((move.value - 0.2f) / 0.8f).coerceIn(0f, 1f)
+                            scaleX = 0.96f + 0.04f * move.value
+                            scaleY = scaleX
                         }
+                    ) {
+                        // Room for the floating pill, which is all that's left of the header on the map.
+                        val top = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this) + 64.dp.roundToPx() }
+                        GroupsMapView(viewModel, camera, top, jumpTo, { jumpTo = null }, onOpenPerson, onOpenActivity) { fit = it }
+                        // The map runs under the status bar; keep the clock readable over it.
+                        Box(
+                            Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
+                        )
                     }
-                    if (showMap) {
-                        VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
-                        val hidden = map?.hidden.orEmpty().size
-                        IconButton({ filtering = true }) {
-                            BadgedBox({ if (hidden > 0) Badge { Text("$hidden") } }) {
-                                Icon(FilterIcon, if (hidden > 0) "Filter groups, $hidden hidden" else "Filter groups")
+                }
+                if (cards != null && (!showMap || cardsVisible)) {
+                    Box(Modifier.graphicsLayer { alpha = (1 - move.value * 1.6f).coerceIn(0f, 1f) }) {
+                        GroupCards(cards, grid, padding.calculateTopPadding(), onOpenGroup)
+                    }
+                }
+                Surface(
+                    Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shadowElevation = 6.dp
+                ) {
+                    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val map = viewModel.map.collectAsStateWithLifecycle().value
+                        val focus = map?.focus?.takeIf { showMap }?.let { map.people[it] }
+                        // While one person's groups are shown, their name takes the place of Cards and Map, as in the tree.
+                        if (focus != null) {
+                            ToolItem(true, MapIcon, treeLabel(focus), closable = true, clickLabel = "Show all groups") {
+                                viewModel.focus(null)
+                            }
+                        } else {
+                            ToolItem(!showMap, CardsIcon, "Cards") { viewModel.setMap(false) }
+                            ToolItem(showMap, MapIcon, "Map", clickLabel = "Fit all") {
+                                if (showMap) scope.launch { fit?.invoke() } else viewModel.setMap(true)
                             }
                         }
-                        IconButton({ scope.launch { fit?.invoke() } }) { Icon(FitIcon, "Fit all") }
+                        if (showMap) {
+                            VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
+                            val hidden = map?.hidden.orEmpty().size
+                            IconButton({ filtering = true }) {
+                                BadgedBox({ if (hidden > 0) Badge { Text("$hidden") } }) {
+                                    Icon(FilterIcon, if (hidden > 0) "Filter groups, $hidden hidden" else "Filter groups")
+                                }
+                            }
+                            IconButton({ scope.launch { fit?.invoke() } }) { Icon(FitIcon, "Fit all") }
+                        }
                     }
                 }
             }
@@ -266,7 +270,7 @@ private fun GroupCards(cards: List<GroupCard>, state: LazyGridState, top: Dp, on
     LazyVerticalGrid(
         GridCells.Fixed(2),
         state = state,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 16.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 12.dp, bottom = 104.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

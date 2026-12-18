@@ -62,7 +62,7 @@ internal fun SampleHome(name: String?) {
     val today = remember { LocalDate.now() }
     val state = remember(name) { sampleHome(name, today) }
     Column {
-        Box(Modifier.weight(1f)) { HomeContent(state, onOpenPerson = {}, today = today, calendars = true) }
+        Box(Modifier.weight(1f)) { HomeContent(state, onOpenPerson = {}, today = today, calendars = true, still = true) }
         BottomBar(0, { 0f }) {}
     }
 }

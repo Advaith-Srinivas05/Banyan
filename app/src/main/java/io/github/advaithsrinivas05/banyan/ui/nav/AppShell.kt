@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -173,8 +174,16 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
         }
     }
     val current = backStack.last()
-    // Status bar icons follow whatever is under them: the brand band on Home and the edit page, else the page.
-    val onBrand = current is HomeRoute || current is EditPersonRoute
+    // Status bar icons follow whatever is under them: the brand colour on a tab's banner and the edit page, else the
+    // page. People's search and the Groups map and search have no banner.
+    var peopleBanner by remember { mutableStateOf(true) }
+    var groupsBanner by remember { mutableStateOf(true) }
+    val onBrand = when (current) {
+        is HomeRoute, is SettingsRoute, is EditPersonRoute -> true
+        is PeopleRoute -> peopleBanner
+        is GroupsRoute -> groupsBanner
+        else -> false
+    }
     StatusBarOver(if (onBrand) LocalBrand.current.container else MaterialTheme.colorScheme.background)
     val open: (NavKey) -> Unit = { backStack.add(it) }
     // Someone picked in the Tree tab's search, for the tree to jump to.
@@ -261,7 +270,8 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                         onOpenGroup = { open(GroupRoute(it)) },
                         onOpenPerson = { open(PersonRoute(it)) },
                         onOpenActivity = { open(PersonRoute(it, activity = true)) },
-                        onAddPeople = { open(AddMembersRoute(it, new = true)) }
+                        onAddPeople = { open(AddMembersRoute(it, new = true)) },
+                        onBanner = { groupsBanner = it }
                     )
                 }
             }
@@ -280,7 +290,8 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                 TabFrame {
                     PeopleScreen(
                         onOpen = { open(PersonRoute(it)) },
-                        onAdd = { open(EditPersonRoute(tagId = it)) }
+                        onAdd = { open(EditPersonRoute(tagId = it)) },
+                        onBanner = { peopleBanner = it }
                     )
                 }
             }
@@ -343,7 +354,9 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
 private val TABS = listOf(HomeRoute, TreeRoute, GroupsRoute, PeopleRoute, SettingsRoute)
 
 // Switching tabs fades quicker than the library's 700 ms, which felt slow; pages opened over a tab keep the default.
-private val tabFade = NavDisplay.transitionSpec { fadeIn(tween(250)) togetherWith fadeOut(tween(250)) }
+// The old tab stays solid until the new one has faded in over it: with both see-through, the window shows between them
+// and the banner they share flickers.
+internal val tabFade = NavDisplay.transitionSpec { fadeIn(tween(250)) togetherWith fadeOut(snap(250)) }
 
 @Composable
 internal fun BottomBar(selected: Int, highlight: () -> Float, onSelect: (Int) -> Unit) {

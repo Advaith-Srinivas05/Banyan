@@ -105,6 +105,9 @@ data class BrandColors(
 ) {
     /** A panel set into the brand colour, such as the next date on Home's banner. */
     val sunken get() = lerp(container, Color.Black, 0.2f)
+
+    /** The banyan's leaves on a banner, from the back of the tree to the front. */
+    val leaves get() = listOf(0.22f, 0.36f, 0.5f, 0.68f).map { lerp(container, accent, it) }
 }
 
 private val LightBrand = BrandColors(Color(0xFF3E2A1C), Color(0xFFFFFFFF), Color(0xFFC2AB95), Color(0xFFF1D9BE), Color(0xFF2A1B10))

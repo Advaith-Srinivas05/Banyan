@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.advaithsrinivas05.banyan.ui.common.BanyanLogo
+import io.github.advaithsrinivas05.banyan.ui.common.enters
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -135,10 +136,17 @@ private fun DrawScope.layer(scale: Float, left: Float, top: Float, depth: Float,
 
 /**
  * Home's banner: a banyan tree in the brand's colours, with the date and greeting over it and [footer] along the
- * bottom, clear of a card overlapping it by 24dp. It shifts as the phone tilts.
+ * bottom, clear of a card overlapping it by 24dp. It shifts as the phone tilts, and its words come in with [entrance].
  */
 @Composable
-internal fun CanopyHeader(today: LocalDate, greeting: String, width: Dp, height: Dp, footer: @Composable () -> Unit) {
+internal fun CanopyHeader(
+    today: LocalDate,
+    greeting: String,
+    width: Dp,
+    height: Dp,
+    entrance: State<Float>,
+    footer: @Composable () -> Unit
+) {
     val brand = LocalBrand.current
     val context = LocalContext.current
     val still = remember { animationsOff(context) }
@@ -146,7 +154,7 @@ internal fun CanopyHeader(today: LocalDate, greeting: String, width: Dp, height:
     val sway by pulse(still, -1.2f, 1.2f, 6000)
     val glows = listOf(0, 800, 1600).map { pulse(still, 0.25f, 0.9f, 2400, it) }
     val c = brand.container
-    val art = listOf(lerp(c, brand.muted, 0.1f)) + listOf(0.22f, 0.36f, 0.5f, 0.68f).map { lerp(c, brand.accent, it) }
+    val art = listOf(lerp(c, brand.muted, 0.1f)) + brand.leaves
     val trunk = lerp(c, Color.Black, 0.35f)
     val roots = lerp(c, brand.muted, 0.3f)
     val scale = width / BOARD_W
@@ -189,7 +197,7 @@ internal fun CanopyHeader(today: LocalDate, greeting: String, width: Dp, height:
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Column(Modifier.padding(horizontal = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.enters(entrance, 0f, 0.48f), verticalAlignment = Alignment.CenterVertically) {
                 BanyanLogo(28.dp, tile = brand.content, mark = c)
                 Text(
                     "Banyan",
@@ -201,13 +209,13 @@ internal fun CanopyHeader(today: LocalDate, greeting: String, width: Dp, height:
             }
             Text(
                 today.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
-                Modifier.padding(top = 20.dp),
+                Modifier.padding(top = 20.dp).enters(entrance, 0.07f, 0.55f),
                 style = MaterialTheme.typography.bodyMedium,
                 color = brand.muted
             )
             Text(
                 greeting,
-                Modifier.fillMaxWidth(0.55f),
+                Modifier.fillMaxWidth(0.55f).enters(entrance, 0.13f, 0.61f),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = brand.content

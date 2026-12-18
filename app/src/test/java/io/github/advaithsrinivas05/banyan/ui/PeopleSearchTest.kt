@@ -2,8 +2,11 @@ package io.github.advaithsrinivas05.banyan.ui
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -12,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.room3.Room
@@ -47,6 +51,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
@@ -85,6 +90,7 @@ class PeopleSearchTest {
     }
 
     @Test
+    @Config(qualifiers = "w384dp-h832dp")
     fun listShowsYouFavouritesAndPhoneContactsAndItsButtonsWork() {
         val me = Person(firstName = "Advaith", isMe = true)
         val amma = Person(firstName = "Lakshmi", nicknames = "Amma", starred = true)
@@ -215,6 +221,34 @@ class PeopleSearchTest {
         assertEquals("Rahul", sent.last())
         composeRule.onNodeWithContentDescription("Clear search").performClick()
         assertEquals("", sent.last())
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp")
+    fun theBannerScrollsAwayLeavingFloatingIconsAndPicksWithoutMovingTheList() {
+        val rows = ('A'..'Z').map { PersonRow(Person(firstName = "$it name"), emptyList()) }
+        val list = peopleList(rows, emptyList(), emptyMap(), emptyMap(), searching = false, phone = true)
+        val state = mutableStateOf(PeopleState(list = list, loaded = true))
+        var cancelled = 0
+        var onBanner: Boolean? = null
+        val actions = PeopleActions({}, {}, {}, {}, {}, {}, onClearSelection = { cancelled++ })
+        composeRule.setContent { BanyanTheme { PeopleContent(state.value, actions) { onBanner = it } } }
+        val top = composeRule.onNodeWithText("A name").getBoundsInRoot()
+        state.value = state.value.copy(selected = setOf(rows[0].person.id, rows[1].person.id))
+        assertEquals(top, composeRule.onNodeWithText("A name").getBoundsInRoot())
+        composeRule.onNodeWithText("People").assertIsNotDisplayed()
+        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertEquals(true, onBanner)
+
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(20)
+        composeRule.onNodeWithText("2 selected").assertDoesNotExist()
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertEquals(2, cancelled)
+        assertEquals(false, onBanner)
+        state.value = state.value.copy(selected = emptySet())
+        composeRule.onNodeWithContentDescription("Add person").assertIsDisplayed()
     }
 
     @Test

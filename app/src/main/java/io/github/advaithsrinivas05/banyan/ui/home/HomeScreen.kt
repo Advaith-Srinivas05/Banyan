@@ -1,5 +1,7 @@
 package io.github.advaithsrinivas05.banyan.ui.home
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +60,8 @@ import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.domain.upcoming
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.enters
+import io.github.advaithsrinivas05.banyan.ui.common.rememberEntrance
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.people.Entry
 import io.github.advaithsrinivas05.banyan.ui.people.NewPersonIcon
@@ -215,7 +219,10 @@ private fun Modifier.pullUp(by: Dp) = layout { measurable, constraints ->
     layout(p.width, p.height - shift) { p.place(0, -shift) }
 }
 
-/** Home on one screen: the banner with the next date on it, what's coming up, then who's due a call and calendar dates. */
+/**
+ * Home on one screen: the banner with the next date on it, what's coming up, then who's due a call and calendar dates.
+ * On opening, the banner's words and the two cards of dates come in one after another, unless it's a [still] picture.
+ */
 @Composable
 fun HomeContent(
     state: HomeState,
@@ -232,8 +239,10 @@ fun HomeContent(
     onKeepInTouch: () -> Unit = {},
     onAddDate: () -> Unit = {},
     onLog: () -> Unit = {},
-    onAddPerson: () -> Unit = {}
+    onAddPerson: () -> Unit = {},
+    still: Boolean = false
 ) {
+    val entrance = rememberEntrance(tween(750, delayMillis = 120, easing = LinearEasing), on = !still)
     // The soonest day's dates go on the banner, whether that's today or later.
     val next = state.coming.takeWhile { it.date == state.coming.first().date }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -244,23 +253,28 @@ fun HomeContent(
                 today,
                 greeting(hour) + (state.firstName?.let { ", $it" } ?: ""),
                 this@BoxWithConstraints.maxWidth,
-                canopyHeight(this@BoxWithConstraints.maxWidth, room)
-            ) { if (next.isNotEmpty()) NextUp(next, today, state.people, onOpenPerson, onSeeUpcoming, number) }
+                canopyHeight(this@BoxWithConstraints.maxWidth, room),
+                entrance
+            ) {
+                if (next.isNotEmpty()) {
+                    NextUp(next, today, state.people, onOpenPerson, onSeeUpcoming, number, Modifier.enters(entrance, 0.21f, 0.69f))
+                }
+            }
             Column(
                 Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                val overlap = Modifier.pullUp(24.dp)
+                val overlap = Modifier.pullUp(24.dp).enters(entrance, 0.32f, 0.8f)
                 if (state.anyDates) {
                     ComingUpTile(state.coming.drop(next.size), today, state.people, onOpenPerson, onSeeUpcoming, onAddDate, overlap)
                 } else {
                     AddDatesCard(toMatch.size, onMatchDates, overlap)
                 }
-                TileRow(Modifier.weight(1f)) {
+                TileRow(Modifier.weight(1f).enters(entrance, 0.42f, 0.9f)) {
                     DueTile(state, today, Modifier.weight(1f), onSeeOverdue, onKeepInTouch)
                     DatesTile(toMatch, calendars, Modifier.weight(1f), onMatchDates, onCalendars)
                 }
-                TileRow(Modifier.height(IntrinsicSize.Min)) {
+                TileRow(Modifier.height(IntrinsicSize.Min).enters(entrance, 0.52f, 1f)) {
                     ActionTile(LogIcon, "Log a catch-up", Modifier.weight(1f), onLog)
                     ActionTile(NewPersonIcon, "Add a person", Modifier.weight(1f), onAddPerson)
                 }

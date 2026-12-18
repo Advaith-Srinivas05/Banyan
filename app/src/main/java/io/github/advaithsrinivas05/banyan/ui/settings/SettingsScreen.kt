@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -77,7 +78,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
 import io.github.advaithsrinivas05.banyan.ui.common.PeopleSearchField
-import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
+import io.github.advaithsrinivas05.banyan.ui.common.TabBanner
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
@@ -203,21 +204,29 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
         query = ""
         cleared++
     }
-    Scaffold(contentWindowInsets = WindowInsets(0), topBar = { TabTitle("Settings") }) { padding ->
-        Column(
-            Modifier.fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
-        ) {
+    Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
+        TabBanner("Settings", remindersLine(viewModel)) {
             key(cleared) {
                 PeopleSearchField(
                     query,
                     { query = it },
-                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
-                    placeholder = "Search settings"
+                    Modifier.fillMaxWidth(),
+                    placeholder = "Search settings",
+                    // The pill around it is its outline.
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent
+                    )
                 )
             }
+        }
+    }) { padding ->
+        Column(
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
+        ) {
             if (query.isNotBlank()) {
                 SearchResults(query, viewModel.logsAvailable) { onOpen(SettingsPageRoute(it)) }
                 return@Column
@@ -238,6 +247,21 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
             }
             Pages(viewModel) { onOpen(SettingsPageRoute(it)) }
         }
+    }
+}
+
+/** "Reminders on, at 10:00", for the banner. */
+@Composable
+private fun remindersLine(viewModel: SettingsViewModel): String {
+    val context = LocalContext.current
+    val dates by viewModel.dates.collectAsStateWithLifecycle()
+    val keep by viewModel.keepInTouch.collectAsStateWithLifecycle()
+    val time by viewModel.time.collectAsStateWithLifecycle()
+    val canAlarm = rememberOnResume { Reminders.canSchedule(context) }
+    return when {
+        !dates && !keep -> "Reminders off"
+        !canAlarm -> "Reminders paused"
+        else -> "Reminders on, at ${timeLabel(time)}"
     }
 }
 

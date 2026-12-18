@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,8 +30,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,12 +49,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
@@ -113,8 +118,14 @@ import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
+import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.MatchIndex
+import io.github.advaithsrinivas05.banyan.domain.upcoming
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
+import io.github.advaithsrinivas05.banyan.ui.common.BannerButton
+import io.github.advaithsrinivas05.banyan.ui.common.BannerHeight
+import io.github.advaithsrinivas05.banyan.ui.common.BannerOverhang
+import io.github.advaithsrinivas05.banyan.ui.common.BannerSearch
 import io.github.advaithsrinivas05.banyan.ui.common.BarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.ComingLater
 import io.github.advaithsrinivas05.banyan.ui.common.ContactAvatar
@@ -122,16 +133,19 @@ import io.github.advaithsrinivas05.banyan.ui.common.FloatingBar
 import io.github.advaithsrinivas05.banyan.ui.common.LocalBarHidden
 import io.github.advaithsrinivas05.banyan.ui.common.PeopleSearchField
 import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
-import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
+import io.github.advaithsrinivas05.banyan.ui.common.TabBanner
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
+import io.github.advaithsrinivas05.banyan.ui.groups.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -165,7 +179,9 @@ data class PeopleState(
     val allSelected: Boolean = false,
     val selectMode: Boolean = false,
     val locked: Set<String> = emptySet(),
-    val scope: Scope? = null
+    val scope: Scope? = null,
+    /** Birthdays of the people listed, today and in the next six days. */
+    val birthdays: Int = 0
 ) {
     val selecting get() = selectMode || selected.isNotEmpty()
     val count get() = list.sections.sumOf { it.entries.size }
@@ -244,14 +260,17 @@ constructor(
         val order = groupOrder(tags, links)
         val tagsOf = links.groupBy({ it.personId }, { it.tagId })
         val datesOf = dates.groupBy { it.personId }
-        tags to found.map { p ->
+        val birthdays = upcoming(yearlyDates(found.filterNot { it.isMe }, dates, emptySet(), false), LocalDate.now(), 6)
+            .count { it.type == DateType.BIRTHDAY && !it.remembering }
+        val rows = found.map { p ->
             val mine = tagsOf[p.id].orEmpty()
             PersonRow(p, order.filter { it.id in mine }, lifeSpan(p, datesOf[p.id].orEmpty()))
         }
+        Triple(tags, rows, birthdays)
     }
 
     val state =
-        combine(filters, rows, phonebook, people.me(), picked) { f, (tags, found), book, me, sel ->
+        combine(filters, rows, phonebook, people.me(), picked) { f, (tags, found, birthdays), book, me, sel ->
             val (contacts, linked, looks) = book
             val on = sync.contactsOn()
             val phone = f.phone && f.tag == null && !f.banyanOnly
@@ -300,7 +319,8 @@ constructor(
                 allSelected = all.isNotEmpty() && sel.orEmpty().keys.containsAll(all),
                 selectMode = sel != null,
                 locked = locked,
-                scope = scope
+                scope = scope,
+                birthdays = birthdays
             ).also {
                 if (f == Filters() && sel == null) lastTab = it
             }
@@ -436,6 +456,7 @@ fun PeopleScreen(
     onBack: () -> Unit = {},
     pick: PeoplePick? = null,
     onPick: (Entry) -> Unit = {},
+    onBanner: (Boolean) -> Unit = {},
     viewModel: PeopleViewModel = hiltViewModel()
 ) {
     LaunchedEffect(Unit) {
@@ -490,7 +511,8 @@ fun PeopleScreen(
             onBack = onBack,
             onInParent = viewModel::inParent
         ),
-        pick = pick
+        pick = pick,
+        onBanner = onBanner
     )
     if (filtering) FilterSheet(state, viewModel::toggleTag, viewModel::showPhone) { filtering = false }
     if (grouping) {
@@ -541,6 +563,9 @@ private val ContactsBookIcon = strokeIcon(
     "M7 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15.5 10a3 3 0 1 1-6 0a3 3 0 1 1 6 0" +
         "M9 17c1-2 2-3 3.5-3s2.5 1 3.5 3M3 8h4M3 16h4"
 )
+
+/** The space between the banner and the first row. */
+private val BannerGap = 12.dp
 
 private const val STAR = "\u2605"
 
@@ -597,7 +622,7 @@ private fun blocks(state: PeopleState, pick: PeoplePick?) = buildList {
 }
 
 @Composable
-fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? = null) {
+fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? = null, onBanner: (Boolean) -> Unit = {}) {
     val list = rememberLazyListState()
     val blocks = blocks(state, pick)
     val scope = rememberCoroutineScope()
@@ -607,7 +632,20 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
     // The tree's search and a Banyan-only pick choose among people who exist, so there's nobody to add.
     val canAdd = pick == null || pick is PeoplePick.One && !pick.banyanOnly
     BackHandler(selecting && !state.searching) { actions.onClearSelection() }
-    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+    // The tab has Home's banner and a picking page a plain header. Both scroll away with the list, leaving their icons floating.
+    val banner = pick == null && !state.searching
+    val density = LocalDensity.current
+    val status = WindowInsets.statusBars.getTop(density)
+    // Once the banner's bottom edge is up past the status bar, the rows are what's under the clock.
+    val past by remember(density, status) {
+        val below = with(density) { (BannerOverhang + BannerGap).roundToPx() }
+        derivedStateOf {
+            val first = list.layoutInfo.visibleItemsInfo.firstOrNull()
+            list.firstVisibleItemIndex > 0 || first != null && first.offset + first.size - below < status
+        }
+    }
+    LaunchedEffect(banner && !past) { onBanner(banner && !past) }
+    Box(if (banner) Modifier.fillMaxSize() else Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             if (state.searching) SearchField(state.query, actions)
             if (state.searching && selecting) {
@@ -622,14 +660,18 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
                     TextButton(actions.onClearSelection) { Text("Cancel") }
                 }
             }
-            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = if (selecting) 104.dp else 24.dp)) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = list,
+                contentPadding = PaddingValues(bottom = if (selecting) 104.dp else 24.dp)
+            ) {
                 items(blocks, key = { it.key }) { b ->
                     when (b) {
                         Block.Header -> when {
+                            banner -> Column(Modifier.padding(bottom = BannerGap)) { PeopleBanner(state, actions) }
                             selecting -> SelectHeader(state, actions, group?.let { "Add to $it" } ?: "Select people")
                             pick is PeoplePick.One -> PickTitle(pick.title, actions) { Icons(state.filters, actions, canAdd) }
-                            pick is PeoplePick.Find -> PickTitle("Find in tree", actions) { Icons(state.filters, actions, canAdd) }
-                            else -> TabTitle("People") { Icons(state.filters, actions) }
+                            else -> PickTitle("Find in tree", actions) { Icons(state.filters, actions, canAdd) }
                         }
                         is Block.Widen -> ScopeSwitch(b.scope, actions.onInParent)
                         is Block.You -> {
@@ -666,14 +708,22 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
                 }
             }
         }
+        if (banner && past) {
+            // The same page colour as the list's, so the clock reads over the rows.
+            Box(
+                Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
+            )
+        }
         if (!state.searching) {
+            val edge = if (banner) Modifier.statusBarsPadding().padding(8.dp) else Modifier.padding(8.dp)
             val show by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
             if (selecting) {
-                AnimatedVisibility(show, Modifier.align(Alignment.TopStart).padding(8.dp), enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(show, Modifier.align(Alignment.TopStart).then(edge), enter = fadeIn(), exit = fadeOut()) {
                     FloatingPill { AllCircle(state.allSelected, "${state.selected.size}", actions.onSelectAll, inline = true) }
                 }
             }
-            AnimatedVisibility(show, Modifier.align(Alignment.TopEnd).padding(8.dp), enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(show, Modifier.align(Alignment.TopEnd).then(edge), enter = fadeIn(), exit = fadeOut()) {
                 FloatingPill { if (selecting) SelectIcons(state.filters, actions) else Icons(state.filters, actions, canAdd) }
             }
         }
@@ -684,11 +734,51 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
         }
         val letters = blocks.mapIndexedNotNull { i, b -> (b as? Block.Letter)?.let { it.letter to i } }.toMap()
         if (!state.searching && state.count >= 30) {
-            LetterStrip(letters.keys, Modifier.align(Alignment.CenterEnd)) { l ->
-                letters[l]?.let { scope.launch { list.scrollToItem(it) } }
+            // Room for the floating pills over the letter jumped to.
+            val clear = if (banner) status + with(density) { 56.dp.roundToPx() } else 0
+            val top = if (banner) Modifier.statusBarsPadding().padding(top = BannerHeight + BannerGap) else Modifier
+            LetterStrip(letters.keys, Modifier.align(Alignment.CenterEnd).then(top)) { l ->
+                letters[l]?.let { scope.launch { list.scrollToItem(it, -clear) } }
             }
         }
     }
+}
+
+/** The People tab's banner, at the top of the list. While picking people its words make way for the old select header. */
+@Composable
+private fun PeopleBanner(state: PeopleState, actions: PeopleActions) {
+    val people = if (state.count == 0) "" else peopleCount(state.count)
+    val birthdays = when (state.birthdays) {
+        0 -> ""
+        1 -> ", 1 birthday this week"
+        else -> ", ${state.birthdays} birthdays this week"
+    }
+    TabBanner(
+        "People",
+        if (people.isEmpty()) "" else people + birthdays,
+        select = if (!state.selecting) {
+            null
+        } else {
+            {
+                AllCircle(state.allSelected, "All", actions.onSelectAll)
+                Text(
+                    if (state.selected.isEmpty()) "Select people" else "${state.selected.size} selected",
+                    Modifier.weight(1f).padding(start = 8.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                TextButton(actions.onClearSelection, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
+                    Text("Cancel")
+                }
+            }
+        },
+        buttons = {
+            FilterButton(state.filters, actions.onFilter)
+            if (!state.selecting) BannerButton(rememberVectorPainter(NewPersonIcon), "Add person", actions.onAdd)
+        }
+    ) { BannerSearch("Search people", "Search people", { actions.onSearch(true) }, end = 104.dp) }
 }
 
 @Composable

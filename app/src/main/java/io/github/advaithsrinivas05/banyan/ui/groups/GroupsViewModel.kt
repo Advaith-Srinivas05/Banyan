@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -103,6 +104,12 @@ constructor(
     private val relationships: RelationshipRepository,
     private val settings: AppSettings
 ) : ViewModel() {
+    private companion object {
+        /** The cards as last shown, so the tab opens filled in instead of filling mid-fade. */
+        @Volatile
+        var lastCards: List<GroupCard>? = null
+    }
+
     val showMap = settings.groupsMap
 
     fun setMap(on: Boolean) = settings.setGroupsMap(on)
@@ -120,7 +127,7 @@ constructor(
                 val ids = (listOf(t) + subs).flatMap { inTag[it.id].orEmpty() }.toSet()
                 GroupCard(t, b.people.filter { it.id in ids }, subs)
             }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        }.onEach { lastCards = it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), lastCards)
 
     val index =
         base.map(::groupsIndex)

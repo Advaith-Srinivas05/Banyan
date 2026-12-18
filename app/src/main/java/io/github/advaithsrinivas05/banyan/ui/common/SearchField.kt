@@ -7,7 +7,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,7 +33,8 @@ fun PeopleSearchField(
     onQuery: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "Search people",
-    focus: Boolean = false
+    focus: Boolean = false,
+    colors: TextFieldColors = OutlinedTextFieldDefaults.colors()
 ) {
     // What's typed lives here. A list's query often comes back through a view model a moment later, and showing that
     // would reset the field to a few letters ago and throw the cursor back with it.
@@ -53,6 +56,7 @@ fun PeopleSearchField(
             if (text.text.isNotEmpty()) IconButton({ type(TextFieldValue()) }) { Icon(Icons.Default.Clear, "Clear search") }
         },
         singleLine = true,
-        shape = RoundedCornerShape(28.dp)
+        shape = RoundedCornerShape(28.dp),
+        colors = colors
     )
 }
