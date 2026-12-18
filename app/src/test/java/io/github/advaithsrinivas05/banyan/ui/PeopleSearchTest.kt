@@ -38,6 +38,7 @@ import io.github.advaithsrinivas05.banyan.ui.people.peopleList
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -123,6 +124,45 @@ class PeopleSearchTest {
         assertEquals(listOf("Zoya"), picked)
         composeRule.onNodeWithText("Add 0 people").assertIsNotEnabled()
         assertEquals(false, added)
+    }
+
+    @Test
+    fun aNewGroupStartsWithYouTickedOnTopAndYouCanUntick() = runBlocking {
+        val trek = Tag(name = "Trek", color = 0)
+        val sub = Tag(name = "Guides", color = 0, parentTagId = trek.id)
+        db.tagDao().upsert(trek)
+        db.tagDao().upsert(sub)
+        val me = Person(firstName = "Advaith", isMe = true)
+        people.save(PersonDetails(me))
+        fun vm() = PeopleViewModel(people, db.tagDao(), testSync(db), PhotoStore(ApplicationProvider.getApplicationContext()))
+
+        // Ticking you resumes on the main looper, which this blocking test holds, so it's run by hand.
+        suspend fun PeopleViewModel.wait(check: (PeopleState) -> Boolean) = withTimeout(5_000) {
+            val job = launch { state.collect {} }
+            while (!state.value.let { it.loaded && check(it) }) {
+                ShadowLooper.idleMainLooper()
+                delay(20)
+            }
+            job.cancel()
+            state.value
+        }
+        val new = vm()
+        new.pickFor(sub.id, withMe = true)
+        val state = mutableStateOf(new.wait { it.selected == setOf(me.id) })
+        val actions = PeopleActions({}, {}, {}, {}, {}, {}, onSelect = new::toggle)
+        composeRule.setContent { BanyanTheme { PeopleContent(state.value, actions, PeoplePick.Group(sub.id)) } }
+        // The parent group's list leaves you out, but you stay on top.
+        assertEquals(true, state.value.scope!!.inParent)
+        composeRule.onNodeWithText("Add to Guides").assertIsDisplayed()
+        composeRule.onNodeWithText("Joins Trek too").assertIsDisplayed()
+        composeRule.onNodeWithText("Add 1 person").assertIsDisplayed()
+        composeRule.onNodeWithText("Advaith").performClick()
+        state.value = new.wait { it.selected.isEmpty() }
+        composeRule.onNodeWithText("Add 0 people").assertIsNotEnabled()
+
+        val existing = vm()
+        existing.pickFor(trek.id)
+        assertEquals(emptySet<String>(), existing.wait { it.selectMode }.selected)
     }
 
     @Test

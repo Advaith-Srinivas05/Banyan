@@ -3,12 +3,13 @@ package io.github.advaithsrinivas05.banyan.ui.groups
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,16 +28,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -62,7 +66,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,6 +92,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -98,6 +105,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -111,7 +119,6 @@ import io.github.advaithsrinivas05.banyan.domain.VennLayout
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.Camera
 import io.github.advaithsrinivas05.banyan.ui.common.CanvasPeople
-import io.github.advaithsrinivas05.banyan.ui.common.TabTitle
 import io.github.advaithsrinivas05.banyan.ui.common.Tile
 import io.github.advaithsrinivas05.banyan.ui.common.TileButton
 import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
@@ -158,15 +165,60 @@ fun GroupsScreen(
     var fit by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
     var creating by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        TabTitle("Groups")
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            if (showMap) {
-                GroupsMapView(viewModel, camera, onOpenPerson, onOpenActivity) { fit = it }
+    val grid = rememberLazyGridState()
+    var searching by rememberSaveable { mutableStateOf(false) }
+    // Someone picked in the search, for the map to glide to.
+    var jumpTo by remember { mutableStateOf<String?>(null) }
+    // 0 shows the cards and 1 the map; switching moves the header and crossfades the two.
+    val move = animateFloatAsState(if (showMap) 1f else 0f, tween(450, easing = LinearOutSlowInEasing), label = "cards to map")
+    val mapVisible by remember { derivedStateOf { move.value > 0.2f } }
+    val cardsVisible by remember { derivedStateOf { move.value < 0.625f } }
+    var header by remember { mutableIntStateOf(0) }
+    if (searching) {
+        GroupsSearch(viewModel.index.collectAsStateWithLifecycle().value, { searching = false }, onOpenGroup) { id ->
+            val map = viewModel.map.value?.takeIf { showMap && id in it.groupsOf }
+            if (map == null) {
+                onOpenPerson(id)
             } else {
-                val cards = viewModel.cards.collectAsStateWithLifecycle().value
-                if (cards != null) GroupCards(cards, onOpenGroup) { creating = true }
+                if (id !in map.layout.seats) viewModel.focus(null)
+                jumpTo = id
+                searching = false
             }
+        }
+    } else {
+        Box(Modifier.fillMaxSize()) {
+            if (showMap || mapVisible) {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        alpha = ((move.value - 0.2f) / 0.8f).coerceIn(0f, 1f)
+                        scaleX = 0.96f + 0.04f * move.value
+                        scaleY = scaleX
+                    }
+                ) {
+                    GroupsMapView(viewModel, camera, header, jumpTo, { jumpTo = null }, onOpenPerson, onOpenActivity) { fit = it }
+                    // The map runs under the status bar; keep the clock readable over it.
+                    Box(
+                        Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
+                    )
+                }
+            }
+            val cards = viewModel.cards.collectAsStateWithLifecycle().value
+            if (cards != null && (!showMap || cardsVisible)) {
+                Box(Modifier.graphicsLayer { alpha = (1 - move.value * 1.6f).coerceIn(0f, 1f) }) {
+                    GroupCards(cards, grid, with(LocalDensity.current) { header.toDp() }, onOpenGroup)
+                }
+            }
+            GroupsHeader(
+                { move.value },
+                cards?.let { all ->
+                    val groups = if (all.size == 1) "1 group" else "${all.size} groups"
+                    "$groups, ${peopleCount(all.flatMap { it.members }.distinctBy { it.id }.size)}"
+                }.orEmpty(),
+                onSearch = { searching = true },
+                onNew = { creating = true },
+                Modifier.onSizeChanged { header = it.height }
+            )
             Surface(
                 Modifier.align(Alignment.BottomCenter).padding(16.dp),
                 shape = CircleShape,
@@ -210,29 +262,15 @@ fun GroupsScreen(
 }
 
 @Composable
-private fun GroupCards(cards: List<GroupCard>, onOpen: (String) -> Unit, onNew: () -> Unit) {
+private fun GroupCards(cards: List<GroupCard>, state: LazyGridState, top: Dp, onOpen: (String) -> Unit) {
     LazyVerticalGrid(
         GridCells.Fixed(2),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
+        state = state,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 16.dp, bottom = 104.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(cards, key = { it.tag.id }) { GroupCardView(it) { onOpen(it.tag.id) } }
-        item(key = "new") {
-            Box(
-                Modifier
-                    .heightIn(min = 156.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(1.5.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-                    .clickable(onClick = onNew),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("New group", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
     }
 }
 
@@ -251,7 +289,7 @@ private fun GroupCardView(card: GroupCard, onClick: () -> Unit) {
         Column(Modifier.padding(14.dp)) {
             Text(card.tag.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                if (card.members.size == 1) "1 person" else "${card.members.size} people",
+                peopleCount(card.members.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
@@ -334,6 +372,9 @@ private fun GroupFilterSheet(viewModel: GroupsViewModel, onDismiss: () -> Unit) 
 private fun GroupsMapView(
     viewModel: GroupsViewModel,
     camera: Camera,
+    topSpace: Int,
+    jumpTo: String?,
+    onJumped: () -> Unit,
     onOpenPerson: (String) -> Unit,
     onOpenActivity: (String) -> Unit,
     setFit: ((suspend () -> Unit)?) -> Unit
@@ -343,7 +384,6 @@ private fun GroupsMapView(
     val unit = with(density) { MapUnit.toPx() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    val topSpace = with(density) { 64.dp.toPx() }
     val toolbarSpace = with(density) { 88.dp.toPx() }
 
     // A new layout blends in from wherever the map is drawn now.
@@ -365,20 +405,30 @@ private fun GroupsMapView(
         val s = min(size.width / view.width, h / view.height).coerceIn(MIN_SCALE, 1.5f)
         return Triple(s, size.width / 2f - view.center.x * s, topSpace + h / 2f - view.center.y * s)
     }
-    LaunchedEffect(state, size) {
+    LaunchedEffect(state, size, topSpace) {
         setFit { fitAll().let { (s, x, y) -> camera.glide(s, x, y) } }
         if (camera.ox.isNaN() && size != IntSize.Zero) fitAll().let { (s, x, y) -> camera.set(s, x, y) }
     }
     // Showing or hiding a group, or focusing on someone, moves everyone, so look at the whole map again.
     var shownFor by remember { mutableStateOf(state.hidden to state.focus) }
     LaunchedEffect(state.hidden, state.focus) {
-        if ((state.hidden to state.focus) != shownFor && size != IntSize.Zero) fitAll().let { (s, x, y) -> camera.glide(s, x, y) }
+        val moved = (state.hidden to state.focus) != shownFor
         shownFor = state.hidden to state.focus
+        if (moved && size != IntSize.Zero && jumpTo == null) fitAll().let { (s, x, y) -> camera.glide(s, x, y) }
     }
     BackHandler(state.focus != null) { viewModel.focus(null) }
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(jumpTo, state.layout, size) {
+        val at = state.layout.seats[jumpTo ?: return@LaunchedEffect] ?: return@LaunchedEffect
+        if (size == IntSize.Zero) return@LaunchedEffect
+        val s = camera.scale.coerceAtLeast(1f)
+        val middle = topSpace + (size.height - topSpace - toolbarSpace) / 2
+        // Clearing the jump restarts this effect, so the glide runs in the view's scope to survive that.
+        scope.launch { camera.glide(s, size.width / 2f - at.x * unit * s, middle - at.y * unit * s) }
+        onJumped()
+    }
     var linkingFrom by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<Pair<String, Target>?>(null) }
     val hintSeen by viewModel.linkHintSeen.collectAsStateWithLifecycle()
@@ -461,7 +511,7 @@ private fun GroupsMapView(
             )
         }
         Column(
-            Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+            Modifier.align(Alignment.TopCenter).padding(top = with(density) { topSpace.toDp() } + 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {

@@ -126,7 +126,7 @@ import kotlinx.coroutines.launch
 data class MemberRow(val person: Person, val subs: List<Tag>, val tagIds: List<String>)
 
 /**
- * A group page. [members] is everyone in the group or one of its [subs]; [selected] is the open sub-group tab, null for
+ * A group page. [members] is everyone in the group or one of its [subs], you first; [selected] is the open sub-group tab, null for
  * Everyone. [counts] and [keep] (keep-in-touch days, absent when off) are by tag id, the group's and each sub-group's.
  * [overdue] is how many members it's time to catch up with; [others] are the groups
  * outside this one, to add people to.
@@ -172,8 +172,8 @@ constructor(
             val tagsOf = links.groupBy({ it.personId }, { it.tagId })
             val members = all.mapNotNull { p ->
                 val mine = tagsOf[p.id].orEmpty()
-                if (group.id in mine || mine.any { it in subById }) MemberRow(p, mine.mapNotNull { subById[it] }, mine) else null
-            }
+                if (group.id in mine || mine.any { it in subById }) MemberRow(p, subs.filter { it.id in mine }, mine) else null
+            }.sortedByDescending { it.person.isMe }
             val counts = subs.associate { s -> s.id to members.count { r -> s in r.subs } } + (group.id to members.size)
             val keepDays = (subs + group).mapNotNull { t -> keep.tagRules[t.id]?.intervalDays?.let { t.id to it } }.toMap()
             val ids = members.map { it.person.id }.toSet()
@@ -284,7 +284,12 @@ private sealed interface NewSub {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (String) -> Unit, onAddPeople: (String) -> Unit) {
+fun GroupScreen(
+    viewModel: GroupViewModel,
+    onBack: () -> Unit,
+    onOpenPerson: (String) -> Unit,
+    onAddPeople: (tagId: String, new: Boolean) -> Unit
+) {
     val result = viewModel.state.collectAsStateWithLifecycle().value
     if (result == GroupViewModel.Gone) {
         LaunchedEffect(Unit) { onBack() }
@@ -349,7 +354,7 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
         floatingActionButton = {
             if (page != null && picked == null) {
                 FloatingActionButton(
-                    { onAddPeople(page.current.id) },
+                    { onAddPeople(page.current.id, false) },
                     containerColor = accentButtonColors().containerColor,
                     contentColor = accentButtonColors().contentColor
                 ) { Icon(Icons.Default.Add, "Add people") }
@@ -506,7 +511,7 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
                 NewSub.Empty -> {
                     val id = viewModel.newSub(name, color)
                     viewModel.pick(id)
-                    onAddPeople(id)
+                    onAddPeople(id, true)
                 }
                 is NewSub.With -> {
                     viewModel.newSub(name, color, ask.people)
@@ -518,7 +523,7 @@ fun GroupScreen(viewModel: GroupViewModel, onBack: () -> Unit, onOpenPerson: (St
     deleting?.let { t -> DeleteDialog(t, page, onDismiss = { deleting = null }) { keep -> viewModel.delete(t, keep) } }
 }
 
-private fun matches(p: Person, q: String) =
+internal fun matches(p: Person, q: String) =
     p.displayName.contains(q, ignoreCase = true) || p.nicknames?.contains(q, ignoreCase = true) == true
 
 /** The group's own bar, the same on every tab: colour, name and counts, search past 8 people, settings. */

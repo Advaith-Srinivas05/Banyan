@@ -28,6 +28,7 @@ import io.github.advaithsrinivas05.banyan.domain.descendantsOf
 import io.github.advaithsrinivas05.banyan.domain.familyMembers
 import io.github.advaithsrinivas05.banyan.domain.layoutFamily
 import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
+import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
 import io.github.advaithsrinivas05.banyan.ui.person.roleLabel
 import javax.inject.Inject
 import kotlin.math.abs
@@ -118,11 +119,12 @@ constructor(
             tags,
             dates
         ->
-        val colorOf = tags.associate { it.id to it.color }
+        val order = groupOrder(tags, personTags)
+        val tagsOf = personTags.groupBy({ it.personId }, { it.tagId })
         Data(
             all,
             links,
-            personTags.groupBy({ it.personId }, { colorOf[it.tagId] }),
+            tagsOf.mapValues { (_, mine) -> order.filter { it.id in mine }.map { it.color } },
             dates.groupBy { it.personId },
             personTags.filter { it.tagId == FAMILY_TAG_ID }.map { it.personId }.toSet()
         )
@@ -131,7 +133,7 @@ constructor(
     private data class Data(
         val all: List<Person>,
         val links: List<Relationship>,
-        val tagColors: Map<String, List<Int?>>,
+        val tagColors: Map<String, List<Int>>,
         val dates: Map<String, List<ImportantDate>>,
         val familyGroup: Set<String>
     )
@@ -216,7 +218,7 @@ constructor(
             small,
             inTree.associateWith { id ->
                 val p = byId.getValue(id)
-                TreeNode(p, treeLabel(p), d.tagColors[id]?.firstNotNullOfOrNull { it }, lifeSpan(p, d.dates[id].orEmpty()))
+                TreeNode(p, treeLabel(p), d.tagColors[id]?.firstOrNull(), lifeSpan(p, d.dates[id].orEmpty()))
             },
             d.all,
             links

@@ -33,7 +33,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class GroupRoute(val id: String) : NavKey
 
-@Serializable data class AddMembersRoute(val tagId: String) : NavKey
+@Serializable data class AddMembersRoute(val tagId: String, val new: Boolean = false) : NavKey
 
 /** [activity] opens the Activity tab; [log] also opens its log sheet. */
 @Serializable

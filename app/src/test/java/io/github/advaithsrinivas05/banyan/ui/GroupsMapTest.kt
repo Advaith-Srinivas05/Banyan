@@ -7,12 +7,24 @@ import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.ui.groups.Base
+import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
+import io.github.advaithsrinivas05.banyan.ui.groups.groupsIndex
 import io.github.advaithsrinivas05.banyan.ui.groups.groupsMap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GroupsMapTest {
+    @Test
+    fun groupsListFamilyFirstThenTheBiggestWithSubGroupsUnderTheirGroup() {
+        val tags = listOf("Gym", "Work", "Books").map { Tag(id = it, name = it, color = 0) } +
+            Tag(id = FAMILY_TAG_ID, name = "Family", color = 0, isSystem = true) +
+            listOf("Night", "Day").map { Tag(id = it, name = it, color = 0, parentTagId = "Work") }
+        // Work has two people through its sub-groups, so it beats Gym's one; someone in both counts once.
+        val links = listOf("a" to "Gym", "b" to "Night", "b" to "Day", "c" to "Day").map { (p, t) -> PersonTag(p, t) }
+        assertEquals(listOf("Family", "Work", "Day", "Night", "Gym", "Books"), groupOrder(tags, links).map { it.name })
+    }
+
     private val people = listOf("me", "raj", "kavya", "sam", "leo", "maya", "mum").map {
         Person(id = it, firstName = it, isMe = it == "me")
     }
@@ -38,6 +50,17 @@ class GroupsMapTest {
         Relationship(personA = "maya", personB = "raj", type = RelationType.KNOWS)
     )
     private val base = Base(people, tags, links, relationships, emptyList())
+
+    @Test
+    fun searchListsGroupsWithTheirSubGroupsPeopleCountedIn() {
+        val index = groupsIndex(base)
+        // Work: Me, Raj and Sam, plus Kavya through Design.
+        assertEquals(
+            listOf("Family 1 null", "Work 4 null", "Design 1 Work", "College 2 null", "Gym 1 null"),
+            index.groups.map { "${it.tag.name} ${it.count} ${it.parent}" }
+        )
+        assertEquals(listOf("Work", "College"), index.people.single { it.person.id == "raj" }.tags.map { it.name })
+    }
 
     @Test
     fun overviewLeavesOutMeAndFamilyOnly() {

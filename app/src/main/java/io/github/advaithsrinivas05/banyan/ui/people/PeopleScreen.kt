@@ -90,6 +90,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -125,6 +127,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
+import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -136,6 +139,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -153,6 +157,7 @@ data class PeopleState(
     val showPhone: Boolean = true,
     val tags: List<Tag> = emptyList(),
     val me: Person? = null,
+    val myTags: List<Tag> = emptyList(),
     val list: PeopleList = PeopleList(emptyList(), emptyList()),
     val contactsOn: Boolean = false,
     val loaded: Boolean = false,
@@ -203,8 +208,8 @@ sealed interface PeoplePick {
      */
     data class One(val title: String, val except: String? = null, val banyanOnly: Boolean = false) : PeoplePick
 
-    /** People to add to group [tagId]; its members show ticked and can't be unticked. */
-    data class Group(val tagId: String) : PeoplePick
+    /** People to add to group [tagId]; its members show ticked and can't be unticked. [withMe] starts with you ticked. */
+    data class Group(val tagId: String, val withMe: Boolean = false) : PeoplePick
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -236,10 +241,13 @@ constructor(
     }.flowOn(Dispatchers.Default)
 
     private val rows = combine(results, tagDao.observeAll(), people.personTags(), people.dates()) { found, tags, links, dates ->
-        val byId = tags.associateBy { it.id }
-        val tagsOf = links.groupBy({ it.personId }, { byId[it.tagId] })
+        val order = groupOrder(tags, links)
+        val tagsOf = links.groupBy({ it.personId }, { it.tagId })
         val datesOf = dates.groupBy { it.personId }
-        tags to found.map { PersonRow(it, tagsOf[it.id].orEmpty().filterNotNull(), lifeSpan(it, datesOf[it.id].orEmpty())) }
+        tags to found.map { p ->
+            val mine = tagsOf[p.id].orEmpty()
+            PersonRow(p, order.filter { it.id in mine }, lifeSpan(p, datesOf[p.id].orEmpty()))
+        }
     }
 
     val state =
@@ -284,6 +292,7 @@ constructor(
                 f.phone,
                 tags,
                 me?.takeIf { it.id != f.except && f.only?.contains(it.id) != false },
+                rows.firstOrNull { it.person.isMe }?.tags.orEmpty(),
                 list,
                 on,
                 loaded = true,
@@ -319,10 +328,16 @@ constructor(
         picked.value = null
     }
 
-    /** Opens select mode for adding people to group [tagId]. */
-    fun pickFor(tagId: String) {
+    /** Opens select mode for adding people to group [tagId], with you already ticked when [withMe]. */
+    fun pickFor(tagId: String, withMe: Boolean = false) {
         filters.update { it.copy(group = tagId) }
-        picked.update { it ?: emptyMap() }
+        if (picked.value != null) return
+        picked.value = emptyMap()
+        if (!withMe) return
+        viewModelScope.launch {
+            val me = rows.first().second.firstOrNull { it.person.isMe }?.let(Entry::Banyan) ?: return@launch
+            picked.update { it?.plus(me.key to me) }
+        }
     }
 
     /** Narrows a sub-group's picker to its parent group's people, or widens it to everyone. */
@@ -427,7 +442,7 @@ fun PeopleScreen(
         when (pick) {
             is PeoplePick.Find -> viewModel.pickFrom(pick.onTree)
             is PeoplePick.One -> viewModel.pickOne(pick.except, pick.banyanOnly)
-            is PeoplePick.Group -> viewModel.pickFor(pick.tagId)
+            is PeoplePick.Group -> viewModel.pickFor(pick.tagId, pick.withMe)
             null -> Unit
         }
     }
@@ -566,7 +581,8 @@ private sealed interface Block {
 private fun blocks(state: PeopleState, pick: PeoplePick?) = buildList {
     if (!state.searching) add(Block.Header)
     if (!state.searching) state.scope?.let { add(Block.Widen(it)) }
-    if (!state.searching && state.scope?.inParent != true) state.me?.let { add(Block.You(it)) }
+    // Adding to a group, you stay on top even while only the parent group's people are listed.
+    if (!state.searching && (pick is PeoplePick.Group || state.scope?.inParent != true)) state.me?.let { add(Block.You(it)) }
     fun section(letter: String, entries: List<Entry>) {
         if (entries.isEmpty()) return
         add(Block.Letter(letter))
@@ -616,13 +632,18 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
                             else -> TabTitle("People") { Icons(state.filters, actions) }
                         }
                         is Block.Widen -> ScopeSwitch(b.scope, actions.onInParent)
-                        is Block.You -> YouCard(b.me, enabled = !selecting) {
-                            if (pick is PeoplePick.One) {
-                                actions.onSelect(
-                                    Entry.Banyan(PersonRow(b.me, emptyList()))
-                                )
-                            } else {
-                                actions.onOpen(b.me.id)
+                        is Block.You -> {
+                            val you = Entry.Banyan(PersonRow(b.me, state.myTags))
+                            val locked = you.key in state.locked
+                            val on = group != null && (you.key in state.selected || locked)
+                            val note = when {
+                                group == null -> "Your profile"
+                                locked -> "Already in $group"
+                                on && state.scope?.outside(you) == true -> "Joins ${state.scope.parent.name} too"
+                                else -> "You"
+                            }
+                            YouCard(b.me, note, on, enabled = if (group != null) !locked else !selecting) {
+                                if (pick is PeoplePick.One || group != null) actions.onSelect(you) else actions.onOpen(b.me.id)
                             }
                         }
                         is Block.Letter -> LetterLabel(b.letter)
@@ -733,7 +754,7 @@ private fun AddBar(count: Int, onAdd: () -> Unit, modifier: Modifier) {
     ) { Text(if (count == 1) "Add 1 person" else "Add $count people") }
 }
 
-/** The select-mode header: an "All" circle, the count (or [title] before anyone is picked), then Cancel, search and filter. */
+/** The select-mode header: an "All" circle, the count (or [title] before anyone but you is picked), then Cancel, search and filter. */
 @Composable
 private fun SelectHeader(state: PeopleState, actions: PeopleActions, title: String) {
     Row(
@@ -742,7 +763,7 @@ private fun SelectHeader(state: PeopleState, actions: PeopleActions, title: Stri
     ) {
         AllCircle(state.allSelected, "All", actions.onSelectAll)
         Text(
-            if (state.selected.isEmpty()) title else "${state.selected.size} selected",
+            if (state.selected.all { it == state.me?.id }) title else "${state.selected.size} selected",
             Modifier.weight(1f).padding(start = 8.dp),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
@@ -834,18 +855,18 @@ private fun PeopleCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun YouCard(me: Person, enabled: Boolean = true, onClick: () -> Unit) {
+private fun YouCard(me: Person, note: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Column(Modifier.padding(bottom = 8.dp).alpha(if (enabled) 1f else 0.45f)) {
         PeopleCard {
             Row(
-                Modifier.fillMaxWidth().clickable(enabled, onClick = onClick).padding(16.dp),
+                Modifier.fillMaxWidth().semantics { selected = on }.clickable(enabled, onClick = onClick).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Avatar(me, 52.dp)
+                if (on) Pick(true, 52.dp) else Avatar(me, 52.dp)
                 Column {
                     Text(me.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Your profile", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -1041,7 +1062,7 @@ private fun Modifier.pickRow(selected: Boolean, onLongClick: (() -> Unit)?, onCl
 
 /** [enabled] is false for someone already in the group being added to: shown ticked and faded. [note] replaces the line under the name. */
 @Composable
-private fun PersonListItem(
+internal fun PersonListItem(
     row: PersonRow,
     selected: Boolean,
     onLongClick: (() -> Unit)?,

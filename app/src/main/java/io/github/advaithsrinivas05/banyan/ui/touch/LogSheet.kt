@@ -75,7 +75,7 @@ val MeetIcon =
     strokeIcon("Met up", "M11 8a3 3 0 1 1-6 0a3 3 0 1 1 6 0M19 8a3 3 0 1 1-6 0a3 3 0 1 1 6 0M2 20c0-4 12-4 12 0M10 20c0-4 12-4 12 0")
 val NoteIcon = strokeIcon("Note", "M6 3h9l4 4v14H6zM9 12h7M9 16h5")
 val OtherIcon = strokeIcon("Other", "M7 12h.01M12 12h.01M17 12h.01")
-val LogIcon = strokeIcon("Log", "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z")
+val LogIcon = strokeIcon("Log", "M3 4h12v8H8.5L5.5 15v-3H3zM18 9h3v8h-2v3l-3-3h-5.5v-2")
 
 /** What can be logged by hand, in the order offered. Texts read from the phone (Stage 7) show as SMS. */
 enum class LogKind(val type: InteractionType, val label: String, val icon: ImageVector) {

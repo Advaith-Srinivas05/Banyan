@@ -236,7 +236,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                         onOpenGroup = { open(GroupRoute(it)) },
                         onOpenPerson = { open(PersonRoute(it)) },
                         onOpenActivity = { open(PersonRoute(it, activity = true)) },
-                        onAddPeople = { open(AddMembersRoute(it)) }
+                        onAddPeople = { open(AddMembersRoute(it, new = true)) }
                     )
                 }
             }
@@ -245,11 +245,11 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     hiltViewModel<GroupViewModel, GroupViewModel.Factory>(creationCallback = { it.create(key) }),
                     onBack = back,
                     onOpenPerson = { open(PersonRoute(it)) },
-                    onAddPeople = { open(AddMembersRoute(it)) }
+                    onAddPeople = { id, new -> open(AddMembersRoute(id, new)) }
                 )
             }
             entry<AddMembersRoute> { key ->
-                PeopleScreen(onOpen = {}, onAdd = {}, onBack = back, pick = PeoplePick.Group(key.tagId))
+                PeopleScreen(onOpen = {}, onAdd = {}, onBack = back, pick = PeoplePick.Group(key.tagId, withMe = key.new))
             }
             entry<PeopleRoute>(metadata = tabFade) {
                 TabFrame {

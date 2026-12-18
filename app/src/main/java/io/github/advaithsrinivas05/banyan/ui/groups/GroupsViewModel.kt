@@ -17,6 +17,7 @@ import io.github.advaithsrinivas05.banyan.domain.Knows
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.VennLayout
 import io.github.advaithsrinivas05.banyan.domain.layoutVenn
+import io.github.advaithsrinivas05.banyan.ui.people.PersonRow
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,12 @@ import kotlinx.coroutines.launch
 
 /** A top-level group with everyone in it or in one of its [subs]. */
 data class GroupCard(val tag: Tag, val members: List<Person>, val subs: List<Tag>)
+
+/** A group as the search lists it: [count] covers its sub-groups, [parent] is the group it's in. */
+data class GroupHit(val tag: Tag, val count: Int, val parent: String?)
+
+/** What the Groups search looks through: every group, and everyone in one. */
+data class GroupsIndex(val groups: List<GroupHit>, val people: List<PersonRow>)
 
 /**
  * The groups map. [people] is everyone by id, seated or not, so people leaving the map can fade out. [groupsOf] is
@@ -62,6 +69,31 @@ internal class Base(
 /** Top-level groups, Family first, then by name. */
 internal fun List<Tag>.topLevel() = filter { it.parentTagId == null }.sortedWith(compareBy({ !it.isSystem }, { it.name.lowercase() }))
 
+/** Every group in the order they're listed everywhere: Family, then the biggest, each followed by its sub-groups by name. */
+internal fun groupOrder(tags: List<Tag>, links: List<PersonTag>): List<Tag> {
+    val inTag = links.groupBy({ it.tagId }, { it.personId })
+    val subs = tags.groupBy { it.parentTagId }
+
+    fun family(t: Tag): List<Tag> = listOf(t) + subs[t.id].orEmpty().sortedBy { it.name.lowercase() }.flatMap(::family)
+    val families = tags.topLevel().map(::family)
+    val size = families.associate { f -> f.first().id to f.flatMap { inTag[it.id].orEmpty() }.distinct().size }
+    return families.sortedWith(compareBy({ !it.first().isSystem }, { -size.getValue(it.first().id) })).flatten()
+}
+
+internal fun groupsIndex(b: Base): GroupsIndex {
+    val order = groupOrder(b.tags, b.links)
+    val byId = order.associateBy { it.id }
+    val subs = order.groupBy { it.parentTagId }
+    val inTag = b.links.groupBy({ it.tagId }, { it.personId })
+    val tagsOf = b.links.groupBy({ it.personId }, { it.tagId })
+
+    fun members(t: Tag): Set<String> = inTag[t.id].orEmpty().toSet() + subs[t.id].orEmpty().flatMap(::members)
+    return GroupsIndex(
+        order.map { GroupHit(it, members(it).size, byId[it.parentTagId]?.name) },
+        b.people.mapNotNull { p -> tagsOf[p.id]?.let { mine -> PersonRow(p, order.filter { it.id in mine }) } }
+    )
+}
+
 @HiltViewModel
 class GroupsViewModel
 @Inject
@@ -83,12 +115,16 @@ constructor(
     val cards =
         base.map { b ->
             val inTag = b.links.groupBy({ it.tagId }, { it.personId })
-            b.tags.topLevel().map { t ->
+            groupOrder(b.tags, b.links).filter { it.parentTagId == null }.map { t ->
                 val subs = b.tags.filter { it.parentTagId == t.id }.sortedBy { it.name.lowercase() }
                 val ids = (listOf(t) + subs).flatMap { inTag[it.id].orEmpty() }.toSet()
                 GroupCard(t, b.people.filter { it.id in ids }, subs)
-            }.sortedWith(compareBy({ !it.tag.isSystem }, { -it.members.size }))
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val index =
+        base.map(::groupsIndex)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GroupsIndex(emptyList(), emptyList()))
 
     private val focused = MutableStateFlow<String?>(null)
 

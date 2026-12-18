@@ -126,6 +126,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
+import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
 import io.github.advaithsrinivas05.banyan.ui.people.PhoneContactsViewModel
@@ -278,7 +279,6 @@ constructor(
             d ?: return@combine null
             val me = d.person.id
             val byId = all.associateBy { it.id }
-            val tagById = tags.associateBy { it.id }
             val connections =
                 allLinks.filter {
                     (it.personA == me || it.personB == me) && it.type != RelationType.NOT_KNOWS
@@ -307,7 +307,7 @@ constructor(
             }.orEmpty()
             ProfileState(
                 d,
-                d.tags.mapNotNull { tagById[it.tagId] },
+                groupOrder(tags, personTags).filter { t -> d.tags.any { it.tagId == t.id } },
                 connections + shared,
                 all,
                 allLinks.map { it.asFamilyLink() },

@@ -51,6 +51,8 @@ class ThemeContrastTest {
         check("muted on card", 4.5) { scheme.onSurfaceVariant to scheme.surfaceContainerLow }
         check("accent text on page", 4.5) { scheme.primary to scheme.background }
         check("accent text on card", 4.5) { scheme.primary to scheme.surfaceContainerLow }
+        check("muted on bar", 4.5) { scheme.onSurfaceVariant to (contrast.bar ?: scheme.surfaceContainerHigh) }
+        check("accent text on bar", 4.5) { scheme.primary to (contrast.bar ?: scheme.surfaceContainerHigh) }
         check("error on card", 4.5) { scheme.error to scheme.surfaceContainerLow }
         check("selected text", 4.5) { scheme.onSecondaryContainer to scheme.secondaryContainer }
         check("dates tile", 4.5) { scheme.onTertiaryContainer to scheme.tertiaryContainer }
