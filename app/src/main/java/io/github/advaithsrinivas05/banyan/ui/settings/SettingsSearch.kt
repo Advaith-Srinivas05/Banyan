@@ -1,7 +1,13 @@
 package io.github.advaithsrinivas05.banyan.ui.settings
 
-/** The pages behind the main Settings list. */
-enum class SettingsPage(val title: String) { LOOK("Look"), REMINDERS("Reminders"), PHONE("Phone"), PRIVACY("Privacy") }
+/** The pages behind the main Settings list; [DEBUG] is only listed in debug builds. */
+enum class SettingsPage(val title: String) {
+    LOOK("Look"),
+    REMINDERS("Reminders"),
+    PHONE("Phone"),
+    PRIVACY("Privacy"),
+    DEBUG("Debug")
+}
 
 /** A setting the search can find by its [title] or by [words] people might use for it. [logs] needs call and text reading. */
 class SettingEntry(val page: SettingsPage, val title: String, private val words: String, val logs: Boolean = false) {

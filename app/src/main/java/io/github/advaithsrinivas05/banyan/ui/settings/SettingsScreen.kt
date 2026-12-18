@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,15 +34,10 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -92,7 +86,6 @@ import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.SettingsPageRoute
 import io.github.advaithsrinivas05.banyan.ui.start.ThemeScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
-import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
 import io.github.advaithsrinivas05.banyan.work.Reminders
@@ -203,7 +196,6 @@ internal fun sentence(parts: List<String>) = when (parts.size) {
 @Composable
 fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val me by viewModel.me.collectAsStateWithLifecycle()
-    var confirmSample by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     // Bumped to empty the search box, which keeps its own text.
     var cleared by remember { mutableIntStateOf(0) }
@@ -211,57 +203,13 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
         query = ""
         cleared++
     }
-    // 0 General, 1 Debug; release builds have no tabs.
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val toast = { text: String -> scope.launch { snackbar.showSnackbar(text, withDismissAction = true) } }
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            Column {
-                TabTitle("Settings")
-                if (BuildConfig.DEBUG) {
-                    SecondaryTabRow(
-                        tab,
-                        containerColor = MaterialTheme.colorScheme.background,
-                        indicator = {
-                            TabRowDefaults.SecondaryIndicator(
-                                Modifier.tabIndicatorOffset(tab, matchContentSize = false),
-                                color = LocalContrast.current.accentFill
-                            )
-                        }
-                    ) {
-                        Tab(tab == 0, { tab = 0 }, text = { Text("General") })
-                        Tab(tab == 1, { tab = 1 }, text = { Text("Debug") })
-                    }
-                }
-            }
-        }
-    ) { padding ->
+    Scaffold(contentWindowInsets = WindowInsets(0), topBar = { TabTitle("Settings") }) { padding ->
         Column(
             Modifier.fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
         ) {
-            if (tab == 1) {
-                Spacer(Modifier.height(16.dp))
-                SettingsGroup(null) {
-                    ClickRow("Replace data with sample family", "Deletes everyone, then adds the sample") { confirmSample = true }
-                    ClickRow("Add test relatives", "About 34 relatives around your family") { viewModel.growFamily() }
-                    ClickRow("Send today's reminders now", "Dates and keep in touch, even if sent today") { viewModel.runNow() }
-                    ClickRow("Read the phone now", "Contacts, calls, texts and calendars") {
-                        viewModel.readPhone { toast(readMessage(it)) }
-                    }
-                    ClickRow("Show first-run setup again", "Next time the app opens") {
-                        viewModel.showOfferAgain()
-                        toast("Themes and permissions show next time Banyan opens")
-                    }
-                }
-                return@Column
-            }
             key(cleared) {
                 PeopleSearchField(
                     query,
@@ -290,20 +238,6 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
             }
             Pages(viewModel) { onOpen(SettingsPageRoute(it)) }
         }
-    }
-    if (confirmSample) {
-        AlertDialog(
-            onDismissRequest = { confirmSample = false },
-            title = { Text("Replace all data?") },
-            text = { Text("Everyone you added, their photos and your own tags will be deleted, then a sample family is added.") },
-            confirmButton = {
-                TextButton({
-                    confirmSample = false
-                    viewModel.loadSample()
-                }) { Text("Replace") }
-            },
-            dismissButton = { TextButton({ confirmSample = false }) { Text("Cancel") } }
-        )
     }
 }
 
@@ -376,6 +310,10 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
         )
         PageRow(SettingsPage.PRIVACY, "App lock ${if (lock) "on" else "off"}, $allowed of ${viewModel.grants.size} allowed", onOpen)
         IconRow(InfoIcon, "About", "Version ${BuildConfig.VERSION_NAME}")
+    }
+    if (BuildConfig.DEBUG) {
+        Spacer(Modifier.height(12.dp))
+        SettingsGroup(null) { PageRow(SettingsPage.DEBUG, "Only in test builds", onOpen) }
     }
 }
 
@@ -495,12 +433,17 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
                     }
                 )
                 SettingsPage.PRIVACY -> PrivacySettings(viewModel, message)
+                SettingsPage.DEBUG -> DebugSettings(viewModel, message)
             }
         }
     }
 }
 
 private val PhoneIcon = strokeIcon("Phone", "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2")
+private val BugIcon = strokeIcon(
+    "Debug",
+    "M12 20a5 5 0 0 1-5-5v-3a5 5 0 0 1 10 0v3a5 5 0 0 1-5 5zM12 11v9M9 7.5a3 3 0 0 1 6 0M7 13H3M21 13h-4M7.5 9L4.5 6.5M16.5 9l3-2.5M7.5 17l-3 2.5M16.5 17l3 2.5"
+)
 private val InfoIcon = strokeIcon("About", "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 11v5M12 8h.01")
 
 private val SettingsPage.icon get() = when (this) {
@@ -508,4 +451,5 @@ private val SettingsPage.icon get() = when (this) {
     SettingsPage.REMINDERS -> BellIcon
     SettingsPage.PHONE -> PhoneIcon
     SettingsPage.PRIVACY -> ShieldIcon
+    SettingsPage.DEBUG -> BugIcon
 }
