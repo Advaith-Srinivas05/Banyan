@@ -250,6 +250,25 @@ class BackupsTest {
     }
 
     @Test
+    fun anImportAddsToWhatIsHereAndCanBeUndone() {
+        fill()
+        val before = tables().comparable()
+        val uri = Uri.parse("content://test/family")
+        val file = "0 HEAD\n0 @1@ INDI\n1 NAME Asha /Rao/\n0 @2@ INDI\n1 NAME Lata /Rao/\n0 @3@ FAM\n1 WIFE @2@\n1 CHIL @1@\n0 TRLR"
+        shadowOf(context.contentResolver).registerInputStream(uri, file.byteInputStream())
+        runBlocking { backups.add(backups.openFamily(uri).add) }
+
+        val after = tables()
+        val lata = after.people.single { it.firstName == "Lata" }
+        assertEquals(before.people.size + 1, after.people.size)
+        assertTrue(after.relationships.any { it.personA == lata.id && it.personB == "me" && it.type == RelationType.PARENT })
+        assertTrue(PersonTag(lata.id, FAMILY_TAG_ID) in after.personTags)
+
+        runBlocking { backups.undoRestore() }
+        assertEquals(before, tables().comparable())
+    }
+
+    @Test
     fun theUndoCopyGoesAfterAWeek() {
         fill()
         restore(small)

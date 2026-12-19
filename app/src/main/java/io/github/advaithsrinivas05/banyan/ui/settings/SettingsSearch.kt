@@ -44,6 +44,8 @@ private val ENTRIES = listOf(
     SettingEntry(SettingsPage.BACKUP, "Restore a backup", "import undo data file"),
     SettingEntry(SettingsPage.BACKUP, "Export contacts", "vcf vcard"),
     SettingEntry(SettingsPage.BACKUP, "Export a spreadsheet", "csv excel people"),
+    SettingEntry(SettingsPage.BACKUP, "Export your family tree", "gedcom ged genealogy ancestry"),
+    SettingEntry(SettingsPage.BACKUP, "Import a family tree", "gedcom ged genealogy ancestry add people"),
     SettingEntry(SettingsPage.PRIVACY, "App lock", "fingerprint pin password face security screen"),
     SettingEntry(SettingsPage.PRIVACY, "Show names on widgets", "home screen app lock hide private"),
     SettingEntry(

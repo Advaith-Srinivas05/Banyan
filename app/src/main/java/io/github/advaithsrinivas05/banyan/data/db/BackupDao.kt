@@ -37,7 +37,10 @@ suspend fun BanyanDatabase.replaceAll(t: Tables) = withWriteTransaction<Unit> {
     usePrepared("PRAGMA foreign_key_check") { check(!it.step()) { "A row belongs to nobody" } }
 }
 
-/** Reads and replaces the whole database. Call both inside a transaction. */
+/** Adds every row of [t] to what is there, or changes nothing if some of it belongs to nobody. */
+suspend fun BanyanDatabase.addAll(t: Tables) = withWriteTransaction<Unit> { backupDao().add(t) }
+
+/** Reads, adds to and replaces the whole database. Call these inside a transaction. */
 @Dao
 abstract class BackupDao {
     suspend fun readAll() = Tables(
@@ -66,6 +69,10 @@ abstract class BackupDao {
         clearTags()
         clearImportSkips()
         clearSeenEvents()
+        add(t)
+    }
+
+    suspend fun add(t: Tables) {
         addPeople(t.people)
         addPhones(t.phones)
         addEmails(t.emails)

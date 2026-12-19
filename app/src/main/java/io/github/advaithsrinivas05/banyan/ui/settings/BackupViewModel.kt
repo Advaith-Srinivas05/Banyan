@@ -20,10 +20,12 @@ import io.github.advaithsrinivas05.banyan.data.backup.DriveAccess
 import io.github.advaithsrinivas05.banyan.data.backup.DriveBackups
 import io.github.advaithsrinivas05.banyan.data.backup.DriveFile
 import io.github.advaithsrinivas05.banyan.data.backup.DriveProblem
+import io.github.advaithsrinivas05.banyan.data.backup.FamilyImport
 import io.github.advaithsrinivas05.banyan.data.backup.OpenedBackup
 import io.github.advaithsrinivas05.banyan.data.backup.WasOn
 import io.github.advaithsrinivas05.banyan.data.backup.nowOn
 import io.github.advaithsrinivas05.banyan.data.backup.writeCsv
+import io.github.advaithsrinivas05.banyan.data.backup.writeGedcom
 import io.github.advaithsrinivas05.banyan.data.backup.writeVCards
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.ui.nav.RestoredRoute
@@ -39,13 +41,16 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Where a restore has got to, once a file is picked. */
+/** Where a restore or import has got to, once a file is picked. */
 sealed interface RestoreStep {
     /** [uri] is encrypted; [wrong] after a password that didn't open it. */
     data class Password(val uri: Uri, val wrong: Boolean = false) : RestoreStep
 
     /** Ready to replace the [peopleNow] people in Banyan. */
     class Confirm(val opened: OpenedBackup, val peopleNow: Int) : RestoreStep
+
+    /** Ready to add what a family tree file holds. */
+    class AddFamily(val found: FamilyImport) : RestoreStep
 
     /** Pick one of the backups in [account]'s Drive. */
     class PickDrive(val account: String, val files: List<DriveFile>) : RestoreStep
@@ -114,6 +119,8 @@ constructor(
 
     fun exportSpreadsheet(uri: Uri) = export(uri) { writeCsv(backups.tables(), it) }
 
+    fun exportFamily(uri: Uri) = export(uri) { writeGedcom(backups.tables(), it) }
+
     private fun export(uri: Uri, write: suspend (Appendable) -> Unit) =
         work("Exporting", "Couldn't save the file there. Try another place.") {
             backups.writeTo(uri) { out -> out.bufferedWriter().use { write(it) } }
@@ -176,14 +183,35 @@ constructor(
         WasOn.CALENDARS, WasOn.APP_LOCK, WasOn.DRIVE, WasOn.ADD_DATES -> true
     }
 
+    /** Reads the family tree at [uri], then asks whether to add it. */
+    fun openFamily(uri: Uri) = work("Opening the family tree", "Couldn't open that file.") {
+        val found = backups.openFamily(uri)
+        if (found.isEmpty) {
+            said.send(BackupMessage("Everyone in that file is already in Banyan"))
+        } else {
+            step.value =
+                RestoreStep.AddFamily(found)
+        }
+    }
+
+    fun addFamily(found: FamilyImport) {
+        step.value = null
+        work("Adding the family tree", "Couldn't add the family tree. Nothing was changed.") {
+            backups.add(found.add)
+            val added = if (found.add.people.isEmpty()) "Missing links and dates added" else "Added ${people(found.add.people.size)}"
+            // The tree only draws people it can reach from you.
+            said.send(BackupMessage(if (found.matched.isEmpty()) "$added. Link one of them to you to see them in your tree." else added))
+        }
+    }
+
     fun restoredShown() {
         restored.value = null
     }
 
-    fun undoRestore() = work("Undoing the restore", "Couldn't undo the restore. Nothing was changed.") {
+    fun undoRestore() = work("Undoing", "Couldn't undo it. Nothing was changed.") {
         backups.undoRestore()
         Reminders.schedule(context, settings)
-        said.send(BackupMessage("Restore undone"))
+        said.send(BackupMessage("Undone"))
     }
 
     private fun signIn(then: suspend (String) -> Unit) = work("Signing in to Google", SIGN_IN_FAILED) {

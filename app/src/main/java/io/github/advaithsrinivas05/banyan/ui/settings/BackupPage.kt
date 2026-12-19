@@ -54,6 +54,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import io.github.advaithsrinivas05.banyan.data.backup.FamilyImport
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -67,6 +68,7 @@ val SaveIcon = strokeIcon("Save", "M12 3v12M7 10l5 5l5-5M4 20h16")
 internal val OpenIcon = strokeIcon("Restore", "M12 15V3M7 8l5-5l5 5M4 20h16")
 private val UndoIcon = strokeIcon("Undo", "M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6")
 private val TableIcon = strokeIcon("Spreadsheet", "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14")
+private val FamilyIcon = strokeIcon("Family tree", "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4")
 private val FileIcon = strokeIcon("Backup", "M6 3h8l5 5v13H6zM14 3v5h5")
 
 private const val MIN_PASSWORD = 8
@@ -77,7 +79,7 @@ internal fun dayOf(at: Long, pattern: String = "d MMM yyyy"): String =
 
 private enum class Ask { NEW_PASSWORD, PASSWORD_OFF, UNDO }
 
-/** Saving and restoring a backup, on the phone or in Google Drive, its password, and files for other apps. */
+/** Saving and restoring a backup, on the phone or in Google Drive, its password, and files for and from other apps. */
 @Composable
 internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, viewModel: BackupViewModel = hiltViewModel()) {
     val context = LocalContext.current
@@ -98,6 +100,10 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         uri?.let(viewModel::exportSpreadsheet)
     }
+    val ged = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        uri?.let(viewModel::exportFamily)
+    }
+    val pickFamily = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::openFamily) }
     val pick = rememberBackupPicker(viewModel)
     val saveNow = { save.launch("Banyan ${LocalDate.now()}.banyan") }
 
@@ -136,7 +142,7 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
             onClick = saveNow
         )
         ClickRow("Restore a backup", "Replaces what's in Banyan now", OpenIcon, onClick = pick)
-        undoUntil?.let { until -> ClickRow("Undo restore", "Until ${dayOf(until)}", UndoIcon) { ask = Ask.UNDO } }
+        undoUntil?.let { until -> ClickRow("Undo the last restore or import", "Until ${dayOf(until)}", UndoIcon) { ask = Ask.UNDO } }
     }
     SettingsGroup("Password") {
         SettingRow(
@@ -159,13 +165,19 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
         ClickRow("Export a spreadsheet", "A .csv file, one row per person", TableIcon) {
             csv.launch("Banyan people ${LocalDate.now()}.csv")
         }
+        ClickRow("Export your family tree", "A .ged file for genealogy apps, without contact details", FamilyIcon) {
+            ged.launch("Banyan family ${LocalDate.now()}.ged")
+        }
     }
     Text(
-        "The password doesn't protect these two.",
+        "The password doesn't protect these files.",
         Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+    SettingsGroup("From other apps") {
+        ClickRow("Import a family tree", "Adds the people in a .ged file", FamilyIcon) { pickFamily.launch(arrayOf("*/*")) }
+    }
 
     val close = { ask = null }
     when (ask) {
@@ -180,9 +192,9 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
             close
         ) { asOwner(viewModel::clearPassword) }
         Ask.UNDO -> Confirm(
-            "Undo the restore?",
+            "Undo the last restore or import?",
             "Banyan goes back to how it was before it. Changes you made since then are lost.",
-            "Undo restore",
+            "Undo",
             close,
             viewModel::undoRestore
         )
@@ -228,6 +240,7 @@ fun RestoreDialogs(viewModel: BackupViewModel) {
             peopleNow = s.peopleNow,
             onCancel = viewModel::cancelRestore
         ) { viewModel.restore(s.opened) }
+        is RestoreStep.AddFamily -> FamilyDialog(s.found, viewModel::cancelRestore) { viewModel.addFamily(s.found) }
         null -> Unit
     }
     busy?.let { doing ->
@@ -302,6 +315,27 @@ internal fun RestoreDialog(madeAt: Long, holds: String, peopleNow: Int, onCancel
         }
     },
     confirmButton = { TextButton(onRestore) { Text("Restore") } },
+    dismissButton = { TextButton(onCancel) { Text("Cancel") } }
+)
+
+@Composable
+internal fun FamilyDialog(found: FamilyImport, onCancel: () -> Unit, onAdd: () -> Unit) = AlertDialog(
+    onDismissRequest = onCancel,
+    title = { Text("Add this family tree?") },
+    text = {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("It adds ${people(found.add.people.size)} and ${count(found.add.relationships.size, "family link")}.")
+            if (found.matched.isNotEmpty()) {
+                val names = found.matched.take(5).map { listOfNotNull(it.firstName, it.lastName).joinToString(" ") }
+                val more = found.matched.size - names.size
+                val all = if (more > 0) names + "$more more" else names
+                val list = if (all.size == 1) all[0] else all.dropLast(1).joinToString(", ") + " and " + all.last()
+                Text("Already in Banyan, so their details stay as they are: $list.")
+            }
+            Text("You can undo it for 7 days.")
+        }
+    },
+    confirmButton = { TextButton(onAdd) { Text("Add") } },
     dismissButton = { TextButton(onCancel) { Text("Cancel") } }
 )
 

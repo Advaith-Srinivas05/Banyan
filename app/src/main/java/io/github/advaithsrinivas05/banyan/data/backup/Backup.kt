@@ -15,7 +15,7 @@ import kotlinx.serialization.json.Json
 /** The newest backup format this version reads, and the one it writes. */
 internal const val FORMAT = 1
 
-/** Why a file can't be restored. */
+/** Why a file can't be restored or imported. */
 sealed class BackupProblem(message: String, cause: Throwable? = null) : IOException(message, cause) {
     class NotABackup : BackupProblem("That file isn't a Banyan backup.")
 
@@ -26,6 +26,12 @@ sealed class BackupProblem(message: String, cause: Throwable? = null) : IOExcept
     class NeedsPassword : BackupProblem("That backup needs a password.")
 
     class WrongPassword(cause: Throwable? = null) : BackupProblem("That password doesn't open this file.", cause)
+
+    class NotAFamilyTree : BackupProblem("That file isn't a family tree. Pick a .ged file.")
+
+    class OldText : BackupProblem("That file is in an old text format. In the app it came from, save it as UTF-8 and try again.")
+
+    class TooBig : BackupProblem("That file is too big to open.")
 }
 
 /** The contents of `backup.json`. Photos are file names in the zip's `photos` folder. */

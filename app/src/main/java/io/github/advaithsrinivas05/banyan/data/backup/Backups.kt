@@ -10,6 +10,7 @@ import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.Tables
+import io.github.advaithsrinivas05.banyan.data.db.addAll
 import io.github.advaithsrinivas05.banyan.data.db.replaceAll
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import java.io.BufferedInputStream
@@ -36,13 +37,14 @@ private const val PHOTOS = "photos/"
 private val photoName = Regex("[A-Za-z0-9-]{1,64}\\.jpg")
 private const val MAX_JSON = 100 * 1024 * 1024
 private const val MAX_PHOTO = 10 * 1024 * 1024
+private const val MAX_FAMILY = 50 * 1024 * 1024
 private const val UNDO_MS = 7 * 24 * 60 * 60 * 1000L
 
 private fun undoFile(context: Context) = File(context.noBackupFilesDir, "undo.banyan")
 
 private fun undoKey(context: Context) = File(context.noBackupFilesDir, "undo.key")
 
-/** Deletes the copy kept for undoing a restore once its week is over. */
+/** Deletes the copy kept for undoing a restore or import once its week is over. */
 fun dropOldUndo(context: Context, now: Long = System.currentTimeMillis()) {
     val file = undoFile(context)
     if (file.exists() && now - file.lastModified() >= UNDO_MS) {
@@ -74,7 +76,7 @@ constructor(
     private val staging = File(context.cacheDir, "restore")
     private val undo = MutableStateFlow(undoEnds())
 
-    /** When the copy from before the last restore is deleted, in millis; null if there is none. */
+    /** When the copy from before the last restore or import is deleted, in millis; null if there is none. */
     val undoUntil: StateFlow<Long?> = undo
 
     private fun undoEnds() = undoFile(context).takeIf { it.exists() }?.let { it.lastModified() + UNDO_MS }
@@ -189,13 +191,13 @@ constructor(
         return backupJson.decodeFromString(Backup.serializer(), json).also { it.check() }
     }
 
-    private fun InputStream.readCapped(max: Int): ByteArray {
+    private fun InputStream.readCapped(max: Int, problem: () -> BackupProblem = { BackupProblem.Damaged() }): ByteArray {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(64 * 1024)
         while (true) {
             val n = read(buffer)
             if (n < 0) return out.toByteArray()
-            if (out.size() + n > max) throw BackupProblem.Damaged()
+            if (out.size() + n > max) throw problem()
             out.write(buffer, 0, n)
         }
     }
@@ -218,6 +220,21 @@ constructor(
         undo.value = undoEnds()
     }
 
+    /** Reads the family tree at [uri], a GEDCOM file, without changing anything. Throws a [BackupProblem] if it can't be used. */
+    suspend fun openFamily(uri: Uri): FamilyImport = withContext(Dispatchers.IO) {
+        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Can't read that file")
+        readGedcom(input.use { it.readCapped(MAX_FAMILY) { BackupProblem.TooBig() } }, tables())
+    }
+
+    /** Adds [new] rows to what is here, first keeping a copy from before for a week. */
+    suspend fun add(new: Tables) = withContext(Dispatchers.IO + NonCancellable) {
+        sync.paused {
+            keepUndo()
+            db.addAll(new)
+        }
+        undo.value = undoEnds()
+    }
+
     private suspend fun keepUndo() {
         val key = BackupKey.random()
         val new = File(context.noBackupFilesDir, "undo.new")
@@ -231,7 +248,7 @@ constructor(
         }
     }
 
-    /** Puts back what was here before the last restore, with everything that was on. */
+    /** Puts back what was here before the last restore or import, with everything that was on. */
     suspend fun undoRestore() = withContext(Dispatchers.IO + NonCancellable) {
         val opened = read(undoFile(context).inputStream()) { _, _ -> keys.read(undoKey(context)) }
         sync.paused { replace(opened, undo = true) }

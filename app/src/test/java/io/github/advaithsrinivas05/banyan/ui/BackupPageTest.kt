@@ -6,6 +6,10 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import io.github.advaithsrinivas05.banyan.data.backup.FamilyImport
+import io.github.advaithsrinivas05.banyan.data.db.Person
+import io.github.advaithsrinivas05.banyan.data.db.Tables
+import io.github.advaithsrinivas05.banyan.ui.settings.FamilyDialog
 import io.github.advaithsrinivas05.banyan.ui.settings.NewPassword
 import io.github.advaithsrinivas05.banyan.ui.settings.OpenPasswordDialog
 import io.github.advaithsrinivas05.banyan.ui.settings.RestoreDialog
@@ -71,6 +75,17 @@ class BackupPageTest {
         composeRule.onNodeWithText("It replaces the 79 people in Banyan now. You can undo it for 7 days.").assertExists()
         composeRule.onNodeWithText("Restore").performClick()
         assertTrue(restored)
+    }
+
+    @Test
+    fun importingAFamilySaysWhoIsAlreadyHere() {
+        var added = false
+        val found = FamilyImport(Tables(people = listOf(Person("a", "Uma"))), (1..7).map { Person("$it", "Asha", "Rao $it") })
+        composeRule.setContent { BanyanTheme { FamilyDialog(found, {}, { added = true }) } }
+        composeRule.onNodeWithText("It adds 1 person and 0 family links.").assertExists()
+        composeRule.onNodeWithText("Asha Rao 4, Asha Rao 5 and 2 more.", substring = true).assertExists()
+        composeRule.onNodeWithText("Add").performClick()
+        assertTrue(added)
     }
 
     @Test
