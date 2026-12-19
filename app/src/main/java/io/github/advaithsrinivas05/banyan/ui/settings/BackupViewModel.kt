@@ -2,15 +2,24 @@ package io.github.advaithsrinivas05.banyan.ui.settings
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.android.gms.auth.api.identity.AuthorizationResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.DriveSettings
+import io.github.advaithsrinivas05.banyan.data.DriveTrouble
 import io.github.advaithsrinivas05.banyan.data.backup.BackupPassword
 import io.github.advaithsrinivas05.banyan.data.backup.BackupProblem
 import io.github.advaithsrinivas05.banyan.data.backup.Backups
+import io.github.advaithsrinivas05.banyan.data.backup.DriveAccess
+import io.github.advaithsrinivas05.banyan.data.backup.DriveBackups
+import io.github.advaithsrinivas05.banyan.data.backup.DriveFile
+import io.github.advaithsrinivas05.banyan.data.backup.DriveProblem
 import io.github.advaithsrinivas05.banyan.data.backup.OpenedBackup
 import io.github.advaithsrinivas05.banyan.data.backup.WasOn
 import io.github.advaithsrinivas05.banyan.data.backup.nowOn
@@ -18,7 +27,9 @@ import io.github.advaithsrinivas05.banyan.data.backup.writeCsv
 import io.github.advaithsrinivas05.banyan.data.backup.writeVCards
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.ui.nav.RestoredRoute
+import io.github.advaithsrinivas05.banyan.work.DriveJob
 import io.github.advaithsrinivas05.banyan.work.Reminders
+import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +46,9 @@ sealed interface RestoreStep {
 
     /** Ready to replace the [peopleNow] people in Banyan. */
     class Confirm(val opened: OpenedBackup, val peopleNow: Int) : RestoreStep
+
+    /** Pick one of the backups in [account]'s Drive. */
+    class PickDrive(val account: String, val files: List<DriveFile>) : RestoreStep
 }
 
 /** Something to say; [saveAgain] offers to save a backup, since older ones aren't covered by what changed. */
@@ -48,11 +62,22 @@ constructor(
     private val settings: AppSettings,
     private val backups: Backups,
     private val password: BackupPassword,
+    private val drive: DriveBackups,
+    private val access: DriveAccess,
     private val sync: PhoneSync
 ) : ViewModel() {
     val lastBackup = settings.lastBackup
     val passwordOn = password.isOn
     val undoUntil = backups.undoUntil
+    val driveSettings = settings.drive
+
+    /** Google's page for picking an account and allowing Banyan to use its Drive. */
+    private val pages = Channel<IntentSender>(Channel.BUFFERED)
+    val signInPages = pages.receiveAsFlow()
+
+    /** What to do with the account once signed in. */
+    private var signedInTo: (suspend (String) -> Unit)? = null
+    private val fromDrive = File(context.cacheDir, "drive-in.banyan")
 
     /** What is being done now, for the dialog that keeps the app still meanwhile. */
     val busy = MutableStateFlow<String?>(null)
@@ -73,7 +98,7 @@ constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                said.send(BackupMessage((e as? BackupProblem)?.message ?: failed))
+                said.send(BackupMessage((e as? BackupProblem ?: e as? DriveProblem)?.message ?: failed))
             } finally {
                 busy.value = null
             }
@@ -109,7 +134,9 @@ constructor(
     }
 
     /** Reads the backup at [uri], then asks for its password or whether to go ahead. */
-    fun open(uri: Uri, typed: String? = null) = work("Opening the backup", "Couldn't open that file.") {
+    fun open(uri: Uri, typed: String? = null) = work("Opening the backup", "Couldn't open that file.") { read(uri, typed) }
+
+    private suspend fun read(uri: Uri, typed: String? = null) {
         step.value = null
         step.value = try {
             val opened = backups.open(uri, typed)
@@ -119,11 +146,14 @@ constructor(
         } catch (_: BackupProblem.WrongPassword) {
             RestoreStep.Password(uri, wrong = true)
         }
+        // Once opened, what it holds has been copied out.
+        if (step.value is RestoreStep.Confirm) fromDrive.delete()
     }
 
     fun cancelRestore() {
         step.value = null
         backups.close()
+        fromDrive.delete()
     }
 
     fun restore(opened: OpenedBackup) {
@@ -143,7 +173,7 @@ constructor(
         WasOn.CONTACTS -> hasPermission(context, Manifest.permission.READ_CONTACTS)
         WasOn.CALL_LOG -> hasPermission(context, Manifest.permission.READ_CALL_LOG)
         WasOn.TEXTS -> hasPermission(context, Manifest.permission.READ_SMS)
-        WasOn.CALENDARS, WasOn.APP_LOCK -> true
+        WasOn.CALENDARS, WasOn.APP_LOCK, WasOn.DRIVE -> true
     }
 
     fun restoredShown() {
@@ -154,5 +184,72 @@ constructor(
         backups.undoRestore()
         Reminders.schedule(context, settings)
         said.send(BackupMessage("Restore undone"))
+    }
+
+    private fun signIn(then: suspend (String) -> Unit) = work("Signing in to Google", SIGN_IN_FAILED) {
+        signedInTo = then
+        val answer = access.ask()
+        val page = answer.pendingIntent
+        if (answer.hasResolution() && page != null) pages.send(page.intentSender) else finishSignIn(answer)
+    }
+
+    /** What Google's page gave back, null if it was left without an answer. */
+    fun signedIn(data: Intent?) {
+        if (data != null) work("Signing in to Google", SIGN_IN_FAILED) { finishSignIn(access.answer(data)) }
+    }
+
+    private suspend fun finishSignIn(answer: AuthorizationResult) {
+        val then = signedInTo ?: return
+        signedInTo = null
+        then(drive.email(access.token(answer)))
+    }
+
+    /** Turns Drive backup on, or signs in again if Google stopped accepting the last one. */
+    fun turnOnDrive() = signIn { account ->
+        changeDrive {
+            if (it.account ==
+                account
+            ) {
+                it.copy(trouble = null)
+            } else {
+                DriveSettings(account, it.often, it.mobileData, System.currentTimeMillis(), phone = it.phone)
+            }
+        }
+        said.send(BackupMessage("Signed in as $account"))
+    }
+
+    fun turnOffDrive() {
+        changeDrive { it.copy(account = null, trouble = null) }
+        viewModelScope.launch { said.send(BackupMessage("Backups already in Drive stay there")) }
+    }
+
+    fun changeDrive(change: (DriveSettings) -> DriveSettings) {
+        settings.setDrive(change)
+        DriveJob.schedule(context, settings)
+    }
+
+    fun backUpToDrive() = work("Backing up to Google Drive", "Couldn't reach Google Drive. Check your connection.") {
+        drive.backUp()
+        said.send(BackupMessage("Backed up to Google Drive"))
+    }
+
+    /** Lists the backups in Drive, signing in first if need be. */
+    fun pickFromDrive() {
+        val account = driveSettings.value.run { account.takeIf { trouble != DriveTrouble.SIGN_IN } } ?: return signIn(::listDrive)
+        work("Looking in Google Drive", "Couldn't reach Google Drive. Check your connection.") { listDrive(account) }
+    }
+
+    private suspend fun listDrive(account: String) {
+        step.value = RestoreStep.PickDrive(account, drive.list(account))
+    }
+
+    fun openFromDrive(account: String, file: DriveFile) = work("Getting the backup", "Couldn't get the backup. Check your connection.") {
+        step.value = null
+        drive.download(account, file.id, fromDrive)
+        read(Uri.fromFile(fromDrive))
+    }
+
+    private companion object {
+        const val SIGN_IN_FAILED = "Couldn't sign in to Google."
     }
 }

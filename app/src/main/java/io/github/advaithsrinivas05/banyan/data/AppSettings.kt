@@ -4,10 +4,14 @@ import android.content.Context
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.domain.DEFAULT_OFFSETS
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /** Light or dark, whatever the phone is set to. [BLACK] (AMOLED) is dark on true black, for OLED screens. */
 enum class ThemeMode(val label: String) { LIGHT("Light"), DARK("Dark"), BLACK("AMOLED") }
@@ -29,6 +33,45 @@ enum class TreeLines(val label: String) { CURVED("Curved"), SQUARE("Square") }
 enum class NotifyStyle(val label: String, val detail: String) {
     PER_PERSON("One per person", "With Call and WhatsApp"),
     SUMMARY("One daily summary", "Everyone in a single notification")
+}
+
+enum class DriveOften(val label: String, val days: Int?) {
+    NEVER("Only when I tap Back up now", null),
+    DAILY("Daily", 1),
+    WEEKLY("Weekly", 7),
+    MONTHLY("Monthly", 30)
+}
+
+/** Why Drive backups aren't getting through, when only the person can fix it. */
+enum class DriveTrouble(val label: String) {
+    SIGN_IN("Sign in to Google again"),
+    FULL("Google storage is full")
+}
+
+private const val DAY = 24 * 60 * 60 * 1000L
+
+/**
+ * Google Drive backup, off while [account] is null. [since] is when it was turned on and [last] when a backup last got
+ * there. [phone] marks this phone's backups, so it never deletes another's.
+ */
+@Serializable
+data class DriveSettings(
+    val account: String? = null,
+    val often: DriveOften = DriveOften.WEEKLY,
+    val mobileData: Boolean = false,
+    val since: Long = 0,
+    val last: Long? = null,
+    val size: Long = 0,
+    val trouble: DriveTrouble? = null,
+    val phone: String = UUID.randomUUID().toString()
+) {
+    /** Whether a backup should go out by itself at [now]. The first waits a day, leaving time to set a password. */
+    fun due(now: Long): Boolean {
+        val days = often.days ?: return false
+        if (account == null || trouble == DriveTrouble.SIGN_IN) return false
+        // Half a day early, as the check runs about once a day and not at a fixed time.
+        return if (last == null) now - since >= DAY else now - last >= days * DAY - DAY / 2
+    }
 }
 
 /** Small app preferences that live outside the database. */
@@ -258,6 +301,18 @@ constructor(@ApplicationContext context: Context) {
         backupFlow.value = at
     }
 
+    private val driveFlow = MutableStateFlow(
+        prefs.getString(DRIVE, null)?.let { runCatching { Json.decodeFromString(DriveSettings.serializer(), it) }.getOrNull() }
+            ?: DriveSettings()
+    )
+
+    val drive: StateFlow<DriveSettings> = driveFlow
+
+    fun setDrive(change: (DriveSettings) -> DriveSettings) {
+        val new = driveFlow.updateAndGet(change)
+        prefs.edit { putString(DRIVE, Json.encodeToString(DriveSettings.serializer(), new)) }
+    }
+
     companion object {
         const val CONTACT_BIRTHDAYS = "contacts"
 
@@ -283,5 +338,6 @@ constructor(@ApplicationContext context: Context) {
         private const val DATE_SOURCES = "date_sources"
         private const val CONTACTS_OFFERED = "contacts_offered"
         private const val LAST_BACKUP = "last_backup"
+        private const val DRIVE = "drive"
     }
 }

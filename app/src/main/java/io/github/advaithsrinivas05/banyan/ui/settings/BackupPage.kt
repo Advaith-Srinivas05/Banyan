@@ -2,6 +2,7 @@ package io.github.advaithsrinivas05.banyan.ui.settings
 
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -61,8 +62,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+// Arrows point down into the phone and up out of it.
 val SaveIcon = strokeIcon("Save", "M12 3v12M7 10l5 5l5-5M4 20h16")
-private val OpenIcon = strokeIcon("Restore", "M12 15V3M7 8l5-5l5 5M4 20h16")
+internal val OpenIcon = strokeIcon("Restore", "M12 15V3M7 8l5-5l5 5M4 20h16")
 private val UndoIcon = strokeIcon("Undo", "M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6")
 private val TableIcon = strokeIcon("Spreadsheet", "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14")
 private val FileIcon = strokeIcon("Backup", "M6 3h8l5 5v13H6zM14 3v5h5")
@@ -75,13 +77,14 @@ internal fun dayOf(at: Long, pattern: String = "d MMM yyyy"): String =
 
 private enum class Ask { NEW_PASSWORD, PASSWORD_OFF, UNDO }
 
-/** Saving and restoring a backup, its password, and files for other apps. */
+/** Saving and restoring a backup, on the phone or in Google Drive, its password, and files for other apps. */
 @Composable
 internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, viewModel: BackupViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val last by viewModel.lastBackup.collectAsStateWithLifecycle()
     val protected by viewModel.passwordOn.collectAsStateWithLifecycle()
+    val drive by viewModel.driveSettings.collectAsStateWithLifecycle()
     val undoUntil by viewModel.undoUntil.collectAsStateWithLifecycle()
     val restored by viewModel.restored.collectAsStateWithLifecycle()
     var ask by remember { mutableStateOf<Ask?>(null) }
@@ -116,7 +119,14 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
         if (activity != null && AppLock.available(context)) AppLock.ask(activity, "Confirm it's you", then) else then()
     }
 
-    SettingsGroup("Your data") {
+    DriveGroup(
+        drive,
+        onSwitch = { if (it) viewModel.turnOnDrive() else viewModel.turnOffDrive() },
+        onBackUp = viewModel::backUpToDrive,
+        onChange = viewModel::changeDrive,
+        onRestore = viewModel::pickFromDrive
+    )
+    SettingsGroup("On this phone") {
         ClickRow(
             "Save a backup",
             last?.let {
@@ -125,9 +135,13 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
             SaveIcon,
             onClick = saveNow
         )
+        ClickRow("Restore a backup", "Replaces what's in Banyan now", OpenIcon, onClick = pick)
+        undoUntil?.let { until -> ClickRow("Undo restore", "Until ${dayOf(until)}", UndoIcon) { ask = Ask.UNDO } }
+    }
+    SettingsGroup("Password") {
         SettingRow(
             "Password",
-            if (protected) "On for every new backup" else "Off. Anyone can open the file.",
+            if (protected) "On for every new backup" else "Off. Anyone can open a backup.",
             LockIcon,
             modifier = Modifier.clickable(onClickLabel = if (protected) "Change password" else "Set a password") {
                 if (protected) asOwner { ask = Ask.NEW_PASSWORD } else ask = Ask.NEW_PASSWORD
@@ -139,8 +153,6 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
                 Modifier.semantics { contentDescription = "Password" }
             )
         }
-        ClickRow("Restore a backup", "Replaces what's in Banyan now", OpenIcon, onClick = pick)
-        undoUntil?.let { until -> ClickRow("Undo restore", "Until ${dayOf(until)}", UndoIcon) { ask = Ask.UNDO } }
     }
     SettingsGroup("For other apps") {
         ClickRow("Export contacts", "A .vcf file for contacts apps", ContactIcon) { vcf.launch("Banyan contacts ${LocalDate.now()}.vcf") }
@@ -200,12 +212,15 @@ fun rememberBackupPicker(viewModel: BackupViewModel): () -> Unit {
     return { pick.launch(arrayOf("*/*")) }
 }
 
-/** The password, the question and the progress that follow picking a backup. */
+/** Signing in to Google, picking from Drive, and the password, question and progress that follow picking a backup. */
 @Composable
 fun RestoreDialogs(viewModel: BackupViewModel) {
     val step by viewModel.step.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val signIn = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { viewModel.signedIn(it.data) }
+    LaunchedEffect(Unit) { viewModel.signInPages.collect { signIn.launch(IntentSenderRequest.Builder(it).build()) } }
     when (val s = step) {
+        is RestoreStep.PickDrive -> DriveFilesSheet(s.account, s.files, viewModel::cancelRestore) { viewModel.openFromDrive(s.account, it) }
         is RestoreStep.Password -> OpenPasswordDialog(s.wrong, viewModel::cancelRestore) { viewModel.open(s.uri, it) }
         is RestoreStep.Confirm -> RestoreDialog(
             madeAt = s.opened.backup.madeAt,

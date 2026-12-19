@@ -9,7 +9,7 @@ An offline-first, privacy-first Android app for mapping your family tree, friend
 ## Principles
 
 - **Private by default.** Every integration (contacts, call log, SMS, calendar, notifications) is opt-in, and each permission is requested only when you turn on the feature that needs it.
-- **Offline.** All data stays on your device in an encrypted database. No analytics, no telemetry.
+- **Offline.** All data stays on your device in an encrypted database, unless you turn on backup to your own Google Drive. No analytics, no telemetry.
 - **Open source.** MIT.
 
 ## Building

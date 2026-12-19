@@ -44,6 +44,7 @@ import io.github.advaithsrinivas05.banyan.data.backup.WasOn
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.RestoredRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.SettingsPageRoute
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
@@ -158,6 +159,10 @@ private fun WereOn(
             onPauseOrDispose {}
         }
         ClickRow("Sync dates from calendars", names ?: "Pick your calendars again", CalendarIcon) { onOpen(CalendarsRoute) }
+    }
+    if (WasOn.DRIVE in on) {
+        val drive by settings.drive.collectAsStateWithLifecycle()
+        ClickRow("Google Drive backup", drive.account ?: "Sign in again", CloudIcon) { onOpen(SettingsPageRoute(SettingsPage.BACKUP)) }
     }
     if (WasOn.APP_LOCK in on) AppLockRow(settings, message)
 }

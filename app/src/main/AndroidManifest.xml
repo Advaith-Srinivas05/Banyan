@@ -17,7 +17,10 @@
         android:required="false" />
     <!-- The app lock's fingerprint or face prompt; granted at install. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <!-- Sets the daily reminder alarm again after a restart. -->
+    <!-- Only for Google Drive backup, which is off until it is turned on in Settings. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Sets the daily reminder alarm and the Drive backup check again after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
@@ -51,6 +54,11 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name=".work.DriveJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Lets the system camera app write a new photo into this app's cache without a camera permission. -->
         <provider

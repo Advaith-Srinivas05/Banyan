@@ -60,7 +60,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /** Stands in for the Keystore, which the JVM doesn't have. */
-private class PlainKeyFiles : KeyFiles() {
+internal class PlainKeyFiles : KeyFiles() {
     override fun wrap(key: ByteArray) = key
 
     override fun unwrap(blob: ByteArray) = blob
