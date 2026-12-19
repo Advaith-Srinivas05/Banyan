@@ -12,7 +12,9 @@ adb install release.apk
 adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 sleep 10
-if [ -z "$(adb shell pidof $app)" ]; then
-  adb logcat -d -b crash
+adb logcat -d -b crash > crash.txt
+if [ -z "$(adb shell pidof $app)" ] || grep -q "Process: $app" crash.txt; then
+  cat crash.txt
   exit 1
 fi
+echo "The release build opened and stayed open"
