@@ -127,6 +127,7 @@ import io.github.advaithsrinivas05.banyan.ui.person.PeekAction
 import io.github.advaithsrinivas05.banyan.ui.person.PersonPeek
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
+import io.github.advaithsrinivas05.banyan.ui.theme.readableOn
 import io.github.advaithsrinivas05.banyan.ui.tree.FitIcon
 import io.github.advaithsrinivas05.banyan.ui.tree.treeLabel
 import kotlin.math.max
@@ -700,7 +701,8 @@ private fun MapCanvas(
         names.getOrPut(text) { measurer.measure(text, nameStyle, TextOverflow.Ellipsis, maxLines = 1, constraints = nameWidth) }
     val initialsStyle = TextStyle(fontSize = with(density) { (r * 0.75f).toSp() }, fontWeight = FontWeight.SemiBold, color = Color.White)
     val initials = remember { HashMap<String, TextLayoutResult>() }
-    val pillTexts = remember { HashMap<String, TextLayoutResult>() }
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+    val pillTexts = remember(card) { HashMap<String, TextLayoutResult>() }
     val alsoText = remember(muted) {
         measurer.measure(
             "Also knows",
@@ -715,7 +717,6 @@ private fun MapCanvas(
     }
     val photos = rememberCirclePhotos(state.people.values)
     val page = MaterialTheme.colorScheme.background
-    val card = MaterialTheme.colorScheme.surfaceContainerLow
     val bubbleDefault = MaterialTheme.colorScheme.secondary
     val accent = LocalContrast.current.accentFill
     val familyColor = state.groups.firstOrNull { it.isSystem }?.let { Color(it.color) } ?: accent
@@ -940,7 +941,7 @@ private fun MapCanvas(
                                 ((if (sub) 12 else 14) * unit).toSp()
                             },
                             fontWeight = FontWeight.Bold,
-                            color = color
+                            color = color.readableOn(card)
                         )
                     )
                 }

@@ -2,6 +2,7 @@ package io.github.advaithsrinivas05.banyan.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import io.github.advaithsrinivas05.banyan.ui.edit.tagPalette
 import io.github.advaithsrinivas05.banyan.ui.theme.Berry
 import io.github.advaithsrinivas05.banyan.ui.theme.Espresso
 import io.github.advaithsrinivas05.banyan.ui.theme.Forest
@@ -11,6 +12,7 @@ import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
 import io.github.advaithsrinivas05.banyan.ui.theme.Slate
 import io.github.advaithsrinivas05.banyan.ui.theme.Sunset
 import io.github.advaithsrinivas05.banyan.ui.theme.pureBlack
+import io.github.advaithsrinivas05.banyan.ui.theme.readableOn
 import io.github.advaithsrinivas05.banyan.widget.WidgetColors
 import io.github.advaithsrinivas05.banyan.widget.cardColors
 import io.github.advaithsrinivas05.banyan.widget.softColors
@@ -72,6 +74,14 @@ class ThemeContrastTest {
         check("accent on sunken brand", 4.5) { brand.accent to brand.sunken }
         check("initials on avatar", 3.0) { scheme.onSecondary to scheme.secondary }
         check("highlight on card", 3.0) { scheme.tertiary to scheme.surfaceContainerLow }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun groupNames() {
+        (tagPalette.map { Color(it) } + Color.Black + Color.White).forEach { tag ->
+            check("group $tag on card", 4.5) { tag.readableOn(scheme.surfaceContainerLow) to scheme.surfaceContainerLow }
+        }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 

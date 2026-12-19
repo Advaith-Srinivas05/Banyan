@@ -20,6 +20,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.data.ThemeColors
@@ -494,6 +495,17 @@ fun PaletteMode.pureBlack(): PaletteMode {
         ),
         contrast = contrast.copy(bar = black)
     )
+}
+
+/** This colour, made just light or dark enough to read as text on [background] (WCAG AA), for colours the user picked. */
+fun Color.readableOn(background: Color): Color {
+    val under = background.luminance() + 0.05f
+    // Black and white text contrast equally with a background of luminance 0.18.
+    val end = if (under > 0.23f) Color.Black else Color.White
+    return (0..20).map { lerp(this, end, it / 20f) }.firstOrNull {
+        val ink = it.luminance() + 0.05f
+        maxOf(ink, under) / minOf(ink, under) >= 4.5f
+    } ?: end
 }
 
 /** App theme: [colors] picks the palette, [pureBlack] turns its dark mode black (the Black look). */

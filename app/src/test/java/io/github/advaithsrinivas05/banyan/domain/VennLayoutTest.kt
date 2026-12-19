@@ -91,6 +91,30 @@ class VennLayoutTest {
         }
     }
 
+    /** No group's name touches a person's bubble and ring, or the name under it. */
+    private fun assertNamesClear(l: VennLayout, names: Map<String, String>, focus: Boolean = false) {
+        for ((g, c) in l.circles) {
+            val size = labelSize(names.getValue(g), c.parent != null, focus && c.parent == null)
+            val end = size.y / 2
+
+            // Both names have round ends, so each is a line with a thickness.
+            fun gap(x: Float, y: Float, half: Float, thick: Float) =
+                hypot(maxOf(0f, abs(x - c.label.x) - half - (size.x / 2 - end)), y - c.label.y) - end - thick
+            for ((id, at) in l.seats) {
+                val text = 7f
+                assertTrue("$g's name on $id's", gap(at.x, at.y + BUBBLE + NAME_DROP - text, NAME_HALF - text, text) >= 0)
+                assertTrue("$g's name on $id", gap(at.x, at.y, 0f, BUBBLE + 5.5f) >= 0)
+            }
+        }
+    }
+
+    @Test
+    fun groupNamesStayOffPeoplesNames() {
+        assertNamesClear(layoutVenn(names, parents, sample), names)
+        assertNamesClear(layoutVenn(psbbNames, psbbParents, psbb), psbbNames)
+        for (id in sample.keys) assertNamesClear(layoutVenn(names, parents, sample, focus = id), names, focus = true)
+    }
+
     @Test
     fun overviewSeatsEveryoneInTheirOwnPatch() {
         val l = layoutVenn(names, parents, sample)
@@ -292,6 +316,7 @@ class VennLayoutTest {
                 }
                 assertNested(l)
                 assertApart(l)
+                assertNamesClear(l, g, focus != null)
             }
         }
         println("seated outside every circle: $outside")

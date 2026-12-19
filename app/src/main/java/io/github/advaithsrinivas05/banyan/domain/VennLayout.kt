@@ -37,8 +37,16 @@ data class VennLayout(
 
 const val BUBBLE = 13f
 const val SEAT_GAP = 40f
+
+/** How far a person's name reaches below their bubble, and to each side of its middle. */
+const val NAME_DROP = 18f
+const val NAME_HALF = 27f
 private const val A0 = SEAT_GAP * SEAT_GAP
 private const val CLEAR = 17f
+
+// How far the ring of group colours reaches past the bubble.
+private const val RING = 5.5f
+
 private const val STEP = 4f
 private const val ROUNDS = 40
 
@@ -410,7 +418,8 @@ fun layoutVenn(
                 val x = hx[g] + d * cos(i * 2 * PI.toFloat() / k)
                 val y = hy[g] + d * sin(i * 2 * PI.toFloat() / k)
                 val clear = (tops + subs).all { o ->
-                    !inside(x, y, o, -CLEAR) && (abs(x - lx[o]) > pill[o].x / 2 + CLEAR || abs(y - ly[o]) > pill[o].y / 2 + CLEAR)
+                    !inside(x, y, o, -CLEAR) &&
+                        (abs(x - lx[o]) > pill[o].x / 2 + NAME_HALF || abs(y - ly[o]) > pill[o].y / 2 + BUBBLE + NAME_DROP)
                 }
                 if (clear && outside.none { hypot(x - it.x, y - it.y) < SEAT_GAP }) {
                     outside += Point(x, y)
@@ -631,11 +640,13 @@ private class Grid {
                 if (dx * dx + dy * dy < rr) cells[i] = cells[i] or bit
             }
         }
-        // No one is seated under a name pill.
+        // No one is seated under a name pill, nor so close above or beside it that their own name runs into it. Seats
+        // already keep CLEAR of these cells, to the nearest half step.
         for (g in drawn) {
-            val pw = pill[g].x / 2 + 6
-            val ph = pill[g].y / 2 + 8
-            box(lx[g] - pw + 0.01f, ly[g] - ph + 0.01f, lx[g] + pw - 0.01f, ly[g] + ph - 0.01f) { i, _, _ -> cells[i] = -1 }
+            val pw = pill[g].x / 2 + NAME_HALF - CLEAR + STEP / 2
+            val above = pill[g].y / 2 + BUBBLE + NAME_DROP - CLEAR + STEP / 2
+            val below = pill[g].y / 2 + BUBBLE + RING - CLEAR + STEP / 2
+            box(lx[g] - pw + 0.01f, ly[g] - above + 0.01f, lx[g] + pw - 0.01f, ly[g] + below - 0.01f) { i, _, _ -> cells[i] = -1 }
         }
         // Distance to the patch's edge: zero on the edge, then two chamfer passes within the same patch.
         for (i in cells.indices) {
