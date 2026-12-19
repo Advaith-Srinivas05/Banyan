@@ -3,32 +3,55 @@ package io.github.advaithsrinivas05.banyan.ui.phone
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -38,10 +61,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.system.PhoneCalendar
-import io.github.advaithsrinivas05.banyan.ui.settings.CalendarIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.ContactIcon
-import io.github.advaithsrinivas05.banyan.ui.settings.SettingRow
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsGroup
+import io.github.advaithsrinivas05.banyan.ui.settings.count
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -71,12 +93,6 @@ class CalendarsViewModel @Inject constructor(private val settings: AppSettings, 
     }
 }
 
-private fun yearly(n: Int) = when (n) {
-    0 -> "No yearly events"
-    1 -> "1 yearly event"
-    else -> "$n yearly events"
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarsScreen(onBack: () -> Unit, viewModel: CalendarsViewModel = hiltViewModel()) {
@@ -95,7 +111,7 @@ fun CalendarsScreen(onBack: () -> Unit, viewModel: CalendarsViewModel = hiltView
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text("Sync dates from calendars") },
+                    title = { Text("Read dates from") },
                     navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                     colors = pageTopAppBarColors()
                 )
@@ -108,40 +124,132 @@ fun CalendarsScreen(onBack: () -> Unit, viewModel: CalendarsViewModel = hiltView
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                "Banyan reads events that repeat every year. Your calendar app keeps these calendars in sync, so there's no sign-in.",
+                "Banyan looks for events that repeat every year, like birthdays.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            @Composable
-            fun Pick(title: String, detail: String, source: String, enabled: Boolean = true) {
-                val on = source in chosen
-                SettingRow(
-                    title,
-                    detail,
-                    if (source == AppSettings.CONTACT_BIRTHDAYS) ContactIcon else CalendarIcon,
-                    modifier = Modifier.toggleable(on, enabled, Role.Checkbox) { viewModel.toggle(source, it) }
-                ) { Checkbox(on, null, enabled = enabled) }
-            }
             val list = calendars
             if (list == null && asked && !viewModel.allowed()) {
                 Text("Banyan needs calendar access to see your calendars.", style = MaterialTheme.typography.bodyLarge)
                 Button(ask, colors = accentButtonColors()) { Text("Allow calendar access") }
-            } else if (list != null) {
-                list.groupBy { it.first.account }.forEach { (account, cals) ->
-                    SettingsGroup(account) {
-                        cals.forEach { (c, n) -> Pick(c.name, yearly(n), "cal:${c.id}") }
-                    }
-                }
             }
-            SettingsGroup("On this phone") {
-                val contacts = viewModel.contactsOn()
-                Pick(
-                    "Contacts' birthdays",
-                    if (contacts) "From contacts not linked to anyone" else "Turn on Phone contacts in Settings first",
-                    AppSettings.CONTACT_BIRTHDAYS,
-                    enabled = contacts
-                )
-            }
+            if (list != null || asked) SourcesCard(list.orEmpty(), chosen, viewModel.contactsOn(), viewModel::toggle)
         }
     }
+}
+
+private const val PHONE = "phone"
+
+/** One row per account that opens to its calendars, then the phone's own sources. A lone account starts open. */
+@Composable
+internal fun SourcesCard(
+    calendars: List<Pair<PhoneCalendar, Int>>,
+    chosen: Set<String>,
+    contactsOn: Boolean,
+    onToggle: (String, Boolean) -> Unit
+) {
+    val accounts = calendars.groupBy { it.first.account }
+    var open by rememberSaveable { mutableStateOf(accounts.keys.singleOrNull()?.let { listOf(it) }.orEmpty()) }
+    val flip = { key: String -> open = if (key in open) open - key else open + key }
+    SettingsGroup(null) {
+        accounts.forEach { (account, cals) ->
+            key(account) {
+                val picked = cals.count { "cal:${it.first.id}" in chosen }
+                AccountRow(
+                    account,
+                    if (picked ==
+                        0
+                    ) {
+                        "None picked"
+                    } else {
+                        "$picked of ${cals.size} picked"
+                    },
+                    account in open,
+                    { flip(account) }
+                ) {
+                    Text(
+                        account.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+                AnimatedVisibility(account in open) { AccountCalendars(cals, chosen, onToggle) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
+        val on = AppSettings.CONTACT_BIRTHDAYS in chosen
+        AccountRow("On this phone", if (on) "Contacts' birthdays" else "None picked", PHONE in open, { flip(PHONE) }) {
+            Icon(ContactIcon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+        AnimatedVisibility(PHONE in open) {
+            SourceRow(
+                "Contacts' birthdays",
+                if (contactsOn) "From contacts not linked to anyone" else "Turn on Phone contacts first",
+                on,
+                contactsOn,
+                below = true
+            ) { onToggle(AppSettings.CONTACT_BIRTHDAYS, it) }
+        }
+    }
+}
+
+/** Calendars with no yearly events wait behind a button, unless picked or the account has nothing else. */
+@Composable
+private fun AccountCalendars(cals: List<Pair<PhoneCalendar, Int>>, chosen: Set<String>, onToggle: (String, Boolean) -> Unit) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    // Worked out once, so unticking one doesn't make it vanish.
+    val shown = remember(cals) { cals.filter { (c, n) -> n > 0 || "cal:${c.id}" in chosen }.ifEmpty { cals } }
+    Column(Modifier.padding(bottom = 8.dp)) {
+        (if (all) cals else shown).forEach { (c, n) ->
+            val source = "cal:${c.id}"
+            SourceRow(c.name, if (n == 0) "No yearly dates" else count(n, "date"), source in chosen) { onToggle(source, it) }
+        }
+        val rest = cals.size - shown.size
+        if (!all && rest > 0) TextButton({ all = true }, Modifier.padding(start = 56.dp)) { Text("Show $rest with no yearly dates") }
+    }
+}
+
+@Composable
+private fun AccountRow(title: String, detail: String, open: Boolean, onClick: () -> Unit, badge: @Composable () -> Unit) = ListItem(
+    headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    supportingContent = { Text(detail) },
+    leadingContent = {
+        Box(
+            Modifier.size(36.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+            contentAlignment = Alignment.Center
+        ) { badge() }
+    },
+    trailingContent = {
+        Icon(Icons.Default.KeyboardArrowDown, null, Modifier.rotate(animateFloatAsState(if (open) 180f else 0f, label = "open").value))
+    },
+    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    modifier = Modifier
+        .clickable(onClickLabel = if (open) "Hide calendars" else "Show calendars", role = Role.Button, onClick = onClick)
+        .semantics { stateDescription = if (open) "Open" else "Closed" }
+)
+
+@Composable
+private fun SourceRow(
+    title: String,
+    detail: String,
+    on: Boolean,
+    enabled: Boolean = true,
+    below: Boolean = false,
+    onChange: (Boolean) -> Unit
+) = Row(
+    Modifier
+        .fillMaxWidth()
+        .toggleable(on, enabled, Role.Checkbox, onValueChange = onChange)
+        .heightIn(min = 48.dp)
+        .padding(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+    Arrangement.spacedBy(22.dp),
+    Alignment.CenterVertically
+) {
+    Checkbox(on, null, enabled = enabled)
+    val note = @Composable { Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Column(Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        if (below) note()
+    }
+    if (!below) note()
 }

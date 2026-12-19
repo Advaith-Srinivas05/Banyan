@@ -4,7 +4,7 @@ package io.github.advaithsrinivas05.banyan.ui.settings
 enum class SettingsPage(val title: String) {
     LOOK("Look"),
     REMINDERS("Reminders"),
-    PHONE("Phone"),
+    PHONE("Contacts and calendars"),
     BACKUP("Backup"),
     PRIVACY("Privacy"),
     DEBUG("Debug")
@@ -31,7 +31,7 @@ private val ENTRIES = listOf(
     SettingEntry(SettingsPage.REMINDERS, "Notification style", "one per person daily summary call whatsapp"),
     SettingEntry(SettingsPage.PHONE, "Phone contacts", "sync link"),
     SettingEntry(SettingsPage.PHONE, "Account for new people", "contacts google save"),
-    SettingEntry(SettingsPage.PHONE, "Sync dates from calendars", "google birthdays anniversaries"),
+    SettingEntry(SettingsPage.PHONE, "Read dates from calendars", "sync google birthdays anniversaries"),
     SettingEntry(SettingsPage.PHONE, "Dates to match", "calendars birthdays review"),
     SettingEntry(SettingsPage.PHONE, "Read call log", "calls activity", logs = true),
     SettingEntry(SettingsPage.PHONE, "Read texts", "sms messages activity", logs = true),

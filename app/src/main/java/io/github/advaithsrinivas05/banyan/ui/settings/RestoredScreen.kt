@@ -158,7 +158,7 @@ private fun WereOn(
             phone.refresh()
             onPauseOrDispose {}
         }
-        ClickRow("Sync dates from calendars", names ?: "Pick your calendars again", CalendarIcon) { onOpen(CalendarsRoute) }
+        ClickRow("Read dates from calendars", names ?: "Pick your calendars again", CalendarIcon) { onOpen(CalendarsRoute) }
     }
     if (WasOn.DRIVE in on) {
         val drive by settings.drive.collectAsStateWithLifecycle()

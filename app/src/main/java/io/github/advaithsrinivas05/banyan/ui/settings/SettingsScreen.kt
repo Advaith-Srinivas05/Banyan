@@ -475,7 +475,6 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
     }
 }
 
-private val PhoneIcon = strokeIcon("Phone", "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2")
 private val BugIcon = strokeIcon(
     "Debug",
     "M12 20a5 5 0 0 1-5-5v-3a5 5 0 0 1 10 0v3a5 5 0 0 1-5 5zM12 11v9M9 7.5a3 3 0 0 1 6 0M7 13H3M21 13h-4M7.5 9L4.5 6.5M16.5 9l3-2.5M7.5 17l-3 2.5M16.5 17l3 2.5"
@@ -485,7 +484,7 @@ private val InfoIcon = strokeIcon("About", "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0
 private val SettingsPage.icon get() = when (this) {
     SettingsPage.LOOK -> PaletteIcon
     SettingsPage.REMINDERS -> BellIcon
-    SettingsPage.PHONE -> PhoneIcon
+    SettingsPage.PHONE -> ContactIcon
     SettingsPage.BACKUP -> SaveIcon
     SettingsPage.PRIVACY -> ShieldIcon
     SettingsPage.DEBUG -> BugIcon

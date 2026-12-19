@@ -182,7 +182,7 @@ internal fun PhoneSettings(
         }
     }
     SettingsGroup("Calendars") {
-        ClickRow("Sync dates from calendars", calendarNames ?: "Off", CalendarIcon, onClick = onCalendars)
+        ClickRow("Read dates from", calendarNames ?: "Off", CalendarIcon, onClick = onCalendars)
         if (sources.isNotEmpty()) {
             ClickRow(
                 "Dates to match",
