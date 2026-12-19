@@ -24,13 +24,16 @@ import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -116,6 +119,22 @@ class EditPersonViewModelTest {
         assertEquals("Asha", saved.person.firstName)
         assertEquals(listOf("98450"), saved.phones.map { it.number })
         assertNull(saved.phones.single().label)
+    }
+
+    @Test
+    fun copiedRowsStayMarkedWithContactsOffUntilTheyAreEdited() = runBlocking {
+        val asha = Person(firstName = "Asha", contactPhoto = "k:1")
+        people.save(PersonDetails(asha, phones = listOf(Phone(personId = asha.id, number = "98450", contactKey = "k"))))
+        testSync(db).run()
+        assertEquals(listOf("k"), people.details(asha.id).first()!!.phones.map { it.contactKey })
+
+        val vm = viewModel(EditPersonRoute(asha.id))
+        withTimeout(5_000) { while (vm.form == null) delay(10) }
+        assertFalse(vm.changed)
+        vm.save()
+        val saved = people.details(asha.id).first()!!
+        assertEquals(listOf("98450" to null), saved.phones.map { it.number to it.contactKey })
+        assertNull(saved.person.contactPhoto)
     }
 
     @Test

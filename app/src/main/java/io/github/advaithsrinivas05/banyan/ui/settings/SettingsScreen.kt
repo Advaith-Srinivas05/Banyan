@@ -128,6 +128,7 @@ constructor(
     }
 
     val appLock = settings.appLock
+    val lastBackup = settings.lastBackup
 
     fun setAppLock(on: Boolean) = settings.setAppLock(on)
 
@@ -305,6 +306,7 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
     val time by viewModel.time.collectAsStateWithLifecycle()
     val phone by viewModel.phone.collectAsStateWithLifecycle()
     val lock by viewModel.appLock.collectAsStateWithLifecycle()
+    val lastBackup by viewModel.lastBackup.collectAsStateWithLifecycle()
     val paused = !rememberOnResume { Reminders.canSchedule(context) } && (dates || keep)
     val allowed = rememberOnResume { viewModel.grants.count { it.allowed(context) } }
     val blocked = rememberOnResume(phone) { phone.reading.filterNot { hasPermission(context, it.second) }.map { it.first } }
@@ -332,6 +334,7 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
             warn = blocked.isNotEmpty(),
             count = phone.toMatch
         )
+        PageRow(SettingsPage.BACKUP, lastBackup?.let { "Last saved ${dayOf(it)}" } ?: "Nothing saved yet", onOpen)
         PageRow(SettingsPage.PRIVACY, "App lock ${if (lock) "on" else "off"}, $allowed of ${viewModel.grants.size} allowed", onOpen)
         IconRow(InfoIcon, "About", "Version ${BuildConfig.VERSION_NAME}")
     }
@@ -456,6 +459,7 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
                         }
                     }
                 )
+                SettingsPage.BACKUP -> BackupPage(snackbar, onOpen)
                 SettingsPage.PRIVACY -> PrivacySettings(viewModel, message)
                 SettingsPage.DEBUG -> DebugSettings(viewModel, message)
             }
@@ -474,6 +478,7 @@ private val SettingsPage.icon get() = when (this) {
     SettingsPage.LOOK -> PaletteIcon
     SettingsPage.REMINDERS -> BellIcon
     SettingsPage.PHONE -> PhoneIcon
+    SettingsPage.BACKUP -> SaveIcon
     SettingsPage.PRIVACY -> ShieldIcon
     SettingsPage.DEBUG -> BugIcon
 }

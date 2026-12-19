@@ -228,6 +228,9 @@ constructor(
     val contact = sync.contactLinks.map { if (sync.contactsOn()) ContactCard(sync.linkedContact(id)) else null }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Whether rows copied from a contact are being kept up to date. */
+    fun contactsOn() = sync.contactsOn()
+
     fun linkPicked(uri: Uri) {
         viewModelScope.launch { sync.linkPicked(id, uri) }
     }
@@ -718,13 +721,14 @@ fun PersonScreen(
                     )
                 }
             }
+            val syncing = remember(card) { viewModel.contactsOn() }
             val hasDetails =
                 listOf(d.phones, d.emails, d.addresses, d.handles, d.dates, d.customFields).any { it.isNotEmpty() } || p.notes != null
             if (!hasDetails) Empty("Nothing added yet. Tap the pencil to add phone numbers, dates and more.")
             if (d.phones.isNotEmpty()) {
                 Section("Phone") {
                     d.phones.forEach { ph ->
-                        Line(ph.number, ph.label, ph.contactKey != null) {
+                        Line(ph.number, ph.label, syncing && ph.contactKey != null) {
                             IconButton({
                                 context.open(Intent(Intent.ACTION_DIAL, "tel:${ph.number}".toUri()))
                             }) { Icon(Icons.Default.Call, "Call") }
@@ -741,7 +745,7 @@ fun PersonScreen(
             if (d.emails.isNotEmpty()) {
                 Section("Email") {
                     d.emails.forEach { e ->
-                        Line(e.address, e.label, e.contactKey != null) {
+                        Line(e.address, e.label, syncing && e.contactKey != null) {
                             IconButton({
                                 context.open(Intent(Intent.ACTION_SENDTO, "mailto:${e.address}".toUri()))
                             }) { Icon(Icons.Default.Email, "Email") }
@@ -784,7 +788,7 @@ fun PersonScreen(
                             offsets.isEmpty() -> "${dateLabel(date)}, no reminder"
                             else -> "${dateLabel(date)}, reminds ${offsetsLabel(offsets).replaceFirstChar { it.lowercase() }}"
                         }
-                        Line(formatDate(date), label, date.contactKey != null) {
+                        Line(formatDate(date), label, syncing && date.contactKey != null) {
                             if (offsets != null) {
                                 IconButton({ belling = date }) {
                                     Icon(

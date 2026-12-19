@@ -72,8 +72,12 @@ import io.github.advaithsrinivas05.banyan.ui.person.PersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.phone.CalendarsScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.DatesToMatchScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.PermissionsScreen
+import io.github.advaithsrinivas05.banyan.ui.settings.BackupViewModel
+import io.github.advaithsrinivas05.banyan.ui.settings.RestoreDialogs
+import io.github.advaithsrinivas05.banyan.ui.settings.RestoredScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPageScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
+import io.github.advaithsrinivas05.banyan.ui.settings.rememberBackupPicker
 import io.github.advaithsrinivas05.banyan.ui.start.StartScreen
 import io.github.advaithsrinivas05.banyan.ui.start.ThemeScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
@@ -111,19 +115,26 @@ class ShellViewModel @Inject constructor(people: PersonRepository, settings: App
 
 /** [openRoute] is a screen a notification asked for, opened over Home; [onRouteOpened] clears it. */
 @Composable
-fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: ShellViewModel = hiltViewModel()) {
+fun AppShell(
+    openRoute: NavKey? = null,
+    onRouteOpened: () -> Unit = {},
+    shell: ShellViewModel = hiltViewModel(),
+    backup: BackupViewModel = hiltViewModel()
+) {
     val offered by shell.contactsOffered.collectAsStateWithLifecycle()
     // Setup is the start page, your name, the theme, then permissions. Once your name is saved it resumes at the theme.
     var begun by rememberSaveable { mutableStateOf(false) }
     var themed by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     LaunchedEffect(Unit) { shell.problems.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    LaunchedEffect(Unit) { backup.messages.collect { Toast.makeText(context, it.text, Toast.LENGTH_LONG).show() } }
     when (shell.needsMe.collectAsStateWithLifecycle().value) {
         null -> Unit
         true ->
             if (!begun) {
                 StatusBarOver(LocalBrand.current.container)
-                StartScreen(onBegin = { begun = true })
+                StartScreen(onRestore = rememberBackupPicker(backup), onBegin = { begun = true })
+                RestoreDialogs(backup)
             } else {
                 StatusBarOver(MaterialTheme.colorScheme.background)
                 BackHandler { begun = false }
@@ -139,7 +150,12 @@ fun AppShell(openRoute: NavKey? = null, onRouteOpened: () -> Unit = {}, shell: S
             }
         false ->
             if (offered) {
-                Tabs(openRoute, onRouteOpened)
+                // Set when a backup was restored from the start page.
+                val restored by backup.restored.collectAsStateWithLifecycle()
+                Tabs(openRoute ?: restored) {
+                    onRouteOpened()
+                    backup.restoredShown()
+                }
             } else {
                 StatusBarOver(MaterialTheme.colorScheme.background)
                 if (!themed) {
@@ -318,6 +334,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                 TabFrame { SettingsScreen(onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
             }
             entry<SettingsPageRoute> { SettingsPageScreen(it.page, onBack = back, onOpen = open) }
+            entry<RestoredRoute> { RestoredScreen(it, onBack = back, onDone = { backStack.selectTab(HomeRoute) }, onOpen = open) }
             entry<CalendarsRoute> { CalendarsScreen(onBack = back) }
             entry<DatesToMatchRoute> { DatesToMatchScreen(onBack = back) }
             entry<PersonRoute> { key ->

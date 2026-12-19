@@ -5,6 +5,7 @@ enum class SettingsPage(val title: String) {
     LOOK("Look"),
     REMINDERS("Reminders"),
     PHONE("Phone"),
+    BACKUP("Backup"),
     PRIVACY("Privacy"),
     DEBUG("Debug")
 }
@@ -35,6 +36,11 @@ private val ENTRIES = listOf(
     SettingEntry(SettingsPage.PHONE, "Read call log", "calls activity", logs = true),
     SettingEntry(SettingsPage.PHONE, "Read texts", "sms messages activity", logs = true),
     SettingEntry(SettingsPage.PHONE, "Delete what was read", "calls texts remove data", logs = true),
+    SettingEntry(SettingsPage.BACKUP, "Save a backup", "export copy data file"),
+    SettingEntry(SettingsPage.BACKUP, "Backup password", "encrypt protect"),
+    SettingEntry(SettingsPage.BACKUP, "Restore a backup", "import undo data file"),
+    SettingEntry(SettingsPage.BACKUP, "Export contacts", "vcf vcard"),
+    SettingEntry(SettingsPage.BACKUP, "Export a spreadsheet", "csv excel people"),
     SettingEntry(SettingsPage.PRIVACY, "App lock", "fingerprint pin password face security screen"),
     SettingEntry(
         SettingsPage.PRIVACY,

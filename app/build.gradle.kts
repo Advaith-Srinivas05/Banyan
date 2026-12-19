@@ -58,7 +58,7 @@ android {
         }
     }
 
-    // foss: GitHub and F-Droid builds. play: strips permissions Google Play restricts (call log, SMS).
+    // foss: GitHub builds. play: strips permissions Google Play restricts (call log, SMS).
     flavorDimensions += "distribution"
     productFlavors {
         create("foss") { dimension = "distribution" }
@@ -104,6 +104,7 @@ dependencies {
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)
     implementation(libs.sqlcipher)
+    implementation(libs.kotlinx.serialization.json)
 
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

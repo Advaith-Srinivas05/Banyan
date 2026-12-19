@@ -58,8 +58,8 @@ object AppLock {
     fun available(context: Context) = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
 
     /** Shows the phone's own unlock prompt: fingerprint or face where set up, else the screen lock. */
-    fun ask(activity: Activity, onUnlocked: () -> Unit) {
-        val builder = BiometricPrompt.Builder(activity).setTitle("Unlock Banyan")
+    fun ask(activity: Activity, title: String = "Unlock Banyan", onUnlocked: () -> Unit) {
+        val builder = BiometricPrompt.Builder(activity).setTitle(title)
         if (Build.VERSION.SDK_INT >= 30) {
             builder.setAllowedAuthenticators(Authenticators.BIOMETRIC_WEAK or Authenticators.DEVICE_CREDENTIAL)
         } else {

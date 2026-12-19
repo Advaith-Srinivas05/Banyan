@@ -248,6 +248,16 @@ constructor(@ApplicationContext context: Context) {
         offered.value = value
     }
 
+    private val backupFlow = MutableStateFlow(prefs.getLong(LAST_BACKUP, 0).takeIf { it > 0 })
+
+    /** When a backup was last saved, in millis; null if never. */
+    val lastBackup: StateFlow<Long?> = backupFlow
+
+    fun setLastBackup(at: Long) {
+        prefs.edit { putLong(LAST_BACKUP, at) }
+        backupFlow.value = at
+    }
+
     companion object {
         const val CONTACT_BIRTHDAYS = "contacts"
 
@@ -272,5 +282,6 @@ constructor(@ApplicationContext context: Context) {
         private const val TEXTS = "texts"
         private const val DATE_SOURCES = "date_sources"
         private const val CONTACTS_OFFERED = "contacts_offered"
+        private const val LAST_BACKUP = "last_backup"
     }
 }

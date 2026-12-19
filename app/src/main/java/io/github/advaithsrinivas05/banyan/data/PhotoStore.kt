@@ -44,6 +44,18 @@ constructor(@ApplicationContext private val context: Context) {
         path?.let { File(it).takeIf { f -> f.parentFile == dir }?.delete() }
     }
 
+    /** Moves [file] in as a photo and returns its new path. */
+    fun take(file: File): String {
+        val to = File(dir, "${UUID.randomUUID()}.jpg")
+        check(file.renameTo(to)) { "Couldn't move a photo" }
+        return to.absolutePath
+    }
+
+    /** Deletes every photo but those at [paths]. */
+    fun keepOnly(paths: Set<String>) {
+        dir.listFiles()?.forEach { if (it.absolutePath !in paths) it.delete() }
+    }
+
     fun deleteAll() {
         dir.listFiles()?.forEach { it.delete() }
     }

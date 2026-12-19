@@ -12,12 +12,16 @@ import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import java.util.UUID
+import kotlinx.serialization.Serializable
+
+// These are also the lists in a backup file, so renaming or removing a field needs a new backup format.
 
 fun newId(): String = UUID.randomUUID().toString()
 
 /** The fixed id of the one built-in tag, so it matches across devices and backups. */
 const val FAMILY_TAG_ID = "family"
 
+@Serializable
 @Entity(tableName = "person")
 data class Person(
     @PrimaryKey val id: String = newId(),
@@ -40,6 +44,7 @@ data class Person(
 
 private const val PERSON_FK = "personId"
 
+@Serializable
 @Entity(
     tableName = "phone",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
@@ -53,6 +58,7 @@ data class Phone(
     val contactKey: String? = null
 )
 
+@Serializable
 @Entity(
     tableName = "email",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
@@ -66,6 +72,7 @@ data class Email(
     val contactKey: String? = null
 )
 
+@Serializable
 @Entity(
     tableName = "address",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
@@ -79,6 +86,7 @@ data class Address(
     val contactKey: String? = null
 )
 
+@Serializable
 @Entity(
     tableName = "social_handle",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
@@ -96,6 +104,7 @@ data class SocialHandle(
  * A yearly date; [year] is optional. [reminderEnabled] and [reminderOffsets]
  * (comma-separated days before) are null when the global default applies.
  */
+@Serializable
 @Entity(
     tableName = "important_date",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
@@ -114,6 +123,7 @@ data class ImportantDate(
     val contactKey: String? = null
 )
 
+@Serializable
 @Entity(
     tableName = "custom_field",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
@@ -122,6 +132,7 @@ data class ImportantDate(
 data class CustomField(@PrimaryKey val id: String = newId(), val personId: String, val label: String, val value: String)
 
 /** "personA is [type] of personB", stored in canonical form (see [io.github.advaithsrinivas05.banyan.domain.Link]). Dates are ISO-8601, possibly partial ("2001", "2001-05"). */
+@Serializable
 @Entity(
     tableName = "relationship",
     foreignKeys = [
@@ -143,6 +154,7 @@ data class Relationship(
 fun Relationship.asFamilyLink() = FamilyLink(personA, personB, type, ex = status == RelationStatus.EX || status == RelationStatus.DIVORCED)
 
 /** Colour is ARGB. Deleting a tag deletes its sub-tags. [everyoneKnows] means its members all know each other. */
+@Serializable
 @Entity(
     tableName = "tag",
     foreignKeys = [ForeignKey(Tag::class, ["id"], ["parentTagId"], onDelete = ForeignKey.CASCADE)],
@@ -159,6 +171,7 @@ data class Tag(
 )
 
 /** [personId] knows everyone in the tag, its sub-tags included. */
+@Serializable
 @Entity(
     tableName = "group_link",
     primaryKeys = [PERSON_FK, "tagId"],
@@ -170,6 +183,7 @@ data class Tag(
 )
 data class GroupLink(val personId: String, val tagId: String)
 
+@Serializable
 @Entity(
     tableName = "person_tag",
     primaryKeys = [PERSON_FK, "tagId"],
@@ -189,6 +203,7 @@ enum class InteractionSource { MANUAL, CALL_LOG, SMS_LOG }
  * [timeKnown] is false for a catch-up logged with a date only; its timestamp is then noon that day. Entries read from
  * the phone carry a [direction], and calls their length in [durationSec] (0 when nobody answered).
  */
+@Serializable
 @Entity(
     tableName = "interaction",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
@@ -210,6 +225,7 @@ data class Interaction(
 val Interaction.talked get() = type != InteractionType.NOTE && !(type == InteractionType.CALL && durationSec == 0)
 
 /** An entry read from the phone that was deleted in Banyan, so reading the phone again doesn't bring it back. */
+@Serializable
 @Entity(tableName = "import_skip")
 data class ImportSkip(@PrimaryKey val id: String)
 
@@ -217,6 +233,7 @@ data class ImportSkip(@PrimaryKey val id: String)
  * A calendar event or contact birthday already dealt with: matched to [dateId], or skipped when that is null. A shared
  * anniversary also has the second partner's copy in [partnerDateId].
  */
+@Serializable
 @Entity(tableName = "seen_event")
 data class SeenEventRow(
     @PrimaryKey val key: String,
@@ -232,6 +249,7 @@ data class SeenEventRow(
  * [intervalDays] follows their groups (it only holds a snooze); [enabled] false on a person means never. [since] is when
  * the rule was set, and [snoozedUntil] keeps a person on the overdue list but out of reminders until then.
  */
+@Serializable
 @Entity(
     tableName = "nudge_rule",
     foreignKeys = [
@@ -250,6 +268,7 @@ data class NudgeRule(
     val snoozedUntil: Long? = null
 )
 
+@Serializable
 @Entity(
     tableName = "contact_link",
     primaryKeys = [PERSON_FK, "lookupKey"],
@@ -265,6 +284,7 @@ data class ContactLink(
 )
 
 /** A manually dragged position of a person in one view (tree mode or groups canvas). */
+@Serializable
 @Entity(
     tableName = "layout_position",
     primaryKeys = [PERSON_FK, "viewId"],

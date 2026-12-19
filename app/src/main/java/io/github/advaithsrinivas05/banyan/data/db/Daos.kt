@@ -421,9 +421,9 @@ abstract class PhoneSyncDao {
     )
     protected abstract suspend fun rekeyPhotos(old: String, new: String)
 
-    /** Turns the copy of contact [key] (every contact when null) into plain Banyan data. */
+    /** Turns the copy of contact [key] into plain Banyan data. */
     @Transaction
-    open suspend fun detach(key: String?) {
+    open suspend fun detach(key: String) {
         detachPhones(key)
         detachEmails(key)
         detachAddresses(key)
@@ -452,8 +452,8 @@ abstract class PhoneSyncDao {
     @Insert
     protected abstract suspend fun insertAddresses(rows: List<Address>)
 
-    @Query("UPDATE address SET contactKey = NULL WHERE contactKey = :key OR (:key IS NULL AND contactKey IS NOT NULL)")
-    protected abstract suspend fun detachAddresses(key: String?)
+    @Query("UPDATE address SET contactKey = NULL WHERE contactKey = :key")
+    protected abstract suspend fun detachAddresses(key: String)
 
     @Query("UPDATE person SET firstName = :first, lastName = :last, nicknames = :nicknames, notes = :notes WHERE id = :id")
     abstract suspend fun setNames(id: String, first: String?, last: String?, nicknames: String?, notes: String?)
@@ -476,17 +476,17 @@ abstract class PhoneSyncDao {
     @Upsert
     abstract suspend fun insertDate(date: ImportantDate)
 
-    @Query("UPDATE phone SET contactKey = NULL WHERE contactKey = :key OR (:key IS NULL AND contactKey IS NOT NULL)")
-    protected abstract suspend fun detachPhones(key: String?)
+    @Query("UPDATE phone SET contactKey = NULL WHERE contactKey = :key")
+    protected abstract suspend fun detachPhones(key: String)
 
-    @Query("UPDATE email SET contactKey = NULL WHERE contactKey = :key OR (:key IS NULL AND contactKey IS NOT NULL)")
-    protected abstract suspend fun detachEmails(key: String?)
+    @Query("UPDATE email SET contactKey = NULL WHERE contactKey = :key")
+    protected abstract suspend fun detachEmails(key: String)
 
-    @Query("UPDATE important_date SET contactKey = NULL WHERE contactKey = :key OR (:key IS NULL AND contactKey IS NOT NULL)")
-    protected abstract suspend fun detachDates(key: String?)
+    @Query("UPDATE important_date SET contactKey = NULL WHERE contactKey = :key")
+    protected abstract suspend fun detachDates(key: String)
 
-    @Query("UPDATE person SET contactPhoto = NULL WHERE contactPhoto LIKE :key || ':%' OR (:key IS NULL AND contactPhoto IS NOT NULL)")
-    protected abstract suspend fun detachPhotos(key: String?)
+    @Query("UPDATE person SET contactPhoto = NULL WHERE contactPhoto LIKE :key || ':%'")
+    protected abstract suspend fun detachPhotos(key: String)
 
     @Query("SELECT * FROM person WHERE id = :id")
     abstract suspend fun person(id: String): Person?

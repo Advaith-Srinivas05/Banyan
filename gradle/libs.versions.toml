@@ -13,6 +13,7 @@ navigation3 = "1.2.2"
 hiltViewModel = "1.4.0"
 coil = "3.6.3"
 coroutines = "1.11.0"
+serialization = "1.13.0"
 sqlcipher = "4.21.0"
 ktlint = "14.2.0"
 junit = "4.13.2"
@@ -41,6 +42,7 @@ lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewm
 hilt-lifecycle-viewmodel-compose = { module = "androidx.hilt:hilt-lifecycle-viewmodel-compose", version.ref = "hiltViewModel" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 compose-material-icons-core = { module = "androidx.compose.material:material-icons-core" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }

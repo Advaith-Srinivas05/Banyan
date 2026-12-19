@@ -1,6 +1,7 @@
 package io.github.advaithsrinivas05.banyan.ui.nav
 
 import androidx.navigation3.runtime.NavKey
+import io.github.advaithsrinivas05.banyan.data.backup.WasOn
 import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
@@ -24,6 +25,9 @@ import kotlinx.serialization.Serializable
 @Serializable data object OverdueRoute : NavKey
 
 @Serializable data class SettingsPageRoute(val page: SettingsPage) : NavKey
+
+/** Shown after a restore: what came back, and what was [on] in the backup. */
+@Serializable data class RestoredRoute(val people: Int, val groups: Int, val photos: Int, val on: Set<WasOn>) : NavKey
 
 @Serializable data object CalendarsRoute : NavKey
 

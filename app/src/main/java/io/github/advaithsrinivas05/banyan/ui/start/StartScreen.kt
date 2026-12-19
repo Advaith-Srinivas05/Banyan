@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +50,7 @@ import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 
 /** The first thing a new install shows: Home, Tree and Groups as small screens, the name and a way in. */
 @Composable
-fun StartScreen(onBegin: () -> Unit) {
+fun StartScreen(onRestore: () -> Unit = {}, onBegin: () -> Unit) {
     val brand = LocalBrand.current.container
     Column(
         Modifier
@@ -84,6 +85,7 @@ fun StartScreen(onBegin: () -> Unit) {
         )
         Spacer(Modifier.height(28.dp))
         Button(onBegin, Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(52.dp), colors = accentButtonColors()) { Text("Begin") }
+        TextButton(onRestore, Modifier.padding(top = 8.dp)) { Text("Restore a backup") }
     }
 }
 

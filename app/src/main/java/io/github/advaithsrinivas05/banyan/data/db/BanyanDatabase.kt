@@ -45,6 +45,8 @@ abstract class BanyanDatabase : RoomDatabase() {
     abstract fun layoutPositionDao(): LayoutPositionDao
 
     abstract fun phoneSyncDao(): PhoneSyncDao
+
+    abstract fun backupDao(): BackupDao
 }
 
 /** Creates the built-in Family tag when the database is first created. */

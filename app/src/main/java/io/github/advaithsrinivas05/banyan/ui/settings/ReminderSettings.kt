@@ -58,26 +58,24 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-private enum class Dialog { TIME, ALARMS }
-
-private fun notificationsAllowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
+internal fun notificationsAllowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+/** Turns reminders on and off with [set]. [askAlarms] opens Android's page for exact alarms, which [canAlarm] needs. */
+internal class ReminderSwitch(
+    val canAlarm: Boolean,
+    val askAlarms: () -> Unit,
+    val set: (on: Boolean, apply: AppSettings.(Boolean) -> Unit) -> Unit
+)
+
 /**
- * Date and keep-in-touch reminders, when they go out and how they look. Turning either on asks for notifications, then
- * (Android 12 and later) for exact alarms; the switch only turns on once both are allowed.
+ * Turning a reminder on asks for notifications, then (Android 12 and later) for exact alarms; it only turns on once both
+ * are allowed.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReminderSettings(viewModel: SettingsViewModel, message: (String) -> Unit) {
+internal fun rememberReminderSwitch(viewModel: SettingsViewModel, message: (String) -> Unit): ReminderSwitch {
     val context = LocalContext.current
-    val dates by viewModel.dates.collectAsStateWithLifecycle()
-    val keep by viewModel.keepInTouch.collectAsStateWithLifecycle()
-    val offsets by viewModel.offsets.collectAsStateWithLifecycle()
-    val time by viewModel.time.collectAsStateWithLifecycle()
-    val style by viewModel.style.collectAsStateWithLifecycle()
-    val rememberDeceased by viewModel.rememberDeceased.collectAsStateWithLifecycle()
-    var dialog by remember { mutableStateOf<Dialog?>(null) }
+    var explain by remember { mutableStateOf(false) }
     // The switch being turned on while permissions are asked for.
     var pending by remember { mutableStateOf<(AppSettings.() -> Unit)?>(null) }
     var canAlarm by remember { mutableStateOf(Reminders.canSchedule(context)) }
@@ -104,7 +102,7 @@ internal fun ReminderSettings(viewModel: SettingsViewModel, message: (String) ->
                 message("Allow notifications in system settings to get reminders.")
             }
             Reminders.canSchedule(context) -> finish()
-            else -> dialog = Dialog.ALARMS
+            else -> explain = true
         }
     }
     val switch = { on: Boolean, apply: AppSettings.(Boolean) -> Unit ->
@@ -114,21 +112,57 @@ internal fun ReminderSettings(viewModel: SettingsViewModel, message: (String) ->
             pending = { apply(true) }
             when {
                 !notificationsAllowed(context) -> askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                !Reminders.canSchedule(context) -> dialog = Dialog.ALARMS
+                !Reminders.canSchedule(context) -> explain = true
                 else -> finish()
             }
         }
     }
+    if (explain) {
+        val cancel = {
+            pending = null
+            explain = false
+        }
+        AlertDialog(
+            onDismissRequest = cancel,
+            title = { Text("Allow alarms") },
+            text = { Text("Reminders go out at the time you set, which needs the Alarms & reminders permission.") },
+            confirmButton = {
+                TextButton({
+                    explain = false
+                    askAlarms()
+                }) { Text("Open settings") }
+            },
+            dismissButton = { TextButton(cancel) { Text("Cancel") } }
+        )
+    }
+    return ReminderSwitch(canAlarm, askAlarms, switch)
+}
 
-    if ((dates || keep) && !canAlarm) {
+/** Date and keep-in-touch reminders, when they go out and how they look. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReminderSettings(viewModel: SettingsViewModel, message: (String) -> Unit) {
+    val context = LocalContext.current
+    val dates by viewModel.dates.collectAsStateWithLifecycle()
+    val keep by viewModel.keepInTouch.collectAsStateWithLifecycle()
+    val offsets by viewModel.offsets.collectAsStateWithLifecycle()
+    val time by viewModel.time.collectAsStateWithLifecycle()
+    val style by viewModel.style.collectAsStateWithLifecycle()
+    val rememberDeceased by viewModel.rememberDeceased.collectAsStateWithLifecycle()
+    var pickTime by remember { mutableStateOf(false) }
+    val reminders = rememberReminderSwitch(viewModel, message)
+
+    if ((dates || keep) && !reminders.canAlarm) {
         Spacer(Modifier.height(16.dp))
         SettingsGroup(null) {
-            ClickRow("Reminders paused", "Allow alarms and reminders so they can go out", BellOffIcon, warn = true) { askAlarms() }
+            ClickRow("Reminders paused", "Allow alarms and reminders so they can go out", BellOffIcon, warn = true) {
+                reminders.askAlarms()
+            }
         }
     }
     SettingsGroup("Dates") {
         SwitchRow("Birthdays and anniversaries", "Notifications for dates coming up", dates, CalendarIcon) {
-            switch(it) { v -> setDateReminders(v) }
+            reminders.set(it) { v -> setDateReminders(v) }
         }
         if (dates) {
             OffsetChips(offsets) { picked ->
@@ -144,7 +178,9 @@ internal fun ReminderSettings(viewModel: SettingsViewModel, message: (String) ->
         }
     }
     SettingsGroup("Catching up") {
-        SwitchRow("Keep in touch", "When it's time to catch up", keep, ClockIcon) { switch(it) { v -> setKeepInTouchReminders(v) } }
+        SwitchRow("Keep in touch", "When it's time to catch up", keep, ClockIcon) {
+            reminders.set(it) { v -> setKeepInTouchReminders(v) }
+        }
     }
     if (dates || keep) {
         SettingsGroup("All reminders") {
@@ -155,7 +191,7 @@ internal fun ReminderSettings(viewModel: SettingsViewModel, message: (String) ->
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
-            }) { dialog = Dialog.TIME }
+            }) { pickTime = true }
             Column(Modifier.selectableGroup()) {
                 NotifyStyle.entries.forEach { s ->
                     SettingRow(
@@ -168,44 +204,21 @@ internal fun ReminderSettings(viewModel: SettingsViewModel, message: (String) ->
         }
     }
 
-    val close = { dialog = null }
-    when (dialog) {
-        Dialog.ALARMS -> AlertDialog(
-            onDismissRequest = {
-                pending = null
-                close()
-            },
-            title = { Text("Allow alarms") },
-            text = { Text("Reminders go out at the time you set, which needs the Alarms & reminders permission.") },
+    if (pickTime) {
+        val close = { pickTime = false }
+        val state = rememberTimePickerState(time / 60, time % 60, DateFormat.is24HourFormat(context))
+        AlertDialog(
+            onDismissRequest = close,
+            title = { Text("Time") },
+            text = { TimePicker(state) },
             confirmButton = {
                 TextButton({
+                    viewModel.change { setReminderTime(state.hour * 60 + state.minute) }
                     close()
-                    askAlarms()
-                }) { Text("Open settings") }
+                }) { Text("Save") }
             },
-            dismissButton = {
-                TextButton({
-                    pending = null
-                    close()
-                }) { Text("Cancel") }
-            }
+            dismissButton = { TextButton(close) { Text("Cancel") } }
         )
-        Dialog.TIME -> {
-            val state = rememberTimePickerState(time / 60, time % 60, DateFormat.is24HourFormat(context))
-            AlertDialog(
-                onDismissRequest = close,
-                title = { Text("Time") },
-                text = { TimePicker(state) },
-                confirmButton = {
-                    TextButton({
-                        viewModel.change { setReminderTime(state.hour * 60 + state.minute) }
-                        close()
-                    }) { Text("Save") }
-                },
-                dismissButton = { TextButton(close) { Text("Cancel") } }
-            )
-        }
-        null -> Unit
     }
 }
 

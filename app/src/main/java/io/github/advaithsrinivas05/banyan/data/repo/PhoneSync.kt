@@ -179,6 +179,9 @@ constructor(
         }
     }
 
+    /** Runs [block] with no sync under way, for replacing all the data. */
+    suspend fun <T> paused(block: suspend () -> T): T = mutex.withLock { block() }
+
     /** Whether contacts are turned on here and allowed by Android. */
     fun contactsOn() = settings.contacts.value && contacts.allowed()
 
@@ -341,8 +344,9 @@ constructor(
     }
 
     private suspend fun syncContacts() {
-        // Access turned off, here or in Android settings: the last copy stays as plain Banyan data.
-        if (!contactsOn()) return dao.detach(null)
+        // Access turned off, here or in Android settings: the last copy stays, still marked as the contact's, so it is
+        // replaced rather than added to once access is back.
+        if (!contactsOn()) return
         links.upsert(links.all().mapNotNull { sync(it) })
         linkByNumber()
     }

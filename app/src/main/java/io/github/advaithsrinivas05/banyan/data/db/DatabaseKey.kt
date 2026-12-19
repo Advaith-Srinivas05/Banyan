@@ -53,12 +53,13 @@ object DatabaseKey {
             .generateKey()
     }
 
-    private fun wrap(key: ByteArray): ByteArray {
+    /** Encrypts [key] with the Keystore key, so only this app on this phone can read it back with [unwrap]. */
+    fun wrap(key: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, keystoreKey()) }
         return cipher.iv + cipher.doFinal(key)
     }
 
-    private fun unwrap(blob: ByteArray): ByteArray {
+    fun unwrap(blob: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(128, blob, 0, IV_SIZE))
         return cipher.doFinal(blob, IV_SIZE, blob.size - IV_SIZE)

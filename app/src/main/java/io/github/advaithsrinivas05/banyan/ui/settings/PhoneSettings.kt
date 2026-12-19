@@ -101,7 +101,7 @@ constructor(private val settings: AppSettings, private val sync: PhoneSync, logs
     }
 }
 
-private fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
+internal fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
 
 /** What the first read after turning a switch on found, for a snackbar. */
 fun readMessage(r: ReadResult): String {
@@ -116,7 +116,7 @@ fun readMessage(r: ReadResult): String {
 
 /** A switch backed by an Android permission: asks on the way on, and says so when Android has taken it away. */
 @Composable
-private fun PermissionSwitch(title: String, detail: String, icon: ImageVector, permission: String, on: Boolean, setOn: (Boolean) -> Unit) {
+internal fun PermissionSwitch(title: String, detail: String, icon: ImageVector, permission: String, on: Boolean, setOn: (Boolean) -> Unit) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasPermission(context, permission)) }
     LifecycleResumeEffect(Unit) {

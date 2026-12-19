@@ -125,7 +125,9 @@ constructor(
         } else {
             viewModelScope.launch {
                 writes = sync.writesFor(route.id)
-                form = people.details(route.id).first().also { original = it }
+                val d = people.details(route.id).first()
+                // With contacts off nothing keeps a copied row up to date, so an edit makes it Banyan's own.
+                form = (if (sync.contactsOn()) d else d?.unmarked()).also { original = it }
             }
         }
     }
@@ -218,6 +220,14 @@ constructor(
             dates = dates.map { it.copy(personId = id) }
         )
     }
+
+    private fun PersonDetails.unmarked() = copy(
+        person = person.copy(contactPhoto = null),
+        phones = phones.map { it.copy(contactKey = null) },
+        emails = emails.map { it.copy(contactKey = null) },
+        addresses = addresses.map { it.copy(contactKey = null) },
+        dates = dates.map { it.copy(contactKey = null) }
+    )
 
     private fun String?.clean() = this?.trim()?.ifBlank { null }
 }

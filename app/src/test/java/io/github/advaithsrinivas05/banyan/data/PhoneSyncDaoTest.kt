@@ -66,7 +66,7 @@ class PhoneSyncDaoTest {
         assertEquals(emptyList<String>(), second.emails.map { it.address })
         assertEquals(listOf(Triple(birthday.id, 18, false)), second.dates.map { Triple(it.id, it.day, it.reminderEnabled) })
 
-        dao.detach(null)
+        dao.detach("k")
         val third = details()
         assertEquals(listOf(null, null), third.phones.map { it.contactKey })
         assertNull(third.dates.single().contactKey)

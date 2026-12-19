@@ -98,8 +98,6 @@ fun grants(logsAvailable: Boolean): List<Grant> = listOfNotNull(
 @Composable
 internal fun PrivacySettings(viewModel: SettingsViewModel, message: (String) -> Unit) {
     val context = LocalContext.current
-    val activity = LocalActivity.current
-    val lock by viewModel.appLock.collectAsStateWithLifecycle()
     // Bumped on every resume so the rows re-read what Android currently allows.
     var reads by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -108,24 +106,7 @@ internal fun PrivacySettings(viewModel: SettingsViewModel, message: (String) -> 
     }
     val removing = remember { mutableStateListOf<String>() }
     var confirm by remember { mutableStateOf<Grant?>(null) }
-    SettingsGroup("App lock") {
-        SwitchRow(
-            "App lock",
-            if (lock) "Asks again after a minute away. Hidden in recent apps." else "Fingerprint or screen lock",
-            lock,
-            LockIcon
-        ) { on ->
-            when {
-                activity == null -> Unit
-                !AppLock.available(context) -> message("Set a screen lock on your phone first")
-                // Asked both ways, so nobody holding the phone can turn it off unnoticed.
-                else -> AppLock.ask(activity) {
-                    AppLock.unlocked = true
-                    viewModel.setAppLock(on)
-                }
-            }
-        }
-    }
+    SettingsGroup("App lock") { AppLockRow(viewModel, message) }
     SettingsGroup("What Android lets Banyan use") {
         viewModel.grants.forEach { g ->
             val allowed = remember(reads) { g.allowed(context) }
@@ -187,6 +168,30 @@ internal fun PrivacySettings(viewModel: SettingsViewModel, message: (String) -> 
             },
             dismissButton = { TextButton({ confirm = null }) { Text("Cancel") } }
         )
+    }
+}
+
+/** The app lock's switch, which asks for the phone's unlock both ways. */
+@Composable
+internal fun AppLockRow(viewModel: SettingsViewModel, message: (String) -> Unit) {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val lock by viewModel.appLock.collectAsStateWithLifecycle()
+    SwitchRow(
+        "App lock",
+        if (lock) "Asks again after a minute away. Hidden in recent apps." else "Fingerprint or screen lock",
+        lock,
+        LockIcon
+    ) { on ->
+        when {
+            activity == null -> Unit
+            !AppLock.available(context) -> message("Set a screen lock on your phone first")
+            // Asked both ways, so nobody holding the phone can turn it off unnoticed.
+            else -> AppLock.ask(activity) {
+                AppLock.unlocked = true
+                viewModel.setAppLock(on)
+            }
+        }
     }
 }
 
