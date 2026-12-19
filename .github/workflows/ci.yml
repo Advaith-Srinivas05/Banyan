@@ -36,7 +36,6 @@ jobs:
   instrumented:
     name: Instrumented tests (API ${{ matrix.api }})
     if: github.event_name == 'pull_request' && github.base_ref == 'release'
-    needs: check
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -62,3 +61,8 @@ jobs:
           script: |
             ./gradlew connectedFossDebugAndroidTest assembleFossRelease
             sh .github/release-starts.sh
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: instrumented-${{ matrix.api }}
+          path: app/build/reports/androidTests
