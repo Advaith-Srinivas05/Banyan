@@ -4,7 +4,10 @@ set -e
 app=io.github.advaithsrinivas05.banyan
 apk=app/build/outputs/apk/foss/release/app-foss-release-unsigned.apk
 sign=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
-"$sign" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out release.apk "$apk"
+# Any key will do here; the real one is only for releases.
+rm -f test.jks
+keytool -genkeypair -keystore test.jks -storepass android -alias test -keyalg RSA -validity 2 -dname CN=test
+"$sign" sign --ks test.jks --ks-pass pass:android --out release.apk "$apk"
 adb install release.apk
 adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
