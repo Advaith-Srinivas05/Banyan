@@ -1,5 +1,6 @@
 package io.github.advaithsrinivas05.banyan.ui
 
+import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.AppSettings
@@ -26,8 +27,10 @@ import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -54,6 +57,8 @@ class EditPersonViewModelTest {
     private val people = PersonRepository(db.personDao())
     private val settings = AppSettings(ApplicationProvider.getApplicationContext())
 
+    private val open = mutableListOf<EditPersonViewModel>()
+
     private fun viewModel(route: EditPersonRoute = EditPersonRoute()) = EditPersonViewModel(
         route,
         people,
@@ -63,12 +68,14 @@ class EditPersonViewModelTest {
         testSync(db),
         settings,
         testSender(db, settings)
-    )
+    ).also { open += it }
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
+    /** View models left running would still use Main while it is being put back. */
     @After
     fun tearDown() {
+        runBlocking { open.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         Dispatchers.resetMain()
         db.close()
     }

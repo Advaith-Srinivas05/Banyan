@@ -1,5 +1,6 @@
 package io.github.advaithsrinivas05.banyan.ui
 
+import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.AppSettings
@@ -26,9 +27,11 @@ import io.github.advaithsrinivas05.banyan.ui.tree.TreeViewModel
 import io.github.advaithsrinivas05.banyan.ui.tree.treeLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -53,6 +56,8 @@ class TreeViewModelTest {
     private val people = PersonRepository(db.personDao())
     private val links = RelationshipRepository(db)
 
+    private val open = mutableListOf<TreeViewModel>()
+
     private fun treeViewModel() = TreeViewModel(
         people,
         links,
@@ -60,12 +65,14 @@ class TreeViewModelTest {
         db.layoutPositionDao(),
         AppSettings(ApplicationProvider.getApplicationContext()),
         ConnectionSaver(links, db.personDao())
-    )
+    ).also { open += it }
 
     // The view model's own writes run on Main, which a blocked test thread never gets to.
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
+    /** View models left running would still use Main while it is being put back. */
     @After fun close() {
+        runBlocking { open.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         db.close()
         Dispatchers.resetMain()
     }
