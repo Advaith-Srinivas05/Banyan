@@ -910,7 +910,15 @@ private fun MapCanvas(
                         scale(br * 0.9f, br * 0.9f, Offset.Zero)
                     }) { drawPath(House, familyColor, alpha = alpha, style = Stroke(2.6f / br, join = StrokeJoin.Round)) }
                 }
-                if (s >= LABEL_MIN_SCALE) pill(name(treeLabel(p)), Offset(c.x, c.y + r + pillGap), page, pillPad, alpha)
+            }
+            // After every bubble, so a neighbour's badge never covers part of a name.
+            if (s >= LABEL_MIN_SCALE) {
+                for (id in seats) {
+                    val p = state.people[id] ?: continue
+                    val (c, a) = seat(id) ?: continue
+                    if (!view.contains(c) || a <= 0f) continue
+                    pill(name(treeLabel(p)), Offset(c.x, c.y + r + pillGap), page, pillPad, a * if (p.isDeceased) 0.5f else 1f)
+                }
             }
             (linkingFrom ?: drag?.first)?.let(::seat)?.let {
                 drawCircle(accent, r + 9 * unit * 0.6f, it.first, style = Stroke(2.5f * unit))
