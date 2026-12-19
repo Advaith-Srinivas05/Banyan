@@ -248,7 +248,8 @@ class PeopleSearchTest {
 
         val dropped = mutableListOf<String>()
         val actions = PeopleActions({}, {}, {}, {}, {}, {}, onGroup = { dropped += it }, onClearGroups = { dropped += "all" })
-        composeRule.setContent { BanyanTheme { PeopleContent(vm.state.value, actions) } }
+        val state = vm.state.value
+        composeRule.setContent { BanyanTheme { PeopleContent(state, actions) } }
         composeRule.onNode(hasText("Work") and hasContentDescription("Remove")).performClick()
         composeRule.onNodeWithText("Clear").performClick()
         assertEquals(listOf(work.id, "all"), dropped)
