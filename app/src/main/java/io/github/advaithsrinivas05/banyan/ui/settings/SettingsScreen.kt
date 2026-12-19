@@ -348,7 +348,7 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
             warn = drive.trouble != null
         )
         PageRow(SettingsPage.PRIVACY, "App lock ${if (lock) "on" else "off"}, $allowed of ${viewModel.grants.size} allowed", onOpen)
-        IconRow(InfoIcon, "About", "Version ${BuildConfig.VERSION_NAME}")
+        PageRow(SettingsPage.ABOUT, "Version ${BuildConfig.VERSION_NAME}", onOpen)
     }
     if (BuildConfig.DEBUG) {
         Spacer(Modifier.height(12.dp))
@@ -474,6 +474,7 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
                 )
                 SettingsPage.BACKUP -> BackupPage(snackbar, onOpen)
                 SettingsPage.PRIVACY -> PrivacySettings(viewModel, message)
+                SettingsPage.ABOUT -> AboutPage()
                 SettingsPage.DEBUG -> DebugSettings(viewModel, message)
             }
         }
@@ -492,5 +493,6 @@ private val SettingsPage.icon get() = when (this) {
     SettingsPage.PHONE -> ContactIcon
     SettingsPage.BACKUP -> SaveIcon
     SettingsPage.PRIVACY -> ShieldIcon
+    SettingsPage.ABOUT -> InfoIcon
     SettingsPage.DEBUG -> BugIcon
 }

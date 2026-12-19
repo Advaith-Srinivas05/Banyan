@@ -2,8 +2,11 @@ package io.github.advaithsrinivas05.banyan.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import io.github.advaithsrinivas05.banyan.ui.settings.AboutPage
 import io.github.advaithsrinivas05.banyan.ui.settings.PhoneStatus
 import io.github.advaithsrinivas05.banyan.ui.settings.SearchResults
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPage
@@ -44,6 +47,14 @@ class SettingsSearchTest {
         composeRule.setContent { BanyanTheme { Column { SearchResults("amoled", true) { opened = it } } } }
         composeRule.onNodeWithText("Light or dark").performClick()
         assertEquals(SettingsPage.LOOK, opened)
+    }
+
+    @Test
+    fun theLicencesComeWithTheApp() {
+        composeRule.setContent { BanyanTheme { Column { AboutPage() } } }
+        listOf("Advaith", "ZETETIC LLC All rights reserved", "Apache License").forEach {
+            composeRule.onAllNodesWithText(it, substring = true).onFirst().assertExists()
+        }
     }
 
     @Test

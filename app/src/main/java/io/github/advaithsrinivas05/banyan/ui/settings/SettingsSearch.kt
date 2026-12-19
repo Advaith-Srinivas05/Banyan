@@ -7,6 +7,7 @@ enum class SettingsPage(val title: String) {
     PHONE("Contacts and calendars"),
     BACKUP("Backup"),
     PRIVACY("Privacy"),
+    ABOUT("About"),
     DEBUG("Debug")
 }
 
@@ -52,7 +53,9 @@ private val ENTRIES = listOf(
         SettingsPage.PRIVACY,
         "Permissions",
         "android allow access remove contacts calendar call log texts notifications alarms"
-    )
+    ),
+    SettingEntry(SettingsPage.ABOUT, "Source code", "github about version open"),
+    SettingEntry(SettingsPage.ABOUT, "Licences", "licenses open source libraries about version")
 )
 
 /** [word] at the start of any word, ignoring case. */
