@@ -115,7 +115,7 @@ class ShellViewModel @Inject constructor(people: PersonRepository, settings: App
     val contactsOffered = settings.contactsOffered
 }
 
-/** [openRoute] is a screen a notification asked for, opened over Home; [onRouteOpened] clears it. */
+/** [openRoute] is a screen a notification or widget asked for, opened over Home; [onRouteOpened] clears it. */
 @Composable
 fun AppShell(
     openRoute: NavKey? = null,
@@ -187,10 +187,15 @@ private fun StatusBarOver(under: Color) {
 @Composable
 private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     val backStack = rememberNavBackStack(HomeRoute)
+    var pickDate by remember { mutableStateOf(false) }
     LaunchedEffect(openRoute) {
         if (openRoute != null) {
             backStack.selectTab(HomeRoute)
-            backStack.add(openRoute)
+            when (openRoute) {
+                HomeRoute -> Unit
+                PickDateRoute -> pickDate = true
+                else -> backStack.add(openRoute)
+            }
             onRouteOpened()
         }
     }
@@ -264,7 +269,9 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                         onSeeOverdue = { open(OverdueRoute) },
                         onSeeUpcoming = { open(UpcomingRoute) },
                         onMatchDates = { open(DatesToMatchRoute) },
-                        onCalendars = { open(CalendarsRoute) }
+                        onCalendars = { open(CalendarsRoute) },
+                        pickDate = pickDate,
+                        onPickDate = { pickDate = false }
                     )
                 }
             }

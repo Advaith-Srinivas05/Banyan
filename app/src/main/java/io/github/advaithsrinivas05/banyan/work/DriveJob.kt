@@ -48,7 +48,8 @@ class DriveJob : JobService() {
     }
 
     companion object {
-        private const val ID = 1
+        // WorkManager, which the widgets bring in, numbers its jobs up from 0.
+        private const val ID = Int.MAX_VALUE
         private const val DAY = 24 * 60 * 60 * 1000L
 
         /** Sets the daily check to match the settings, leaving one that already does alone. */

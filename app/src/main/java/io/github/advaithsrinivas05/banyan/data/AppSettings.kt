@@ -140,6 +140,16 @@ constructor(@ApplicationContext context: Context) {
         lockFlow.value = on
     }
 
+    private val widgetNamesFlow = MutableStateFlow(prefs.getBoolean(WIDGET_NAMES, false))
+
+    /** Whether home screen widgets say who people are while the app lock is on. Like the lock, it's never in a backup. */
+    val widgetNames: StateFlow<Boolean> = widgetNamesFlow
+
+    fun setWidgetNames(on: Boolean) {
+        prefs.edit { putBoolean(WIDGET_NAMES, on) }
+        widgetNamesFlow.value = on
+    }
+
     private val lines = MutableStateFlow(TreeLines.entries.firstOrNull { it.name == prefs.getString(TREE_LINES, null) } ?: TreeLines.CURVED)
 
     /** How the tree draws the lines from parents to children. */
@@ -349,6 +359,7 @@ constructor(@ApplicationContext context: Context) {
         private const val THEME_COLORS = "theme_colors"
         private const val OLD_PURE_BLACK = "pure_black"
         private const val APP_LOCK = "app_lock"
+        private const val WIDGET_NAMES = "widget_names"
         private const val TREE_LINES = "tree_lines"
         private const val KEEP_IN_TOUCH = "keep_in_touch_reminders"
         private const val GROUPS_MAP = "groups_map"

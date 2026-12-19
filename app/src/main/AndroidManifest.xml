@@ -61,6 +61,49 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Exported because the launcher's widget host sends the updates. -->
+        <receiver
+            android:name=".widget.ComingUpReceiver"
+            android:exported="true"
+            android:label="@string/widget_coming_up">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_coming_up" />
+        </receiver>
+        <receiver
+            android:name=".widget.CalendarReceiver"
+            android:exported="true"
+            android:label="@string/widget_calendar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_calendar" />
+        </receiver>
+        <receiver
+            android:name=".widget.KeepInTouchReceiver"
+            android:exported="true"
+            android:label="@string/widget_keep">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_keep" />
+        </receiver>
+        <receiver
+            android:name=".widget.NewDayReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Lets the system camera app write a new photo into this app's cache without a camera permission. -->
         <provider
             android:name="androidx.core.content.FileProvider"

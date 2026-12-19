@@ -1,5 +1,6 @@
 package io.github.advaithsrinivas05.banyan.ui.theme
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonColors
@@ -456,7 +457,10 @@ fun materialYouAvailable() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /** The palette behind [colors]. */
 @Composable
-fun paletteFor(colors: ThemeColors): BanyanPalette = when (colors) {
+fun paletteFor(colors: ThemeColors): BanyanPalette = paletteFor(colors, LocalContext.current)
+
+/** The palette behind [colors], for drawing outside the app's own screens. */
+fun paletteFor(colors: ThemeColors, context: Context): BanyanPalette = when (colors) {
     ThemeColors.ESPRESSO -> Espresso
     ThemeColors.GRAPHITE -> Graphite
     ThemeColors.SLATE -> Slate
@@ -465,7 +469,6 @@ fun paletteFor(colors: ThemeColors): BanyanPalette = when (colors) {
     ThemeColors.LAVENDER -> Lavender
     ThemeColors.SUNSET -> Sunset
     ThemeColors.MATERIAL_YOU -> if (materialYouAvailable()) {
-        val context = LocalContext.current
         materialYou(dynamicLightColorScheme(context), dynamicDarkColorScheme(context))
     } else {
         Espresso

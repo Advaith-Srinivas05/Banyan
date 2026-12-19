@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute : NavKey
 
+/** Home, asking whose date to add. Only ever asked for from outside, never on the back stack. */
+@Serializable data object PickDateRoute : NavKey
+
 @Serializable data object TreeRoute : NavKey
 
 @Serializable data object GroupsRoute : NavKey

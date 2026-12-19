@@ -48,7 +48,8 @@ data class YearlyDate(
 
 /**
  * A date on the list. [title] says whose and what ("Meera turns 30"), [kind] what sort of date it is. [remembering]
- * marks someone who has passed away. An anniversary both partners have is one entry with both [personIds].
+ * marks someone who has passed away. An anniversary both partners have is one entry with both [personIds]. [names] are
+ * theirs in the same order, and [years] how many it makes, when the year is known.
  */
 data class Upcoming(
     val key: String,
@@ -58,7 +59,9 @@ data class Upcoming(
     val type: DateType,
     val personIds: List<String>,
     val remembering: Boolean,
-    val offsets: Set<Int>
+    val offsets: Set<Int>,
+    val names: List<String> = emptyList(),
+    val years: Int? = null
 )
 
 /** Every date in the next [days] days, soonest first. */
@@ -94,7 +97,9 @@ fun upcoming(dates: List<YearlyDate>, today: LocalDate, days: Long): List<Upcomi
             d.type,
             rows.map { it.first.personId },
             d.deceased || d.type == DateType.DEATH,
-            rows.flatMap { it.first.offsets }.toSet()
+            rows.flatMap { it.first.offsets }.toSet(),
+            rows.map { it.first.name },
+            years
         )
     }
     .sortedBy { it.date }

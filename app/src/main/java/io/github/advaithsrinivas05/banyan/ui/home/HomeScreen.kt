@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -166,6 +167,8 @@ fun HomeScreen(
     onSeeUpcoming: () -> Unit,
     onMatchDates: () -> Unit,
     onCalendars: () -> Unit,
+    pickDate: Boolean = false,
+    onPickDate: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
@@ -174,6 +177,12 @@ fun HomeScreen(
     var picking by remember { mutableStateOf<Picking?>(null) }
     var keeping by remember { mutableStateOf(false) }
     var logging by remember { mutableStateOf<Person?>(null) }
+    LaunchedEffect(pickDate) {
+        if (pickDate) {
+            picking = Picking.DATE
+            onPickDate()
+        }
+    }
     HomeContent(
         state,
         onOpenPerson,
@@ -353,6 +362,8 @@ internal fun whenLabel(date: LocalDate, today: LocalDate): String {
     return when {
         n == 0L -> "today"
         n == 1L -> "tomorrow"
+        n == -1L -> "yesterday"
+        n < 0 -> "${-n} days ago"
         n < 7 -> "on " + date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
         else -> "in $n days"
     }

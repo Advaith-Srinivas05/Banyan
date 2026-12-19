@@ -34,10 +34,13 @@ import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
 import io.github.advaithsrinivas05.banyan.ui.lock.LockScreen
 import io.github.advaithsrinivas05.banyan.ui.nav.AppShell
+import io.github.advaithsrinivas05.banyan.ui.nav.HomeRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.PickDateRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.UpcomingRoute
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
+import io.github.advaithsrinivas05.banyan.widget.Widgets
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -50,7 +53,7 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var calendarSender: CalendarSender
 
-    // Set when a notification opens the app; the shell opens that screen once.
+    // Set when a notification or widget opens the app; the shell opens that screen once.
     private var openRoute by mutableStateOf<NavKey?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +61,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         lifecycleScope.launch { calendarSender.watch() }
+        lifecycleScope.launch { Widgets.watch(applicationContext) }
         if (savedInstanceState == null) openRoute = intent.route()
         setContent {
             val mode by settings.themeMode.collectAsStateWithLifecycle()
@@ -120,6 +124,8 @@ class MainActivity : ComponentActivity() {
     private fun Intent.route(): NavKey? = when (getStringExtra(Reminders.OPEN)) {
         Reminders.OPEN_OVERDUE -> OverdueRoute
         Reminders.OPEN_UPCOMING -> UpcomingRoute
+        Reminders.OPEN_HOME -> HomeRoute
+        Reminders.OPEN_PICK_DATE -> PickDateRoute
         Reminders.OPEN_PERSON -> getStringExtra(Reminders.PERSON)?.let {
             PersonRoute(it, activity = getBooleanExtra(Reminders.ACTIVITY, false), log = getBooleanExtra(Reminders.LOG, false))
         }

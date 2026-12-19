@@ -32,6 +32,7 @@ import io.github.advaithsrinivas05.banyan.domain.toRemind
 import io.github.advaithsrinivas05.banyan.domain.whatsAppUrl
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
+import io.github.advaithsrinivas05.banyan.widget.Widgets
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -54,6 +55,8 @@ object Reminders {
     const val OPEN_OVERDUE = "overdue"
     const val OPEN_UPCOMING = "upcoming"
     const val OPEN_PERSON = "person"
+    const val OPEN_HOME = "home"
+    const val OPEN_PICK_DATE = "pick_date"
     const val PERSON = "person_id"
     const val ACTIVITY = "activity"
     const val LOG = "log"
@@ -224,13 +227,12 @@ object Reminders {
         .setAutoCancel(true)
 
     /** Opens the app; [identifier] keeps each notification's intent distinct, since extras don't. */
-    private fun open(context: Context, identifier: String, extras: Intent.() -> Intent) = activity(
-        context,
-        Intent(context, MainActivity::class.java)
-            .setIdentifier(identifier)
-            .extras()
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-    )
+    private fun open(context: Context, identifier: String, extras: Intent.() -> Intent) =
+        activity(context, intent(context).setIdentifier(identifier).extras())
+
+    /** Opens the app afresh, on whatever [OPEN] says. */
+    fun intent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
     private fun activity(context: Context, intent: Intent) =
         PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -256,6 +258,8 @@ class ReminderReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 Reminders.run(context, deps)
+                // Reminders may have read new calls.
+                Widgets.redraw(context)
             } finally {
                 Reminders.schedule(context, deps.settings())
                 pending.finish()

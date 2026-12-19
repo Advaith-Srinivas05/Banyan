@@ -11,6 +11,9 @@ import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
 import io.github.advaithsrinivas05.banyan.ui.theme.Slate
 import io.github.advaithsrinivas05.banyan.ui.theme.Sunset
 import io.github.advaithsrinivas05.banyan.ui.theme.pureBlack
+import io.github.advaithsrinivas05.banyan.widget.WidgetColors
+import io.github.advaithsrinivas05.banyan.widget.cardColors
+import io.github.advaithsrinivas05.banyan.widget.softColors
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -69,6 +72,22 @@ class ThemeContrastTest {
         check("accent on sunken brand", 4.5) { brand.accent to brand.sunken }
         check("initials on avatar", 3.0) { scheme.onSecondary to scheme.secondary }
         check("highlight on card", 3.0) { scheme.tertiary to scheme.surfaceContainerLow }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun widgets() {
+        fun look(name: String, colors: PaletteMode.() -> WidgetColors) {
+            check("$name text", 4.5) { colors().run { ink to card } }
+            check("$name muted text", 4.5) { colors().run { muted to card } }
+            check("$name muted text on panel", 4.5) { colors().run { muted to panel } }
+            check("$name headings", 4.5) { colors().run { accent to card } }
+            check("$name filled button and today", 4.5) { colors().run { onFill to fill } }
+            check("$name quiet button", 4.5) { colors().run { onSoft to soft } }
+            check("$name initials", 3.0) { colors().run { onAvatar to avatar } }
+        }
+        look("card widget") { cardColors() }
+        look("soft widget") { softColors() }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 }

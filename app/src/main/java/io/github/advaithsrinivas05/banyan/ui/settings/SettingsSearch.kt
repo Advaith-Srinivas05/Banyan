@@ -45,6 +45,7 @@ private val ENTRIES = listOf(
     SettingEntry(SettingsPage.BACKUP, "Export contacts", "vcf vcard"),
     SettingEntry(SettingsPage.BACKUP, "Export a spreadsheet", "csv excel people"),
     SettingEntry(SettingsPage.PRIVACY, "App lock", "fingerprint pin password face security screen"),
+    SettingEntry(SettingsPage.PRIVACY, "Show names on widgets", "home screen app lock hide private"),
     SettingEntry(
         SettingsPage.PRIVACY,
         "Permissions",

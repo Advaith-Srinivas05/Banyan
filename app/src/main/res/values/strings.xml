@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Banyan</string>
+    <string name="widget_calendar">Calendar</string>
+    <string name="widget_calendar_about">The month, with everyone’s dates on their days</string>
+    <string name="widget_coming_up">Coming up</string>
+    <string name="widget_coming_up_about">The next birthdays and other dates</string>
+    <string name="widget_keep">Keep in touch</string>
+    <string name="widget_keep_about">Who is due a call, with buttons to call them or log it</string>
 </resources>

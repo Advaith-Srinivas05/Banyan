@@ -129,10 +129,13 @@ constructor(
     }
 
     val appLock = settings.appLock
+    val widgetNames = settings.widgetNames
     val lastBackup = settings.lastBackup
     val drive = settings.drive
 
     fun setAppLock(on: Boolean) = settings.setAppLock(on)
+
+    fun setWidgetNames(on: Boolean) = settings.setWidgetNames(on)
 
     /** False in the play build, which can't read calls or texts. */
     val logsAvailable get() = logs.available

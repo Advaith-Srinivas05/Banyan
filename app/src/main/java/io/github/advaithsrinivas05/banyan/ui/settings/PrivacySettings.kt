@@ -109,7 +109,19 @@ internal fun PrivacySettings(viewModel: SettingsViewModel, message: (String) -> 
     }
     val removing = remember { mutableStateListOf<String>() }
     var confirm by remember { mutableStateOf<Grant?>(null) }
-    SettingsGroup("App lock") { AppLockRow(viewModel, message) }
+    val lock by viewModel.appLock.collectAsStateWithLifecycle()
+    SettingsGroup("App lock") {
+        AppLockRow(viewModel, message)
+        if (lock) {
+            val names by viewModel.widgetNames.collectAsStateWithLifecycle()
+            SwitchRow(
+                "Show names on widgets",
+                if (names) "Anyone can see them on your home screen" else "Only dates and how many are due a call",
+                names,
+                onChange = viewModel::setWidgetNames
+            )
+        }
+    }
     SettingsGroup("What Android lets Banyan use") {
         viewModel.grants.forEach { g ->
             val allowed = remember(reads) { g.allowed(context) }

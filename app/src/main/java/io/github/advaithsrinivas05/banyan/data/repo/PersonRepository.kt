@@ -5,6 +5,7 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonDao
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Phone
 import javax.inject.Inject
+import kotlinx.coroutines.flow.map
 
 class PersonRepository
 @Inject
@@ -19,6 +20,9 @@ constructor(private val dao: PersonDao) {
     fun personTags() = dao.observePersonTags()
 
     fun dates() = dao.observeDates()
+
+    /** Each person's main number. */
+    fun numbers() = dao.observePhones().map { all -> all.groupBy({ it.personId }, { it.number }).mapValues { it.value.first() } }
 
     fun details(id: String) = dao.observeDetails(id)
 
