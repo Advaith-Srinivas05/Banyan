@@ -336,10 +336,13 @@ private fun SexField(form: PersonDetails, viewModel: EditPersonViewModel, modifi
 @Composable
 private fun PassedAwayCard(checked: Boolean, onChange: (Boolean) -> Unit) {
     FieldCard(rememberVectorPainter(Icons.Default.FavoriteBorder)) {
-        Row(Modifier.padding(top = 6.dp, bottom = 2.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(top = 8.dp, bottom = 8.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text("Passed away", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             val c = LocalContrast.current
-            Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = c.accentFill, checkedThumbColor = c.onAccentFill))
+            Switch(checked, null, colors = SwitchDefaults.colors(checkedTrackColor = c.accentFill, checkedThumbColor = c.onAccentFill))
         }
     }
 }
@@ -792,7 +795,8 @@ private fun PhotoField(form: PersonDetails, viewModel: EditPersonViewModel) {
     val hasPhoto = viewModel.newPhoto != null || (form.person.photoPath != null && !viewModel.photoRemoved)
 
     Box {
-        Box(Modifier.clip(CircleShape).clickable(onClickLabel = "Change photo") { menu = true }) {
+        // The camera button does the same and has a name, so a screen reader needs only that one.
+        Box(Modifier.clip(CircleShape).clearAndSetSemantics {}.clickable { menu = true }) {
             val pending = viewModel.newPhoto
             when {
                 pending != null -> Image(pending.asImageBitmap(), null, Modifier.size(96.dp))

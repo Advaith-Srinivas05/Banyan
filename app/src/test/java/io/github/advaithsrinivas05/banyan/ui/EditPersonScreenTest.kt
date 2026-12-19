@@ -1,6 +1,8 @@
 package io.github.advaithsrinivas05.banyan.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -93,5 +95,13 @@ class EditPersonScreenTest {
         composeRule.onNodeWithText("Save").performClick()
         composeRule.waitUntil(5_000) { savedId != null }
         assertEquals(vm.form!!.person.id, savedId)
+    }
+
+    @Test
+    fun theDeceasedSwitchIsNamedAndWorksFromItsRow() {
+        val vm = newPersonForm()
+        composeRule.setContent { BanyanTheme { EditPersonScreen(vm, onBack = {}, onSaved = {}) } }
+        composeRule.onNodeWithText("Passed away").performScrollTo().assertIsOff().performClick().assertIsOn()
+        assertEquals(true, vm.form!!.person.isDeceased)
     }
 }
