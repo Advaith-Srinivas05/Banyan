@@ -11,6 +11,7 @@ import io.github.advaithsrinivas05.banyan.data.db.openDatabase
 import io.github.advaithsrinivas05.banyan.data.db.replaceAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,9 +20,16 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class EncryptedDatabaseTest {
+    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    // Other tests expect a new install.
+    @After
+    fun deleteDatabase() {
+        context.deleteDatabase("banyan.db")
+    }
+
     @Test
     fun databaseFileIsEncryptedAndReopens() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         context.deleteDatabase("banyan.db")
         openDatabase(context).apply { tagDao().observeAll().first() }.close()
 
@@ -35,7 +43,6 @@ class EncryptedDatabaseTest {
 
     @Test
     fun replacingEverythingWorksOrChangesNothing() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         context.deleteDatabase("banyan.db")
         val db = openDatabase(context)
         val good = Tables(
