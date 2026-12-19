@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -188,5 +189,21 @@ class TreeViewModelTest {
         assertTrue(first != second)
         assertEquals(setOf(x.id), placed.positions.keys)
         assertTrue(placed.drawer.isEmpty())
+    }
+
+    @Test
+    fun theLastOfManyQuickMovesIsTheOneSaved() = runBlocking {
+        add(Person(firstName = "Arjun", isMe = true))
+        val x = add(Person(firstName = "Xavier"), family = true)
+        val vm = treeViewModel()
+        withTimeout(5_000) { vm.state.filterNotNull().first() }
+        repeat(20) { i ->
+            vm.place(x.id, 5f + i, 2f)
+            val last = vm.place(x.id, 9f + i, 3f)
+            // Well under the time an unfinished move is kept, so an older one can't hide behind it.
+            withTimeout(2_000) { vm.state.filterNotNull().first { it.positions[x.id] == last } }
+            val rows = db.layoutPositionDao().observe("island").map { r -> r.map { it.x to it.y } }
+            withTimeout(2_000) { rows.first { it == listOf(last) } }
+        }
     }
 }

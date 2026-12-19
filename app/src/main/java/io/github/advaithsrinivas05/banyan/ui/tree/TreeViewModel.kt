@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A bubble: [color] is the person's first tag colour (ARGB), or null for the theme default. */
@@ -286,15 +288,21 @@ constructor(
     /** Makes [id] visible if they're in the family: back to the whole family, nothing folded. */
     fun reveal() = view.update { TreeView(if (it.mode == TreeMode.OLDEST) TreeMode.OLDEST else TreeMode.ME) }
 
-    /** Shows [edit] at once, saves it, and drops it from [pending] once the database reads back the same. */
+    /** Writes spots one at a time in the order they were made, so the last move is the one that stays. */
+    private val writing = Mutex()
+
+    /**
+     * Shows [edit] at once, saves it, and drops it from [pending] once the database reads back the same. The ones before
+     * it go too: they were written first, and one left behind would show an old spot over the new one.
+     */
     private fun save(edit: SpotEdit, write: suspend () -> Unit) {
         pending.update { it + edit }
         viewModelScope.launch {
             try {
-                write()
+                writing.withLock { write() }
                 withTimeoutOrNull(5_000) { saved.first { edit.isIn(it) } }
             } finally {
-                pending.update { it - edit }
+                pending.update { it.drop(it.indexOf(edit) + 1) }
             }
         }
     }
@@ -340,7 +348,9 @@ constructor(
         val from = s?.smallTrees?.get(a.id)
         val to = s?.smallTrees?.get(b)
         val error = connections.link(a, b, choice, sex, also)
-        if (error == null && from != null && to != null && from !== to && to.at != null) positionDao.delete(SMALL_TREES, from.members)
+        if (error == null && from != null && to != null && from !== to && to.at != null) {
+            writing.withLock { positionDao.delete(SMALL_TREES, from.members) }
+        }
         return error
     }
 }
