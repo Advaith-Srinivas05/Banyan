@@ -29,6 +29,7 @@ import androidx.navigation3.runtime.NavKey
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
+import io.github.advaithsrinivas05.banyan.data.repo.CalendarSender
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
 import io.github.advaithsrinivas05.banyan.ui.lock.LockScreen
@@ -47,6 +48,8 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var phoneSync: PhoneSync
 
+    @Inject lateinit var calendarSender: CalendarSender
+
     // Set when a notification opens the app; the shell opens that screen once.
     private var openRoute by mutableStateOf<NavKey?>(null)
 
@@ -54,6 +57,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch { calendarSender.watch() }
         if (savedInstanceState == null) openRoute = intent.route()
         setContent {
             val mode by settings.themeMode.collectAsStateWithLifecycle()
@@ -96,7 +100,10 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppLock.returned(SystemClock.elapsedRealtime())
-        lifecycleScope.launch { phoneSync.run() }
+        lifecycleScope.launch {
+            phoneSync.run()
+            calendarSender.run()
+        }
     }
 
     override fun onStop() {

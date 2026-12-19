@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -167,11 +169,7 @@ internal fun SourcesCard(
                     account in open,
                     { flip(account) }
                 ) {
-                    Text(
-                        account.take(1).uppercase(),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                    AccountLetter(account)
                 }
                 AnimatedVisibility(account in open) { AccountCalendars(cals, chosen, onToggle) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -210,7 +208,7 @@ private fun AccountCalendars(cals: List<Pair<PhoneCalendar, Int>>, chosen: Set<S
 }
 
 @Composable
-private fun AccountRow(title: String, detail: String, open: Boolean, onClick: () -> Unit, badge: @Composable () -> Unit) = ListItem(
+internal fun AccountRow(title: String, detail: String, open: Boolean, onClick: () -> Unit, badge: @Composable () -> Unit) = ListItem(
     headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     supportingContent = { Text(detail) },
     leadingContent = {
@@ -229,23 +227,38 @@ private fun AccountRow(title: String, detail: String, open: Boolean, onClick: ()
 )
 
 @Composable
-private fun SourceRow(
+internal fun AccountLetter(account: String) = Text(
+    account.take(1).uppercase(),
+    style = MaterialTheme.typography.titleSmall,
+    color = MaterialTheme.colorScheme.onSecondaryContainer
+)
+
+/** A ticked row, or with [radio] one of a set. [below] puts [detail] under the title rather than beside it. */
+@Composable
+internal fun SourceRow(
     title: String,
     detail: String,
     on: Boolean,
     enabled: Boolean = true,
     below: Boolean = false,
+    radio: Boolean = false,
     onChange: (Boolean) -> Unit
 ) = Row(
     Modifier
         .fillMaxWidth()
-        .toggleable(on, enabled, Role.Checkbox, onValueChange = onChange)
+        .then(
+            if (radio) {
+                Modifier.selectable(on, enabled = enabled, role = Role.RadioButton) { onChange(true) }
+            } else {
+                Modifier.toggleable(on, enabled, Role.Checkbox, onValueChange = onChange)
+            }
+        )
         .heightIn(min = 48.dp)
         .padding(start = 24.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
     Arrangement.spacedBy(22.dp),
     Alignment.CenterVertically
 ) {
-    Checkbox(on, null, enabled = enabled)
+    if (radio) RadioButton(on, null, enabled = enabled) else Checkbox(on, null, enabled = enabled)
     val note = @Composable { Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     Column(Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)

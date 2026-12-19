@@ -4,10 +4,11 @@
     <!-- Asked for only when reminders are turned on in Settings. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- Each is asked for only when its switch is turned on. Contacts are written only for people synced with Contacts; calendars are never written. -->
+    <!-- Each is asked for only when its switch is turned on. Contacts are written only for people synced with Contacts, and calendars only with Banyan's own events. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Removed in the play build (see src/play). -->
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.READ_SMS" />

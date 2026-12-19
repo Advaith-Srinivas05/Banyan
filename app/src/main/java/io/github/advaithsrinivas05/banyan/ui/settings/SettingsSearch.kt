@@ -32,6 +32,7 @@ private val ENTRIES = listOf(
     SettingEntry(SettingsPage.PHONE, "Phone contacts", "sync link"),
     SettingEntry(SettingsPage.PHONE, "Account for new people", "contacts google save"),
     SettingEntry(SettingsPage.PHONE, "Read dates from calendars", "sync google birthdays anniversaries"),
+    SettingEntry(SettingsPage.PHONE, "Add dates to a calendar", "google send export birthdays anniversaries sync"),
     SettingEntry(SettingsPage.PHONE, "Dates to match", "calendars birthdays review"),
     SettingEntry(SettingsPage.PHONE, "Read call log", "calls activity", logs = true),
     SettingEntry(SettingsPage.PHONE, "Read texts", "sms messages activity", logs = true),

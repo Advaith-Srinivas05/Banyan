@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.domain.DEFAULT_OFFSETS
+import io.github.advaithsrinivas05.banyan.domain.SendKind
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -73,6 +74,22 @@ data class DriveSettings(
         return if (last == null) now - since >= DAY else now - last >= days * DAY - DAY / 2
     }
 }
+
+/** An event Banyan added: where it is, and the text it was last written with. */
+@Serializable
+data class SentEvent(val calendar: Long, val event: Long, val text: String)
+
+/**
+ * Adding dates to the phone's calendars. [calendar] is the usual one, as a [io.github.advaithsrinivas05.banyan.data.system.PhoneCalendar.key]. [sent] is
+ * what is there now, by the key of the dates behind it.
+ */
+@Serializable
+data class CalendarSending(
+    val on: Boolean = false,
+    val calendar: String? = null,
+    val kinds: Set<SendKind> = setOf(SendKind.BIRTHDAYS, SendKind.ANNIVERSARIES),
+    val sent: Map<String, SentEvent> = emptyMap()
+)
 
 /** Small app preferences that live outside the database. */
 @Singleton
@@ -301,6 +318,18 @@ constructor(@ApplicationContext context: Context) {
         backupFlow.value = at
     }
 
+    private val sendingFlow = MutableStateFlow(
+        prefs.getString(SENDING, null)?.let { runCatching { Json.decodeFromString(CalendarSending.serializer(), it) }.getOrNull() }
+            ?: CalendarSending()
+    )
+
+    val sending: StateFlow<CalendarSending> = sendingFlow
+
+    fun setSending(change: (CalendarSending) -> CalendarSending) {
+        val new = sendingFlow.updateAndGet(change)
+        prefs.edit { putString(SENDING, Json.encodeToString(CalendarSending.serializer(), new)) }
+    }
+
     private val driveFlow = MutableStateFlow(
         prefs.getString(DRIVE, null)?.let { runCatching { Json.decodeFromString(DriveSettings.serializer(), it) }.getOrNull() }
             ?: DriveSettings()
@@ -339,5 +368,6 @@ constructor(@ApplicationContext context: Context) {
         private const val CONTACTS_OFFERED = "contacts_offered"
         private const val LAST_BACKUP = "last_backup"
         private const val DRIVE = "drive"
+        private const val SENDING = "calendar_sending"
     }
 }

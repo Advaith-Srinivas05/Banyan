@@ -23,11 +23,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -87,9 +89,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,11 +108,14 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Phone
 import io.github.advaithsrinivas05.banyan.data.db.SocialHandle
 import io.github.advaithsrinivas05.banyan.data.db.Tag
+import io.github.advaithsrinivas05.banyan.data.system.PhoneCalendar
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.SexPicker
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.person.open
+import io.github.advaithsrinivas05.banyan.ui.phone.AddToCalendarIcon
+import io.github.advaithsrinivas05.banyan.ui.phone.CalendarSheet
 import io.github.advaithsrinivas05.banyan.ui.photo.CropDialog
 import io.github.advaithsrinivas05.banyan.ui.settings.LockIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.PickOption
@@ -227,7 +236,9 @@ fun EditPersonScreen(viewModel: EditPersonViewModel, onBack: () -> Unit, onSaved
                             SexField(form, viewModel)
                         }
                         NameCard(form, viewModel)
-                        DatesCard(form, viewModel::update, viewModel.dateError, locked = !viewModel.writes)
+                        DatesCard(form, viewModel::update, viewModel.dateError, locked = !viewModel.writes) { d, what ->
+                            CalendarChip(viewModel, d, what)
+                        }
                         if (!form.person.isMe) {
                             PassedAwayCard(form.person.isDeceased) { v ->
                                 viewModel.updatePerson { it.copy(isDeceased = v) }
@@ -384,8 +395,9 @@ private fun TagPicker(
 
 /** A row copied from a linked phone contact: shown, but changed only in Contacts. */
 @Composable
-private fun LockedField(label: String, value: String) = FieldFrame(
+private fun LockedField(label: String, value: String, side: (@Composable () -> Unit)? = null) = FieldFrame(
     label = { FieldLabel(label) },
+    side = side,
     trailing = {
         Icon(LockIcon, "From the phone contact", Modifier.padding(12.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -631,16 +643,73 @@ private val dateTypeNames = mapOf(
     DateType.DEATH to "Passed away"
 )
 
+/** Where [d] is added, for the form; nothing while dates aren't added to calendars. [what] names it in the sheet. */
+@Composable
+private fun CalendarChip(viewModel: EditPersonViewModel, d: ImportantDate, what: String) {
+    val calendars = viewModel.calendars ?: return
+    val picked = viewModel.calendarOf(d)
+    var picking by remember { mutableStateOf(false) }
+    CalendarChip(calendars.firstOrNull { it.key == picked }) { picking = true }
+    if (picking) {
+        CalendarSheet(what, calendars, picked, viewModel.usualCalendar, { picking = false }) { viewModel.setCalendar(d, it) }
+    }
+}
+
+/** [calendar]'s colour and name, or an icon to add one. */
+@Composable
+internal fun CalendarChip(calendar: PhoneCalendar?, onClick: () -> Unit) {
+    if (calendar == null) {
+        IconButton(onClick) {
+            Icon(AddToCalendarIcon, "Add to a calendar", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    Surface(
+        onClick,
+        Modifier.widthIn(max = 128.dp).semantics { contentDescription = "In the ${calendar.name} calendar" },
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Row(
+            Modifier.heightIn(min = 32.dp).padding(horizontal = 12.dp).clearAndSetSemantics {},
+            Arrangement.spacedBy(6.dp),
+            Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(10.dp).background(Color(calendar.color).copy(alpha = 1f), CircleShape))
+            Text(calendar.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
 /** Dates show as one line each; tapping opens the wheel picker. On first run only the birthday shows. */
 @Composable
-private fun DatesCard(form: PersonDetails, update: Update, error: Boolean, birthdayOnly: Boolean = false, locked: Boolean = true) {
+private fun DatesCard(
+    form: PersonDetails,
+    update: Update,
+    error: Boolean,
+    birthdayOnly: Boolean = false,
+    locked: Boolean = true,
+    calendar: @Composable (ImportantDate, String) -> Unit = { _, _ -> }
+) {
     var picking by remember { mutableStateOf<ImportantDate?>(null) }
     val locale = LocalConfiguration.current.locales[0]
     FieldCard(rememberVectorPainter(Icons.Default.DateRange)) {
         form.dates.forEach { d ->
             key(d.id) {
+                val side = @Composable {
+                    if (d.day != 0) {
+                        calendar(
+                            d,
+                            when (d.type) {
+                                DateType.BIRTHDAY -> "birthday"
+                                DateType.ANNIVERSARY -> "anniversary"
+                                else -> "date"
+                            }
+                        )
+                    }
+                }
                 if (d.contactKey != null && locked) {
-                    LockedField(dateTypeNames[d.type] ?: d.label ?: "Other", formatDate(d.day, d.month, d.year, locale))
+                    LockedField(dateTypeNames[d.type] ?: d.label ?: "Other", formatDate(d.day, d.month, d.year, locale), side)
                 } else {
                     FieldFrame(
                         label = {
@@ -655,6 +724,7 @@ private fun DatesCard(form: PersonDetails, update: Update, error: Boolean, birth
                             }
                         },
                         error = if (error && d.day == 0) "Pick a date" else null,
+                        side = side,
                         trailing = if (birthdayOnly) {
                             null
                         } else {

@@ -31,10 +31,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.repo.CalendarSender
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.ReadResult
 import io.github.advaithsrinivas05.banyan.data.system.ContactAccount
 import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
+import io.github.advaithsrinivas05.banyan.ui.phone.AddToCalendarIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,8 +47,12 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class PhoneSettingsViewModel
 @Inject
-constructor(private val settings: AppSettings, private val sync: PhoneSync, logs: PhoneLogReader) :
-    ViewModel() {
+constructor(
+    private val settings: AppSettings,
+    private val sync: PhoneSync,
+    private val sender: CalendarSender,
+    logs: PhoneLogReader
+) : ViewModel() {
     /** False in the play build, which can't read calls or texts. */
     val logsAvailable = logs.available
     val contacts = settings.contacts
@@ -64,11 +70,20 @@ constructor(private val settings: AppSettings, private val sync: PhoneSync, logs
     /** The chosen calendars' names; null until read. */
     val calendarNames = MutableStateFlow<String?>(null)
 
+    /** Where dates are added: the calendar's name, or what is missing; null while that's off. */
+    val addsTo = MutableStateFlow<String?>(null)
+
     /** Reads what the rows describe; called when the page shows, since access can change in Android settings. */
     fun refresh() {
         viewModelScope.launch {
             accounts.value = sync.contactAccounts()
             readOnly.value = sync.readOnlyAccounts()
+            val sending = settings.sending.value
+            addsTo.value = when {
+                !sending.on -> null
+                !sender.allowed() -> "Not allowed"
+                else -> sender.calendars().firstOrNull { it.key == sending.calendar }?.name ?: "Pick a calendar"
+            }
             val chosen = settings.dateSources.value
             val names = if (sync.calendarsAllowed()) {
                 sync.calendars().filter { (c, _) -> "cal:${c.id}" in chosen }.map { it.first.name }
@@ -143,6 +158,7 @@ internal fun PermissionSwitch(title: String, detail: String, icon: ImageVector, 
 internal fun PhoneSettings(
     onCalendars: () -> Unit,
     onDatesToMatch: () -> Unit,
+    onAddDates: () -> Unit,
     onRead: (ReadResult) -> Unit,
     viewModel: PhoneSettingsViewModel = hiltViewModel()
 ) {
@@ -153,6 +169,7 @@ internal fun PhoneSettings(
     val toMatch by viewModel.toMatch.collectAsStateWithLifecycle()
     val imported by viewModel.imported.collectAsStateWithLifecycle()
     val calendarNames by viewModel.calendarNames.collectAsStateWithLifecycle()
+    val addsTo by viewModel.addsTo.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val readOnly by viewModel.readOnly.collectAsStateWithLifecycle()
@@ -191,6 +208,7 @@ internal fun PhoneSettings(
                 onClick = onDatesToMatch
             )
         }
+        ClickRow("Add dates to", addsTo ?: "Off", AddToCalendarIcon, onClick = onAddDates)
     }
     if (viewModel.logsAvailable || imported > 0) {
         SettingsGroup("Calls and texts") {

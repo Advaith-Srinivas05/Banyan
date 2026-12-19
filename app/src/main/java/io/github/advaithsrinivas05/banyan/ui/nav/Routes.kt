@@ -31,6 +31,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object CalendarsRoute : NavKey
 
+@Serializable data object AddDatesRoute : NavKey
+
 @Serializable data object DatesToMatchRoute : NavKey
 
 @Serializable data object UpcomingRoute : NavKey

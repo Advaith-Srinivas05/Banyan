@@ -61,11 +61,14 @@ fun grants(logsAvailable: Boolean): List<Grant> = listOfNotNull(
     ) { setContacts(false) },
     Grant(
         "Calendar",
-        "Birthdays from your calendars",
+        "Dates from and to your calendars",
         CalendarIcon,
-        listOf(Manifest.permission.READ_CALENDAR),
+        listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
         "Calendar dates stop syncing now."
-    ) { setDateSources(emptySet()) },
+    ) {
+        setDateSources(emptySet())
+        setSending { it.copy(on = false) }
+    },
     Grant(
         "Call log",
         "Calls in Activity",

@@ -69,6 +69,7 @@ import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonViewModel
+import io.github.advaithsrinivas05.banyan.ui.phone.AddDatesScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.CalendarsScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.DatesToMatchScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.PermissionsScreen
@@ -340,6 +341,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
             entry<SettingsPageRoute> { SettingsPageScreen(it.page, onBack = back, onOpen = open) }
             entry<RestoredRoute> { RestoredScreen(it, onBack = back, onDone = { backStack.selectTab(HomeRoute) }, onOpen = open) }
             entry<CalendarsRoute> { CalendarsScreen(onBack = back) }
+            entry<AddDatesRoute> { AddDatesScreen(onBack = back) }
             entry<DatesToMatchRoute> { DatesToMatchScreen(onBack = back) }
             entry<PersonRoute> { key ->
                 PersonScreen(

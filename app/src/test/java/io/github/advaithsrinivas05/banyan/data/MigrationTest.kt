@@ -145,4 +145,23 @@ class MigrationTest {
             db.close()
         }
     }
+
+    @Test
+    fun elevenToTwelveKeepsDatesWithTheUsualCalendar() = runBlocking {
+        create(
+            11,
+            "v11.db",
+            listOf(
+                "INSERT INTO person (id, isMe, isDeceased, createdAt, updatedAt, starred) VALUES ('a', 0, 0, 0, 0, 0)",
+                "INSERT INTO important_date (id, personId, type, day, month, year) VALUES ('d', 'a', 'BIRTHDAY', 14, 3, 1994)"
+            )
+        )
+        val db = Room.databaseBuilder(context, BanyanDatabase::class.java, "v11.db").build()
+        try {
+            val date = db.personDao().observeDetails("a").first()!!.dates.single()
+            assertEquals(1994 to null, date.year to date.calendar)
+        } finally {
+            db.close()
+        }
+    }
 }

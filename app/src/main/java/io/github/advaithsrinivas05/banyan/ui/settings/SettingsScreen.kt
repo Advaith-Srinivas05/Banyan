@@ -81,6 +81,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.PeopleSearchField
 import io.github.advaithsrinivas05.banyan.ui.common.TabBanner
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.nav.AddDatesRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
@@ -458,6 +459,7 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
                 SettingsPage.PHONE -> PhoneSettings(
                     onCalendars = { onOpen(CalendarsRoute) },
                     onDatesToMatch = { onOpen(DatesToMatchRoute) },
+                    onAddDates = { onOpen(AddDatesRoute) },
                     onRead = { r ->
                         scope.launch {
                             val see = if (r.people > 0) "See" else null

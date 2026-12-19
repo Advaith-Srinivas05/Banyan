@@ -39,7 +39,7 @@ data class Backup(
 )
 
 /** Something that was on when a backup was made, and stays on after a restore only where Android allows it. */
-enum class WasOn { DATE_REMINDERS, KEEP_IN_TOUCH, CONTACTS, CALL_LOG, TEXTS, CALENDARS, APP_LOCK, DRIVE }
+enum class WasOn { DATE_REMINDERS, KEEP_IN_TOUCH, CONTACTS, CALL_LOG, TEXTS, CALENDARS, APP_LOCK, DRIVE, ADD_DATES }
 
 /** The settings that go from phone to phone. [dateSources] names this phone's calendars, so only the undo copy has it. */
 @Serializable
@@ -90,6 +90,7 @@ internal fun AppSettings.nowOn() = buildSet {
     if (dateSources.value.isNotEmpty()) add(WasOn.CALENDARS)
     if (appLock.value) add(WasOn.APP_LOCK)
     if (drive.value.account != null) add(WasOn.DRIVE)
+    if (sending.value.on) add(WasOn.ADD_DATES)
 }
 
 /**

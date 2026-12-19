@@ -3,6 +3,7 @@ package io.github.advaithsrinivas05.banyan.ui.edit
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -80,20 +81,26 @@ internal fun FieldLabel(text: String, error: Boolean = false) {
     )
 }
 
-/** Label, value and an underline that turns accent while focused; [trailing] sits beside it. */
+/** Label, value and an underline that turns accent while focused; [trailing] sits beside it and [side] over the line. */
 @Composable
 internal fun FieldFrame(
     label: @Composable () -> Unit,
     focused: Boolean = false,
     error: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    side: (@Composable () -> Unit)? = null,
     value: @Composable () -> Unit
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 4.dp)) {
-            label()
-            Spacer(Modifier.height(4.dp))
-            value()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    label()
+                    Spacer(Modifier.height(4.dp))
+                    value()
+                }
+                side?.invoke()
+            }
             Spacer(Modifier.height(8.dp))
             val colors = MaterialTheme.colorScheme
             HorizontalDivider(

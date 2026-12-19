@@ -14,7 +14,21 @@ import java.time.ZoneOffset
 import javax.inject.Inject
 
 /** A calendar on the phone, e.g. a Google account's calendar that the Calendar app keeps in sync. */
-data class PhoneCalendar(val id: Long, val name: String, val account: String)
+data class PhoneCalendar(
+    val id: Long,
+    val name: String,
+    val account: String,
+    val key: String = "$account/$name",
+    val color: Int = 0,
+    val canAdd: Boolean = true
+)
+
+/** Ends the notes of every event Banyan adds, to tell them from the person's own. */
+const val ADDED_BY = "Added by Banyan."
+
+/** Yearly events still there that Banyan didn't add, since reading its own back would offer them as new dates. */
+private const val YEARLY = "${Events.DELETED} = 0 AND ${Events.RRULE} LIKE '%FREQ=YEARLY%' AND " +
+    "(${Events.DESCRIPTION} IS NULL OR ${Events.DESCRIPTION} NOT LIKE '%$ADDED_BY%')"
 
 /** Reads the phone's calendar store. Read-only, no sign-in or internet. Returns nothing without the permission. */
 class CalendarReader
@@ -24,17 +38,42 @@ constructor(@ApplicationContext private val context: Context) {
 
     fun calendars(): List<PhoneCalendar> {
         if (!allowed()) return emptyList()
-        val columns = arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME)
+        val columns = arrayOf(
+            Calendars._ID,
+            Calendars.CALENDAR_DISPLAY_NAME,
+            Calendars.ACCOUNT_NAME,
+            Calendars.ACCOUNT_TYPE,
+            Calendars.OWNER_ACCOUNT,
+            Calendars.CALENDAR_COLOR,
+            Calendars.CALENDAR_ACCESS_LEVEL
+        )
         return context.contentResolver.query(Calendars.CONTENT_URI, columns, null, null, Calendars.ACCOUNT_NAME)?.use { c ->
-            buildList { while (c.moveToNext()) add(PhoneCalendar(c.getLong(0), c.getString(1).orEmpty(), c.getString(2).orEmpty())) }
+            buildList {
+                while (c.moveToNext()) {
+                    val name = c.getString(1).orEmpty()
+                    val account = c.getString(2).orEmpty()
+                    // Row ids differ between phones. Google's owner is one calendar's own address, which outlives a rename;
+                    // other accounts repeat theirs on every calendar.
+                    val own = c.getString(4).takeIf { c.getString(3) == "com.google" } ?: name
+                    add(
+                        PhoneCalendar(
+                            c.getLong(0),
+                            name,
+                            account,
+                            "$account/$own",
+                            c.getInt(5),
+                            c.getInt(6) >= Calendars.CAL_ACCESS_CONTRIBUTOR
+                        )
+                    )
+                }
+            }
         }.orEmpty()
     }
 
     /** How many yearly events each calendar holds, to help pick the ones worth syncing. */
     fun yearlyCounts(): Map<Long, Int> {
         if (!allowed()) return emptyMap()
-        val where = "${Events.DELETED} = 0 AND ${Events.RRULE} LIKE '%FREQ=YEARLY%'"
-        return context.contentResolver.query(Events.CONTENT_URI, arrayOf(Events.CALENDAR_ID), where, null, null)?.use { c ->
+        return context.contentResolver.query(Events.CONTENT_URI, arrayOf(Events.CALENDAR_ID), YEARLY, null, null)?.use { c ->
             buildMap { while (c.moveToNext()) merge(c.getLong(0), 1, Int::plus) }
         }.orEmpty()
     }
@@ -43,7 +82,7 @@ constructor(@ApplicationContext private val context: Context) {
     fun yearlyEvents(ids: Set<Long>): List<SourceEvent> {
         if (!allowed() || ids.isEmpty()) return emptyList()
         val columns = arrayOf(Events._ID, Events._SYNC_ID, Events.CALENDAR_ID, Events.TITLE, Events.DTSTART, Events.ALL_DAY)
-        val where = "${Events.CALENDAR_ID} IN (${ids.joinToString()}) AND ${Events.DELETED} = 0 AND ${Events.RRULE} LIKE '%FREQ=YEARLY%'"
+        val where = "${Events.CALENDAR_ID} IN (${ids.joinToString()}) AND $YEARLY"
         return context.contentResolver.query(Events.CONTENT_URI, columns, where, null, null)?.use { c ->
             buildList {
                 while (c.moveToNext()) {

@@ -173,7 +173,7 @@ constructor(
         WasOn.CONTACTS -> hasPermission(context, Manifest.permission.READ_CONTACTS)
         WasOn.CALL_LOG -> hasPermission(context, Manifest.permission.READ_CALL_LOG)
         WasOn.TEXTS -> hasPermission(context, Manifest.permission.READ_SMS)
-        WasOn.CALENDARS, WasOn.APP_LOCK, WasOn.DRIVE -> true
+        WasOn.CALENDARS, WasOn.APP_LOCK, WasOn.DRIVE, WasOn.ADD_DATES -> true
     }
 
     fun restoredShown() {

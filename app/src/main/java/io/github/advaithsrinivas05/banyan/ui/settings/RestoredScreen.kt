@@ -42,9 +42,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import io.github.advaithsrinivas05.banyan.data.backup.WasOn
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
+import io.github.advaithsrinivas05.banyan.ui.nav.AddDatesRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.RestoredRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.SettingsPageRoute
+import io.github.advaithsrinivas05.banyan.ui.phone.AddToCalendarIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
@@ -159,6 +161,14 @@ private fun WereOn(
             onPauseOrDispose {}
         }
         ClickRow("Read dates from calendars", names ?: "Pick your calendars again", CalendarIcon) { onOpen(CalendarsRoute) }
+    }
+    if (WasOn.ADD_DATES in on) {
+        val addsTo by phone.addsTo.collectAsStateWithLifecycle()
+        LifecycleResumeEffect(Unit) {
+            phone.refresh()
+            onPauseOrDispose {}
+        }
+        ClickRow("Add dates to a calendar", addsTo ?: "Pick your calendar again", AddToCalendarIcon) { onOpen(AddDatesRoute) }
     }
     if (WasOn.DRIVE in on) {
         val drive by settings.drive.collectAsStateWithLifecycle()

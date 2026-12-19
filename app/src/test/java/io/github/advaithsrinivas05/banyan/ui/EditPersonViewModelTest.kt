@@ -3,6 +3,7 @@ package io.github.advaithsrinivas05.banyan.ui
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.FakeCalendars
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
@@ -18,6 +19,7 @@ import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
+import io.github.advaithsrinivas05.banyan.testSender
 import io.github.advaithsrinivas05.banyan.testSync
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
 import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
@@ -50,6 +52,7 @@ class EditPersonViewModelTest {
             .addCallback(SeedFamilyTag)
             .build()
     private val people = PersonRepository(db.personDao())
+    private val settings = AppSettings(ApplicationProvider.getApplicationContext())
 
     private fun viewModel(route: EditPersonRoute = EditPersonRoute()) = EditPersonViewModel(
         route,
@@ -58,7 +61,8 @@ class EditPersonViewModelTest {
         db.tagDao(),
         PhotoStore(ApplicationProvider.getApplicationContext()),
         testSync(db),
-        AppSettings(ApplicationProvider.getApplicationContext())
+        settings,
+        testSender(db, settings)
     )
 
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -67,6 +71,32 @@ class EditPersonViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
         db.close()
+    }
+
+    @Test
+    fun aDatesCalendarFollowsSettingsUntilPicked() = runBlocking {
+        FakeCalendars.install().apply {
+            calendar(1, "Family")
+            calendar(2, "Trips")
+        }
+        val (family, trips) = listOf("Family", "Trips").map { "asha@example.com/$it@group" }
+        settings.setSending { it.copy(on = true, calendar = family) }
+        val p = Person(firstName = "Asha")
+        val birthday = ImportantDate("d", p.id, DateType.BIRTHDAY, day = 14, month = 3)
+        people.save(PersonDetails(p, dates = listOf(birthday)))
+        val vm = viewModel(EditPersonRoute(p.id))
+        withTimeout(5_000) { while (vm.form == null || vm.calendars == null) delay(10) }
+        fun date() = vm.form!!.dates.single()
+
+        assertEquals(family, vm.calendarOf(date()))
+        vm.setCalendar(date(), trips)
+        assertEquals(trips, vm.calendarOf(date()))
+        vm.save()
+        assertEquals(trips, people.details(p.id).first()!!.dates.single().calendar)
+        vm.setCalendar(date(), null)
+        assertNull(vm.calendarOf(date()))
+        vm.setCalendar(date(), family)
+        assertNull("Back to following Settings", date().calendar)
     }
 
     @Test

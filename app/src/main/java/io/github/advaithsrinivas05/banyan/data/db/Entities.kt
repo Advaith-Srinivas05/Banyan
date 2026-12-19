@@ -102,7 +102,8 @@ data class SocialHandle(
 
 /**
  * A yearly date; [year] is optional. [reminderEnabled] and [reminderOffsets]
- * (comma-separated days before) are null when the global default applies.
+ * (comma-separated days before) are null when the global default applies. [calendar] is the one it's added to, null for
+ * the usual one; see [io.github.advaithsrinivas05.banyan.domain.SendDate.pinned].
  */
 @Serializable
 @Entity(
@@ -120,7 +121,8 @@ data class ImportantDate(
     val year: Int? = null,
     val reminderEnabled: Boolean? = null,
     val reminderOffsets: String? = null,
-    val contactKey: String? = null
+    val contactKey: String? = null,
+    val calendar: String? = null
 )
 
 @Serializable

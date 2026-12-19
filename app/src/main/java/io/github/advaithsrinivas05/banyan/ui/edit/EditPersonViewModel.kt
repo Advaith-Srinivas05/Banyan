@@ -22,10 +22,13 @@ import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.db.newId
 import io.github.advaithsrinivas05.banyan.data.repo.CONTACT_PREFIX
+import io.github.advaithsrinivas05.banyan.data.repo.CalendarSender
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.data.repo.toSend
 import io.github.advaithsrinivas05.banyan.data.system.ContactAccount
+import io.github.advaithsrinivas05.banyan.data.system.PhoneCalendar
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.isValidDate
@@ -47,7 +50,8 @@ constructor(
     private val tagDao: TagDao,
     private val photos: PhotoStore,
     private val sync: PhoneSync,
-    private val settings: AppSettings
+    private val settings: AppSettings,
+    private val sender: CalendarSender
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -68,6 +72,12 @@ constructor(
     var account by mutableStateOf(settings.contactsAccount.value)
     var accounts by mutableStateOf(emptyList<ContactAccount>())
         private set
+
+    /** The phone's calendars while dates are added to them, else null. */
+    var calendars by mutableStateOf<List<PhoneCalendar>?>(null)
+        private set
+    private var inContacts = emptySet<String>()
+    private var fromCalendar = emptySet<String>()
 
     /** Null until an existing person has loaded. */
     var form by mutableStateOf<PersonDetails?>(null)
@@ -101,6 +111,13 @@ constructor(
     val tags = tagDao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
+        if (sender.isOn()) {
+            viewModelScope.launch {
+                inContacts = sender.inContacts()
+                fromCalendar = sender.fromCalendar()
+                calendars = sender.calendars()
+            }
+        }
         if (route.id == null) {
             val p = Person(isMe = route.asMe, sex = route.link?.sex)
             form =
@@ -136,6 +153,19 @@ constructor(
         form = form?.let(change)
         nameError = false
         dateError = false
+    }
+
+    // A new person saved to the phone's contacts too will have their birthday there.
+    private fun ImportantDate.toSend(f: PersonDetails) =
+        toSend(f.person, f.person.id in inContacts || (isNew && writes && saveToPhone && !route.asMe), id in fromCalendar)
+
+    /** The key of the calendar [d] is added to, or null. */
+    fun calendarOf(d: ImportantDate): String? = form?.let { sender.rules().calendarOf(d.toSend(it)) }
+
+    val usualCalendar get() = sender.rules().usual
+
+    fun setCalendar(d: ImportantDate, key: String?) = update { f ->
+        f.copy(dates = f.dates.map { if (it.id == d.id) it.copy(calendar = sender.rules().pin(it.toSend(f), key)) else it })
     }
 
     fun updatePerson(change: (Person) -> Person) = update { it.copy(person = change(it.person)) }

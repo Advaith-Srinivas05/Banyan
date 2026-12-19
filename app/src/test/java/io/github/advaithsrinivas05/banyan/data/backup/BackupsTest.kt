@@ -90,7 +90,7 @@ class BackupsTest {
         emails = listOf(Email("em", "me", "a@b.c", "Home", "k")),
         addresses = listOf(Address("ad", "me", "1 Main St", "Home", "k")),
         handles = listOf(SocialHandle("so", "me", "Signal", "@asha", "https://x")),
-        dates = listOf(ImportantDate("da", "me", DateType.BIRTHDAY, "B", 29, 2, 1996, true, "0,7", "k")),
+        dates = listOf(ImportantDate("da", "me", DateType.BIRTHDAY, "B", 29, 2, 1996, true, "0,7", "k", "acc/cal")),
         customFields = listOf(CustomField("cf", "me", "Shoe", "7")),
         relationships = listOf(Relationship("re", "dad", "me", RelationType.PARENT, RelationStatus.CURRENT, "2001", "2005-05")),
         tags = listOf(

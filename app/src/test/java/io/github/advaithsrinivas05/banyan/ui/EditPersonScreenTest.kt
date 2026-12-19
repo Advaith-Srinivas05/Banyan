@@ -15,6 +15,7 @@ import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.testSender
 import io.github.advaithsrinivas05.banyan.testSync
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonScreen
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
@@ -47,7 +48,8 @@ class EditPersonScreenTest {
         db.tagDao(),
         PhotoStore(ApplicationProvider.getApplicationContext()),
         testSync(db),
-        AppSettings(ApplicationProvider.getApplicationContext())
+        AppSettings(ApplicationProvider.getApplicationContext()),
+        testSender(db)
     )
 
     @Test
