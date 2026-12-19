@@ -294,11 +294,12 @@ private fun Month(d: WidgetData, month: YearMonth, look: MonthLook, width: Float
     val weeks = monthWeeks(month, firstDay)
     val row = ((height - dayNameHeight()) / weeks.size).coerceIn(12f, look.week * 1.15f)
     val marks = d.inMonth(month).groupBy { it.date }
+    val locale = LocalContext.current.resources.configuration.locales[0]
     Column(GlanceModifier.fillMaxWidth()) {
         Row(GlanceModifier.fillMaxWidth().height(dayNameHeight().dp), verticalAlignment = Alignment.CenterVertically) {
             weeks.first().forEach {
                 Box(GlanceModifier.defaultWeight(), Alignment.Center) {
-                    val name = it.dayOfWeek.getDisplayName(NARROW_STANDALONE, Locale.getDefault())
+                    val name = it.dayOfWeek.getDisplayName(NARROW_STANDALONE, locale)
                     Line(name, snug(maxOf(look.text - 1, 10.0)), LocalColors.current.muted, center = true)
                 }
             }
