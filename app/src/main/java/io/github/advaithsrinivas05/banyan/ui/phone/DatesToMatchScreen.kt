@@ -190,11 +190,11 @@ data class MatchContext(
 
 private val KINDS = listOf(DateType.BIRTHDAY to "Birthday", DateType.ANNIVERSARY to "Anniversary", DateType.CUSTOM to "Other")
 
-private val CakeIcon = strokeIcon(
+internal val CakeIcon = strokeIcon(
     "Birthday",
     "M4 21h16M5 21v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7M5 16c2 1.3 3.5 1.3 5 0s3.5-1.3 5 0 3 1.3 4 0M12 12V8M12 5.5c.8-.8.8-1.7 0-2.5-.8.8-.8 1.7 0 2.5z"
 )
-private val RingsIcon =
+internal val RingsIcon =
     strokeIcon("Anniversary", "M14 15a5 5 0 1 1-10 0a5 5 0 1 1 10 0M20 15a5 5 0 1 1-10 0a5 5 0 1 1 10 0M9 10l1.5-4h3L15 10")
 private val SwapIcon = strokeIcon("Change", "M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7")
 private val UnlinkIcon = strokeIcon(

@@ -45,6 +45,7 @@ import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.system.ContactRow
 import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.domain.ReminderDefaults
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.domain.reminderOffsets
@@ -70,13 +71,13 @@ fun lifeSpan(person: Person, dates: List<ImportantDate>): String? {
 }
 
 /** Everyone's dates with the reminders that apply to each. Dates of people not in [people] are left out. */
-fun yearlyDates(people: List<Person>, dates: List<ImportantDate>, defaults: Set<Int>, rememberDeceased: Boolean): List<YearlyDate> {
+fun yearlyDates(people: List<Person>, dates: List<ImportantDate>, defaults: ReminderDefaults = ReminderDefaults()): List<YearlyDate> {
     val byId = people.associateBy { it.id }
     return dates.mapNotNull { d ->
         val p = byId[d.personId] ?: return@mapNotNull null
         YearlyDate(
             d.id, p.id, p.firstName ?: p.displayName, p.isDeceased, d.type, d.label, d.day, d.month, d.year,
-            reminderOffsets(d.type, d.reminderEnabled, d.reminderOffsets, p.isDeceased, defaults, rememberDeceased)
+            reminderOffsets(d.type, d.reminderEnabled, d.reminderOffsets, p.isDeceased, defaults.days[d.type], defaults.rememberDeceased)
         )
     }
 }

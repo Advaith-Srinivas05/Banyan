@@ -101,6 +101,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
+import io.github.advaithsrinivas05.banyan.data.reminderDefaults
 import io.github.advaithsrinivas05.banyan.data.repo.CONTACT_PREFIX
 import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
@@ -254,9 +255,9 @@ constructor(
         viewModelScope.launch { sync.unlink(id, key) }
     }
 
-    /** Null while date reminders are off in Settings, so the About tab shows no bells. */
-    val reminders = combine(settings.dateReminders, settings.reminderOffsets, settings.rememberDeceased) { on, offsets, remember ->
-        if (on) ReminderDefaults(offsets, remember) else null
+    /** Null while every date kind is off in Settings, so the About tab shows no bells. */
+    val reminders = combine(settings.kinds, settings.notificationsOn, settings.rememberDeceased) { kinds, on, remember ->
+        reminderDefaults(kinds, on, remember).takeIf { it.days.isNotEmpty() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun saveDate(date: ImportantDate) {

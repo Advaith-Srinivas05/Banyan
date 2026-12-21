@@ -240,7 +240,7 @@ class HomeScreenTest {
             ImportantDate(personId = gopal.id, type = DateType.BIRTHDAY, day = 13, month = 12, year = 1940),
             ImportantDate(personId = "gone", type = DateType.BIRTHDAY, day = 13, month = 12)
         )
-        val rows = comingUp(yearlyDates(listOf(meera, gopal), dates, emptySet(), false), today)
+        val rows = comingUp(yearlyDates(listOf(meera, gopal), dates), today)
         assertEquals(listOf("Meera turns 30"), rows.map { it.title })
     }
 

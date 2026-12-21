@@ -12,23 +12,28 @@ val REMINDER_CHOICES = listOf(0, 1, 3, 7, 14)
 val DEFAULT_OFFSETS = setOf(0, 1)
 
 /**
- * Days before a date to remind. [enabled] false is off, [custom] (comma-separated days) overrides the [defaults], and
- * with neither set, birthdays and anniversaries follow the defaults while custom and passed-away dates stay quiet.
- * Dates of people who have [deceased] follow [rememberDeceased] unless set on the date itself.
+ * The days before each type of date that Settings has on; a type left out gets no reminders. Dates of people who have
+ * passed away, other than the day itself, are left quiet unless [rememberDeceased].
+ */
+data class ReminderDefaults(val days: Map<DateType, Set<Int>> = emptyMap(), val rememberDeceased: Boolean = false)
+
+/**
+ * Days before a date to remind. [defaults] null means its kind is off. [enabled] false is off, [custom]
+ * (comma-separated days) overrides the [defaults], and with neither set the date follows them. Dates of people who
+ * have [deceased] follow [rememberDeceased] unless set on the date itself.
  */
 fun reminderOffsets(
     type: DateType,
     enabled: Boolean?,
     custom: String?,
     deceased: Boolean,
-    defaults: Set<Int>,
+    defaults: Set<Int>?,
     rememberDeceased: Boolean
 ): Set<Int> = when {
-    enabled == false -> emptySet()
+    defaults == null || enabled == false -> emptySet()
     custom != null -> custom.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
     enabled == true -> defaults
-    type == DateType.DEATH || type == DateType.CUSTOM -> emptySet()
-    deceased && !rememberDeceased -> emptySet()
+    deceased && !rememberDeceased && type != DateType.DEATH -> emptySet()
     else -> defaults
 }
 

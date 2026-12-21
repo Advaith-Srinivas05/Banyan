@@ -285,7 +285,7 @@ constructor(
             val picked = groups.filterTo(HashSet()) { it in members }
             val found = if (picked.isEmpty()) all else all.filter { p -> picked.any { p.id in members.getValue(it) } }
             val datesOf = dates.groupBy { it.personId }
-            val birthdays = upcoming(yearlyDates(found.filterNot { it.isMe }, dates, emptySet(), false), LocalDate.now(), 6)
+            val birthdays = upcoming(yearlyDates(found.filterNot { it.isMe }, dates), LocalDate.now(), 6)
                 .count { it.type == DateType.BIRTHDAY && !it.remembering }
             val rows = found.map { p ->
                 val mine = tagsOf[p.id].orEmpty()

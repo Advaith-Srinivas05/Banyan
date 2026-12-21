@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -69,7 +71,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.BuildConfig
 import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.CalendarSending
+import io.github.advaithsrinivas05.banyan.data.KindSettings
+import io.github.advaithsrinivas05.banyan.data.NotifyKind
 import io.github.advaithsrinivas05.banyan.data.SampleFamily
+import io.github.advaithsrinivas05.banyan.data.Sound
+import io.github.advaithsrinivas05.banyan.data.repo.CalendarSender
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.ReadResult
@@ -84,6 +91,8 @@ import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.nav.AddDatesRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.LicenceRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.NotifyKindRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.SettingsPageRoute
 import io.github.advaithsrinivas05.banyan.ui.start.ThemeScreen
@@ -92,6 +101,7 @@ import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -106,23 +116,34 @@ constructor(
     private val sample: SampleFamily,
     private val settings: AppSettings,
     private val phoneSync: PhoneSync,
-    private val logs: PhoneLogReader
+    private val logs: PhoneLogReader,
+    private val sender: CalendarSender
 ) : ViewModel() {
     val themeMode = settings.themeMode
     val themeColors = settings.themeColors
 
-    val keepInTouch = settings.keepInTouchReminders
-    val dates = settings.dateReminders
-    val offsets = settings.reminderOffsets
+    val notificationsOn = settings.notificationsOn
+    val kinds = settings.kinds
     val rememberDeceased = settings.rememberDeceased
     val time = settings.reminderTime
-    val style = settings.notifyStyle
 
-    /** Applies a reminder setting, then sets the daily alarm to match. */
+    /** Whether notifications are on and any kind is too. */
+    val anyOn = combine(settings.notificationsOn, settings.kinds) { on, kinds -> on && kinds.values.any { it.on } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), settings.anyOn())
+
+    /** Applies a notification setting, then sets the alarm to match. */
     fun change(apply: AppSettings.() -> Unit) {
         settings.apply()
         Reminders.schedule(context, settings)
     }
+
+    fun setKind(k: NotifyKind, change: (KindSettings) -> KindSettings) = change { setKind(k, change) }
+
+    fun setSound(k: NotifyKind, sound: Sound) = Reminders.changeSound(context, settings, k, sound)
+
+    fun channelSound(k: NotifyKind) = Reminders.channelSound(context, k)
+
+    fun sendTest() = Reminders.sendTest(context, settings)
 
     fun runNow() {
         viewModelScope.launch { Reminders.run(context, Reminders.deps(context), force = true) }
@@ -153,10 +174,29 @@ constructor(
         settings.callLog,
         settings.texts,
         settings.dateSources,
-        phoneSync.dateSuggestions
-    ) { contacts, calls, texts, sources, toMatch ->
-        PhoneStatus(contacts, calls, texts, sources.count { it != AppSettings.CONTACT_BIRTHDAYS }, toMatch.size)
+        phoneSync.dateSuggestions,
+        settings.sending
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        PhoneStatus(
+            values[0] as Boolean,
+            values[1] as Boolean,
+            values[2] as Boolean,
+            (values[3] as Set<String>).count { it != AppSettings.CONTACT_BIRTHDAYS },
+            (values[4] as List<*>).size,
+            (values[5] as CalendarSending).on
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PhoneStatus())
+
+    /** The calendar dates are added to, for the main page's line; null while that's off or can't be read. */
+    val addsTo = MutableStateFlow<String?>(null)
+
+    fun refreshAddsTo() {
+        viewModelScope.launch {
+            val sending = settings.sending.value
+            addsTo.value = if (sending.on && sender.allowed()) sender.calendars().firstOrNull { it.key == sending.calendar }?.name else null
+        }
+    }
 
     val me = people.me().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -181,7 +221,8 @@ data class PhoneStatus(
     val calls: Boolean = false,
     val texts: Boolean = false,
     val calendars: Int = 0,
-    val toMatch: Int = 0
+    val toMatch: Int = 0,
+    val adding: Boolean = false
 ) {
     /** Each thing that is on, with the permission it needs. */
     val reading = listOfNotNull(
@@ -190,6 +231,20 @@ data class PhoneStatus(
         ("texts" to Manifest.permission.READ_SMS).takeIf { texts },
         ((if (calendars == 1) "1 calendar" else "$calendars calendars") to Manifest.permission.READ_CALENDAR).takeIf { calendars > 0 }
     )
+}
+
+/** The one fact for the main page: the first that's true of what's [blocked], waiting, added to [addsTo], then read. */
+internal fun PhoneStatus.line(blocked: List<String>, addsTo: String?) = when {
+    blocked.size == 1 -> "${sentence(blocked)} not allowed"
+    blocked.size > 1 -> "${blocked.size} permissions missing"
+    toMatch == 1 -> "1 date to match"
+    toMatch > 1 -> "$toMatch dates to match"
+    adding -> "Adding to ${addsTo ?: "a calendar"}"
+    calendars == 1 -> "Reading 1 calendar"
+    calendars > 1 -> "Reading $calendars calendars"
+    contacts -> "Contacts on"
+    calls || texts -> sentence(listOfNotNull("calls".takeIf { calls }, "texts".takeIf { texts })) + " on"
+    else -> "Off"
 }
 
 /** "Contacts, calls and 2 calendars". */
@@ -242,7 +297,7 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
                 SettingsGroup(null) {
                     ListItem(
                         headlineContent = { Text(person.displayName, fontWeight = FontWeight.SemiBold) },
-                        supportingContent = { Text("Your profile, birthday and photo") },
+                        supportingContent = { Text("Profile, birthday, photo") },
                         leadingContent = { Avatar(person, 48.dp) },
                         trailingContent = { Chevron() },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -256,18 +311,17 @@ fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, vie
     }
 }
 
-/** "Reminders on, at 10:00", for the banner. */
+/** "Notifications on, at 10:00", for the banner. */
 @Composable
 private fun remindersLine(viewModel: SettingsViewModel): String {
     val context = LocalContext.current
-    val dates by viewModel.dates.collectAsStateWithLifecycle()
-    val keep by viewModel.keepInTouch.collectAsStateWithLifecycle()
+    val on by viewModel.anyOn.collectAsStateWithLifecycle()
     val time by viewModel.time.collectAsStateWithLifecycle()
     val canAlarm = rememberOnResume { Reminders.canSchedule(context) }
     return when {
-        !dates && !keep -> "Reminders off"
-        !canAlarm -> "Reminders paused"
-        else -> "Reminders on, at ${timeLabel(time)}"
+        !on -> "Notifications off"
+        !canAlarm -> "Notifications paused"
+        else -> "Notifications on, at ${timeLabel(time)}"
     }
 }
 
@@ -275,10 +329,9 @@ private fun remindersLine(viewModel: SettingsViewModel): String {
 @Composable
 private fun PausedCard(viewModel: SettingsViewModel) {
     val context = LocalContext.current
-    val dates by viewModel.dates.collectAsStateWithLifecycle()
-    val keep by viewModel.keepInTouch.collectAsStateWithLifecycle()
+    val on by viewModel.anyOn.collectAsStateWithLifecycle()
     val canAlarm = rememberOnResume { Reminders.canSchedule(context) }
-    if (canAlarm || !(dates || keep)) return
+    if (canAlarm || !on) return
     Card(
         Modifier.padding(bottom = 12.dp),
         shape = RoundedCornerShape(18.dp),
@@ -288,7 +341,7 @@ private fun PausedCard(viewModel: SettingsViewModel) {
         Row(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Icon(BellOffIcon, null, tint = MaterialTheme.colorScheme.error)
             Column(Modifier.weight(1f)) {
-                Text("Reminders are paused", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("Notifications are paused", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Allow alarms so they can go out.",
                     style = MaterialTheme.typography.bodySmall,
@@ -306,23 +359,27 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
     val context = LocalContext.current
     val mode by viewModel.themeMode.collectAsStateWithLifecycle()
     val colors by viewModel.themeColors.collectAsStateWithLifecycle()
-    val dates by viewModel.dates.collectAsStateWithLifecycle()
-    val keep by viewModel.keepInTouch.collectAsStateWithLifecycle()
+    val on by viewModel.anyOn.collectAsStateWithLifecycle()
     val time by viewModel.time.collectAsStateWithLifecycle()
     val phone by viewModel.phone.collectAsStateWithLifecycle()
     val lock by viewModel.appLock.collectAsStateWithLifecycle()
     val lastBackup by viewModel.lastBackup.collectAsStateWithLifecycle()
     val auto by viewModel.autoBackup.collectAsStateWithLifecycle()
-    val paused = !rememberOnResume { Reminders.canSchedule(context) } && (dates || keep)
+    val paused = !rememberOnResume { Reminders.canSchedule(context) } && on
     val allowed = rememberOnResume { viewModel.grants.count { it.allowed(context) } }
+    val addsTo by viewModel.addsTo.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshAddsTo()
+        onPauseOrDispose {}
+    }
     val blocked = rememberOnResume(phone) { phone.reading.filterNot { hasPermission(context, it.second) }.map { it.first } }
     SettingsGroup(null) {
         PageRow(SettingsPage.LOOK, "${colors.label}, ${mode.label}", onOpen)
         PageRow(
-            SettingsPage.REMINDERS,
+            SettingsPage.NOTIFICATIONS,
             when {
                 paused -> "Paused"
-                dates || keep -> "On, at ${timeLabel(time)}"
+                on -> "On, at ${timeLabel(time)}"
                 else -> "Off"
             },
             onOpen,
@@ -330,12 +387,7 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
         )
         PageRow(
             SettingsPage.PHONE,
-            when {
-                blocked.isNotEmpty() -> "${sentence(blocked)} not allowed"
-                phone.toMatch == 1 -> "1 date to match"
-                phone.toMatch > 1 -> "${phone.toMatch} dates to match"
-                else -> sentence(phone.reading.map { it.first }).ifEmpty { "Nothing synced" }
-            },
+            phone.line(blocked, addsTo),
             onOpen,
             warn = blocked.isNotEmpty(),
             count = phone.toMatch
@@ -361,7 +413,7 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
 
 /** What [read] gives, read again when [key] changes and whenever the page comes back, since Android's settings can change it. */
 @Composable
-private fun <T> rememberOnResume(key: Any? = Unit, read: () -> T): T {
+internal fun <T> rememberOnResume(key: Any? = Unit, read: () -> T): T {
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         resumes++
@@ -385,7 +437,12 @@ private fun IconRow(
 ) = ListItem(
     headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
     supportingContent = {
-        Text(detail, color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            detail,
+            color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     },
     leadingContent = {
         Box(
@@ -440,11 +497,40 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val message: (String) -> Unit = { text -> scope.launch { snackbar.showSnackbar(text, withDismissAction = true) } }
+    SettingsFrame(page.title, onBack, snackbar) {
+        when (page) {
+            SettingsPage.LOOK -> Unit
+            SettingsPage.NOTIFICATIONS -> NotificationSettings(viewModel, message) { onOpen(NotifyKindRoute(it)) }
+            SettingsPage.PHONE -> PhoneSettings(
+                onCalendars = { onOpen(CalendarsRoute) },
+                onDatesToMatch = { onOpen(DatesToMatchRoute) },
+                onAddDates = { onOpen(AddDatesRoute) },
+                onRead = { r ->
+                    scope.launch {
+                        val see = if (r.people > 0) "See" else null
+                        if (snackbar.showSnackbar(readMessage(r), see, withDismissAction = true) == SnackbarResult.ActionPerformed) {
+                            onOpen(OverdueRoute)
+                        }
+                    }
+                }
+            )
+            SettingsPage.BACKUP -> BackupPage(snackbar, onOpen)
+            SettingsPage.PRIVACY -> PrivacySettings(viewModel, message)
+            SettingsPage.ABOUT -> AboutPage { onOpen(LicenceRoute(it)) }
+            SettingsPage.DEBUG -> DebugSettings(viewModel, message)
+        }
+    }
+}
+
+/** A settings page's bar and scrolling column, with [snackbar] for its messages. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsFrame(title: String, onBack: () -> Unit, snackbar: SnackbarHostState, content: @Composable ColumnScope.() -> Unit) =
     Scaffold(
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text(page.title) },
+                    title = { Text(title) },
                     navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                     colors = pageTopAppBarColors()
                 )
@@ -457,32 +543,10 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
             Modifier.fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
-        ) {
-            when (page) {
-                SettingsPage.LOOK -> Unit
-                SettingsPage.REMINDERS -> ReminderSettings(viewModel, message)
-                SettingsPage.PHONE -> PhoneSettings(
-                    onCalendars = { onOpen(CalendarsRoute) },
-                    onDatesToMatch = { onOpen(DatesToMatchRoute) },
-                    onAddDates = { onOpen(AddDatesRoute) },
-                    onRead = { r ->
-                        scope.launch {
-                            val see = if (r.people > 0) "See" else null
-                            if (snackbar.showSnackbar(readMessage(r), see, withDismissAction = true) == SnackbarResult.ActionPerformed) {
-                                onOpen(OverdueRoute)
-                            }
-                        }
-                    }
-                )
-                SettingsPage.BACKUP -> BackupPage(snackbar, onOpen)
-                SettingsPage.PRIVACY -> PrivacySettings(viewModel, message)
-                SettingsPage.ABOUT -> AboutPage()
-                SettingsPage.DEBUG -> DebugSettings(viewModel, message)
-            }
-        }
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+            content = content
+        )
     }
-}
 
 private val BugIcon = strokeIcon(
     "Debug",
@@ -492,7 +556,7 @@ private val InfoIcon = strokeIcon("About", "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0
 
 private val SettingsPage.icon get() = when (this) {
     SettingsPage.LOOK -> PaletteIcon
-    SettingsPage.REMINDERS -> BellIcon
+    SettingsPage.NOTIFICATIONS -> BellIcon
     SettingsPage.PHONE -> ContactIcon
     SettingsPage.BACKUP -> SaveIcon
     SettingsPage.PRIVACY -> ShieldIcon

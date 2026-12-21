@@ -100,7 +100,7 @@ fun RestoredScreen(
             if (on.isNotEmpty()) {
                 SettingsGroup("Turn these on again") { WereOn(on, settings, phone, message, onOpen) }
                 Text(
-                    "They were on in this backup. Android asks again on a new phone.",
+                    "They were on in the backup. Android asks again.",
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -119,22 +119,16 @@ private fun WereOn(
     onOpen: (NavKey) -> Unit
 ) {
     if (WasOn.DATE_REMINDERS in on || WasOn.KEEP_IN_TOUCH in on) {
-        val dates by settings.dates.collectAsStateWithLifecycle()
-        val keep by settings.keepInTouch.collectAsStateWithLifecycle()
+        val notifying by settings.notificationsOn.collectAsStateWithLifecycle()
         val reminders = rememberReminderSwitch(settings, message)
-        val kinds = listOfNotNull("birthdays".takeIf { WasOn.DATE_REMINDERS in on }, "keep in touch".takeIf { WasOn.KEEP_IN_TOUCH in on })
-        SwitchRow("Reminders", sentence(kinds), dates || keep, BellIcon) {
-            reminders.set(it) { v ->
-                if (WasOn.DATE_REMINDERS in on) setDateReminders(v)
-                if (WasOn.KEEP_IN_TOUCH in on) setKeepInTouchReminders(v)
-            }
-        }
+        val kinds = listOfNotNull("dates".takeIf { WasOn.DATE_REMINDERS in on }, "keep in touch".takeIf { WasOn.KEEP_IN_TOUCH in on })
+        SwitchRow("Notifications", sentence(kinds), notifying, BellIcon) { reminders.set(it) { v -> setNotificationsOn(v) } }
     }
     if (WasOn.CONTACTS in on) {
         val contacts by phone.contacts.collectAsStateWithLifecycle()
         PermissionSwitch(
             "Phone contacts",
-            "Keeps linked people up to date",
+            "Updates linked people",
             ContactIcon,
             Manifest.permission.READ_CONTACTS,
             contacts,
@@ -149,7 +143,7 @@ private fun WereOn(
     }
     if (WasOn.TEXTS in on) {
         val texts by phone.texts.collectAsStateWithLifecycle()
-        PermissionSwitch("Read texts", "Who and when, never the words", TextIcon, Manifest.permission.READ_SMS, texts) {
+        PermissionSwitch("Read texts", "Who and when, not what", TextIcon, Manifest.permission.READ_SMS, texts) {
             phone.setReading(calls = false, on = it) { r -> message(readMessage(r)) }
         }
     }

@@ -74,6 +74,8 @@ import io.github.advaithsrinivas05.banyan.ui.phone.CalendarsScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.DatesToMatchScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.PermissionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.BackupViewModel
+import io.github.advaithsrinivas05.banyan.ui.settings.LicenceScreen
+import io.github.advaithsrinivas05.banyan.ui.settings.NotifyKindScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.RestoreDialogs
 import io.github.advaithsrinivas05.banyan.ui.settings.RestoredScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPageScreen
@@ -342,6 +344,8 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                 TabFrame { SettingsScreen(onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
             }
             entry<SettingsPageRoute> { SettingsPageScreen(it.page, onBack = back, onOpen = open) }
+            entry<NotifyKindRoute> { NotifyKindScreen(it.kind, onBack = back) }
+            entry<LicenceRoute> { LicenceScreen(it.licence, onBack = back) }
             entry<RestoredRoute> { RestoredScreen(it, onBack = back, onDone = { backStack.selectTab(HomeRoute) }, onOpen = open) }
             entry<CalendarsRoute> { CalendarsScreen(onBack = back) }
             entry<AddDatesRoute> { AddDatesScreen(onBack = back) }

@@ -137,7 +137,7 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
         if (activity != null && AppLock.available(context)) AppLock.ask(activity, "Confirm it's you", then) else then()
     }
 
-    SettingsGroup("Keep it safe") {
+    SettingsGroup("Keep it safe", first = true) {
         ClickRow(
             "Automatic backups",
             when {
@@ -150,7 +150,7 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
         ) { drawer = true }
         SettingRow(
             "Password",
-            if (protected) "On for every new backup" else "Off. Anyone can open a backup.",
+            if (protected) "On for every new backup" else "Anyone can open backups",
             LockIcon,
             modifier = Modifier.clickable(onClickLabel = if (protected) "Change password" else "Set a password") {
                 if (protected) asOwner { ask = Ask.NEW_PASSWORD } else ask = Ask.NEW_PASSWORD
@@ -177,7 +177,7 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
         ClickRow("Family tree", "A .ged file for genealogy apps", FamilyIcon) { ged.launch("Banyan family ${LocalDate.now()}.ged") }
     }
     Text(
-        "The password protects backups only, not exported files.",
+        "Exported files aren't password protected.",
         Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -435,7 +435,7 @@ private fun AutoBackupSheet(
         Text("Automatic backups", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall)
         Text(
             when {
-                auto.failed -> "Couldn't save last time. Pick the folder again."
+                auto.failed -> "Couldn't save. Pick a folder again."
                 auto.last != null -> "Last one ${dayOf(auto.last)}, ${Formatter.formatShortFileSize(LocalContext.current, auto.size)}"
                 else -> "None yet"
             },

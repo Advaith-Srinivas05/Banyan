@@ -143,7 +143,7 @@ internal fun PermissionSwitch(title: String, detail: String, icon: ImageVector, 
         if (ok) setOn(true)
     }
     val blocked = on && !granted
-    SwitchRow(title, if (blocked) "Not allowed. Tap to open app settings." else detail, on && granted, icon, warn = blocked) { want ->
+    SwitchRow(title, if (blocked) "Not allowed. Tap to fix." else detail, on && granted, icon, warn = blocked) { want ->
         when {
             blocked -> openAppSettings(context)
             !want -> setOn(false)
@@ -188,8 +188,8 @@ internal fun PhoneSettings(
         onPauseOrDispose {}
     }
 
-    SettingsGroup("Contacts") {
-        PermissionSwitch("Phone contacts", "Keeps linked people up to date", ContactIcon, Manifest.permission.READ_CONTACTS, contacts) {
+    SettingsGroup("Contacts", first = true) {
+        PermissionSwitch("Phone contacts", "Updates linked people", ContactIcon, Manifest.permission.READ_CONTACTS, contacts) {
             viewModel.setContacts(it)
         }
         if (contacts) {
@@ -200,15 +200,15 @@ internal fun PhoneSettings(
     }
     SettingsGroup("Calendars") {
         ClickRow("Read dates from", calendarNames ?: "Off", CalendarIcon, onClick = onCalendars)
+        ClickRow("Add dates to", addsTo ?: "Off", AddToCalendarIcon, onClick = onAddDates)
         if (sources.isNotEmpty()) {
             ClickRow(
                 "Dates to match",
-                if (toMatch.isEmpty()) "Nothing waiting" else "New or changed in your calendars",
+                if (toMatch.isEmpty()) "Nothing waiting" else "New or changed in calendars",
                 trailing = { if (toMatch.isNotEmpty()) CountBadge(toMatch.size) },
                 onClick = onDatesToMatch
             )
         }
-        ClickRow("Add dates to", addsTo ?: "Off", AddToCalendarIcon, onClick = onAddDates)
     }
     if (viewModel.logsAvailable || imported > 0) {
         SettingsGroup("Calls and texts") {
@@ -222,7 +222,7 @@ internal fun PhoneSettings(
                 ) {
                     viewModel.setReading(calls = true, on = it, onRead = onRead)
                 }
-                PermissionSwitch("Read texts", "Who and when, never the words", TextIcon, Manifest.permission.READ_SMS, texts) {
+                PermissionSwitch("Read texts", "Who and when, not what", TextIcon, Manifest.permission.READ_SMS, texts) {
                     viewModel.setReading(calls = false, on = it, onRead = onRead)
                 }
             }

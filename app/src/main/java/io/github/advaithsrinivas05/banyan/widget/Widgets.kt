@@ -147,7 +147,7 @@ object Widgets {
         today: LocalDate,
         waiting: Waiting
     ): WidgetData {
-        val yearly = yearlyDates(people, dates, emptySet(), false)
+        val yearly = yearlyDates(people, dates)
         val due = waiting.due.map { it.personId } + listOfNotNull(waiting.next, waiting.logged?.personId)
         val shown = if (locked) emptySet() else (comingUp(yearly, today).flatMap { it.personIds } + due).toSet()
         return WidgetData(

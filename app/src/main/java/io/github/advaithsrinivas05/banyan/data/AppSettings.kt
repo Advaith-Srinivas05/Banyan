@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.domain.DEFAULT_OFFSETS
+import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.domain.ReminderDefaults
 import io.github.advaithsrinivas05.banyan.domain.SendKind
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /** Light or dark, whatever the phone is set to. [BLACK] (AMOLED) is dark on true black, for OLED screens. */
@@ -31,9 +35,63 @@ enum class ThemeColors(val label: String) {
 enum class TreeLines(val label: String) { CURVED("Curved"), SQUARE("Square") }
 
 enum class NotifyStyle(val label: String, val detail: String) {
-    PER_PERSON("One per person", "With Call and WhatsApp"),
-    SUMMARY("One daily summary", "Everyone in a single notification")
+    PER_PERSON("One each", "With Call and WhatsApp"),
+    SUMMARY("Daily summary", "One for everyone")
 }
+
+/** The kinds of notification, each with its own page; [type] is the date type a date kind covers. */
+enum class NotifyKind(val title: String, val type: DateType? = null) {
+    BIRTHDAYS("Birthdays", DateType.BIRTHDAY),
+    ANNIVERSARIES("Anniversaries", DateType.ANNIVERSARY),
+    REMEMBRANCE("Remembrance", DateType.DEATH),
+    OTHER("Other dates", DateType.CUSTOM),
+    KEEP_IN_TOUCH("Keep in touch"),
+    BACKUP("Backup")
+}
+
+/** How a notification arrives; each is an Android channel importance. */
+enum class Sound(val label: String, val detail: String) {
+    POP_UP("Pop up", "Sound and a banner"),
+    SOUND("Sound", "Sound only"),
+    SILENT("Silent", "No sound or banner")
+}
+
+/**
+ * One kind's settings. [days] are the days before a date to remind; for Backup, how long without a backup before a
+ * nudge (empty: never). [time] is minutes after midnight, null for the usual time. [weekly] sends Keep in touch once a
+ * week, on Sundays.
+ */
+@Serializable
+data class KindSettings(
+    val on: Boolean = false,
+    val days: Set<Int> = DEFAULT_OFFSETS,
+    val time: Int? = null,
+    val sound: Sound = Sound.SOUND,
+    val style: NotifyStyle = NotifyStyle.PER_PERSON,
+    val weekly: Boolean = false
+)
+
+/** Every kind as it starts, from the one date switch, its [days] and [style] and the keep-in-touch switch there used to be. */
+fun startingKinds(dates: Boolean, days: Set<Int>, style: NotifyStyle, keep: Boolean) = mapOf(
+    NotifyKind.BIRTHDAYS to KindSettings(dates, days, style = style),
+    NotifyKind.ANNIVERSARIES to KindSettings(dates, days, style = style),
+    NotifyKind.REMEMBRANCE to KindSettings(dates, setOf(0), sound = Sound.SILENT),
+    NotifyKind.OTHER to KindSettings(dates, setOf(0)),
+    NotifyKind.KEEP_IN_TOUCH to KindSettings(keep, emptySet(), style = style),
+    NotifyKind.BACKUP to KindSettings(false, setOf(30))
+)
+
+/** What the kinds that are on, with notifications on at all ([on]), mean for each date's reminders. */
+fun reminderDefaults(kinds: Map<NotifyKind, KindSettings>, on: Boolean, rememberDeceased: Boolean) = ReminderDefaults(
+    if (on) {
+        NotifyKind.entries.mapNotNull { k ->
+            k.type?.let { t -> kinds[k]?.takeIf { it.on }?.let { t to it.days } }
+        }.toMap()
+    } else {
+        emptyMap()
+    },
+    rememberDeceased
+)
 
 enum class BackupOften(val label: String, val days: Int) { DAILY("Daily", 1), WEEKLY("Weekly", 7), MONTHLY("Monthly", 30) }
 
@@ -162,37 +220,53 @@ constructor(@ApplicationContext context: Context) {
         hidden.value = ids
     }
 
-    private val reminders = MutableStateFlow(prefs.getBoolean(KEEP_IN_TOUCH, false))
+    private val notifyOn = MutableStateFlow(prefs.getBoolean(NOTIFICATIONS_ON, true))
 
-    /** Whether a daily notification lists people it's time to catch up with. Off until turned on. */
-    val keepInTouchReminders: StateFlow<Boolean> = reminders
+    /** Whether any notification goes out; each kind also has its own switch. */
+    val notificationsOn: StateFlow<Boolean> = notifyOn
 
-    fun setKeepInTouchReminders(on: Boolean) {
-        prefs.edit { putBoolean(KEEP_IN_TOUCH, on) }
-        reminders.value = on
+    fun setNotificationsOn(on: Boolean) {
+        prefs.edit { putBoolean(NOTIFICATIONS_ON, on) }
+        notifyOn.value = on
     }
 
-    private val dates = MutableStateFlow(prefs.getBoolean(DATE_REMINDERS, false))
-
-    /** Whether birthdays and anniversaries get notifications. Off until turned on. */
-    val dateReminders: StateFlow<Boolean> = dates
-
-    fun setDateReminders(on: Boolean) {
-        prefs.edit { putBoolean(DATE_REMINDERS, on) }
-        dates.value = on
-    }
-
-    private val offsets = MutableStateFlow(
-        prefs.getStringSet(OFFSETS, null)?.mapNotNull { it.toIntOrNull() }?.toSet() ?: DEFAULT_OFFSETS
+    private val kindsFlow = MutableStateFlow(
+        firstKinds() +
+            (
+                prefs.getString(KINDS, null)?.let {
+                    runCatching { Json.decodeFromString<Map<NotifyKind, KindSettings>>(it) }.getOrNull()
+                }.orEmpty()
+                )
     )
 
-    /** Days before a birthday or anniversary to remind, unless a date says otherwise. */
-    val reminderOffsets: StateFlow<Set<Int>> = offsets
+    /** Every kind's settings. */
+    val kinds: StateFlow<Map<NotifyKind, KindSettings>> = kindsFlow
 
-    fun setReminderOffsets(days: Set<Int>) {
-        prefs.edit { putStringSet(OFFSETS, days.map(Int::toString).toSet()) }
-        offsets.value = days
+    fun kind(k: NotifyKind) = kindsFlow.value.getValue(k)
+
+    fun setKind(k: NotifyKind, change: (KindSettings) -> KindSettings) {
+        val new = kindsFlow.updateAndGet { it + (k to change(it.getValue(k))) }
+        prefs.edit { putString(KINDS, Json.encodeToString(new)) }
     }
+
+    fun setKinds(all: Map<NotifyKind, KindSettings>) {
+        val new = kindsFlow.updateAndGet { it + all }
+        prefs.edit { putString(KINDS, Json.encodeToString(new)) }
+    }
+
+    /** Whether notifications are on and so is at least one of [among]. */
+    fun anyOn(among: Collection<NotifyKind> = NotifyKind.entries) = notifyOn.value && among.any { kind(it).on }
+
+    /** The kinds as they start, carrying over the single date and keep-in-touch switches there were before. */
+    private fun firstKinds() = startingKinds(
+        prefs.getBoolean(OLD_DATE_REMINDERS, false),
+        prefs.getStringSet(OLD_OFFSETS, null)?.mapNotNull { it.toIntOrNull() }?.toSet() ?: DEFAULT_OFFSETS,
+        NotifyStyle.entries.firstOrNull { it.name == prefs.getString(OLD_STYLE, null) } ?: NotifyStyle.PER_PERSON,
+        prefs.getBoolean(OLD_KEEP_IN_TOUCH, false)
+    )
+
+    /** The days before each type of date that is on, for working out each date's reminders. */
+    fun reminderDefaultsNow() = reminderDefaults(kinds.value, notificationsOn.value, rememberDeceased.value)
 
     private val remember = MutableStateFlow(prefs.getBoolean(REMEMBER_DECEASED, false))
 
@@ -212,17 +286,6 @@ constructor(@ApplicationContext context: Context) {
     fun setReminderTime(minutes: Int) {
         prefs.edit { putInt(REMINDER_TIME, minutes) }
         time.value = minutes
-    }
-
-    private val style = MutableStateFlow(
-        NotifyStyle.entries.firstOrNull { it.name == prefs.getString(STYLE, null) } ?: NotifyStyle.PER_PERSON
-    )
-
-    val notifyStyle: StateFlow<NotifyStyle> = style
-
-    fun setNotifyStyle(value: NotifyStyle) {
-        prefs.edit { putString(STYLE, value.name) }
-        style.value = value
     }
 
     private val linkHint = MutableStateFlow(prefs.getBoolean(LINK_HINT_SEEN, false))
@@ -343,15 +406,17 @@ constructor(@ApplicationContext context: Context) {
         private const val APP_LOCK = "app_lock"
         private const val WIDGET_NAMES = "widget_names"
         private const val TREE_LINES = "tree_lines"
-        private const val KEEP_IN_TOUCH = "keep_in_touch_reminders"
+        private const val OLD_KEEP_IN_TOUCH = "keep_in_touch_reminders"
         private const val GROUPS_MAP = "groups_map"
         private const val HIDDEN_GROUPS = "hidden_groups"
         private const val LINK_HINT_SEEN = "link_hint_seen"
-        private const val DATE_REMINDERS = "date_reminders"
-        private const val OFFSETS = "reminder_offsets"
+        private const val OLD_DATE_REMINDERS = "date_reminders"
+        private const val OLD_OFFSETS = "reminder_offsets"
+        private const val NOTIFICATIONS_ON = "notifications_on"
+        private const val KINDS = "notify_kinds"
         private const val REMEMBER_DECEASED = "remember_deceased"
         private const val REMINDER_TIME = "reminder_time"
-        private const val STYLE = "notify_style"
+        private const val OLD_STYLE = "notify_style"
         private const val CONTACTS = "contacts"
         private const val CONTACTS_ACCOUNT = "contacts_account"
         private const val SAVE_NEW_TO_CONTACTS = "save_new_to_contacts"

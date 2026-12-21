@@ -53,10 +53,12 @@ import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.Tag
+import io.github.advaithsrinivas05.banyan.data.reminderDefaults
 import io.github.advaithsrinivas05.banyan.data.repo.GroupRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.domain.ReminderDefaults
 import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.upcoming
 import io.github.advaithsrinivas05.banyan.ui.common.BarIcon
@@ -67,7 +69,6 @@ import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.people.Pick
 import io.github.advaithsrinivas05.banyan.ui.people.SelectTopBar
-import io.github.advaithsrinivas05.banyan.ui.person.ReminderDefaults
 import io.github.advaithsrinivas05.banyan.ui.person.RemindersDialog
 import io.github.advaithsrinivas05.banyan.ui.settings.CalendarIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
@@ -90,7 +91,7 @@ data class UpcomingState(
     val remindersOn: Boolean = false,
     val dates: Map<String, ImportantDate> = emptyMap(),
     val people: Map<String, Person> = emptyMap(),
-    val defaults: ReminderDefaults = ReminderDefaults(emptySet(), false),
+    val defaults: ReminderDefaults = ReminderDefaults(),
     val tags: List<Tag> = emptyList()
 )
 
@@ -116,18 +117,16 @@ constructor(
 ) : ViewModel() {
     val dateSources = settings.dateSources
 
-    private val reminders = combine(settings.reminderOffsets, settings.rememberDeceased, settings.dateReminders) { o, r, on ->
-        Triple(o, r, on)
-    }
+    private val reminders = combine(settings.kinds, settings.notificationsOn, settings.rememberDeceased, ::reminderDefaults)
 
-    val state = combine(people.people(), people.dates(), reminders, groups.all()) { all, dates, (defaults, remember, on), tags ->
+    val state = combine(people.people(), people.dates(), reminders, groups.all()) { all, dates, defaults, tags ->
         // 366 so a 29 February a year away still shows.
         UpcomingState(
-            upcoming(yearlyDates(all, dates, defaults, remember), LocalDate.now(), 366),
-            on,
+            upcoming(yearlyDates(all, dates, defaults), LocalDate.now(), 366),
+            defaults.days.isNotEmpty(),
             dates.associateBy { it.id },
             all.associateBy { it.id },
-            ReminderDefaults(defaults, remember),
+            defaults,
             tags.sortedBy { it.name.lowercase() }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UpcomingState())

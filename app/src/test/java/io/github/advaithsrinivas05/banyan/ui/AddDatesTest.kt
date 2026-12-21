@@ -75,7 +75,7 @@ class AddDatesTest {
     fun lostAccessIsSaid() {
         sending = CalendarSending(on = true)
         show(allowed = false)
-        composeRule.onNodeWithText("Not allowed. Turn it on again to fix it.").assertExists()
+        composeRule.onNodeWithText("Not allowed. Tap to fix.").assertExists()
     }
 
     @Test

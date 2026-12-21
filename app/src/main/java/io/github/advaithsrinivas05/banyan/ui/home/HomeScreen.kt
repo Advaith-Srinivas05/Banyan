@@ -138,7 +138,7 @@ constructor(
         combine(people.people(), people.dates(), keep.state) { all, dates, k ->
             val (due, next) = dueAndNext(k, System.currentTimeMillis())
             HomeState(
-                comingUp(yearlyDates(all, dates, emptySet(), false), LocalDate.now()),
+                comingUp(yearlyDates(all, dates), LocalDate.now()),
                 dates.any { it.type != DateType.DEATH },
                 all.firstOrNull { it.isMe }?.let { it.firstName ?: it.displayName },
                 all.associateBy { it.id },

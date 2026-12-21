@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.KindSettings
+import io.github.advaithsrinivas05.banyan.data.NotifyKind
+import io.github.advaithsrinivas05.banyan.data.NotifyStyle
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.ThemeColors
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
@@ -182,7 +185,8 @@ class BackupsTest {
         settings.setThemeColors(ThemeColors.FOREST)
         settings.setReminderTime(75)
         settings.setHiddenGroups(setOf("top"))
-        settings.setDateReminders(true)
+        settings.setNotificationsOn(true)
+        settings.setKind(NotifyKind.BIRTHDAYS) { it.copy(on = true) }
         settings.setContacts(true)
         settings.setAppLock(true)
         settings.setDateSources(setOf("cal:1"))
@@ -200,7 +204,8 @@ class BackupsTest {
         assertEquals(75, settings.reminderTime.value)
         assertEquals(setOf("top"), settings.hiddenGroups.value)
         assertEquals(setOf(WasOn.DATE_REMINDERS, WasOn.CONTACTS, WasOn.CALENDARS, WasOn.APP_LOCK), opened.backup.settings.on)
-        assertFalse(settings.dateReminders.value)
+        assertFalse(settings.notificationsOn.value)
+        assertTrue("Kinds come back, behind the switch for all", settings.kind(NotifyKind.BIRTHDAYS).on)
         assertFalse(settings.contacts.value)
         assertEquals(emptySet<String>(), settings.dateSources.value)
         assertTrue("A restore mustn't turn the lock off", settings.appLock.value)
@@ -362,5 +367,16 @@ class BackupsTest {
         assertTrue(BackupKey.from("banyan tree", key.salt, key.rounds).bytes.contentEquals(key.bytes))
         password.clear()
         assertNull(BackupPassword(context, PlainKeyFiles()).key())
+    }
+
+    @Test
+    fun oldBackupsTurnIntoKinds() {
+        val old = backupJson.decodeFromString(
+            BackupSettings.serializer(),
+            """{"on":["DATE_REMINDERS"],"reminderOffsets":[7],"notifyStyle":"SUMMARY"}"""
+        )
+        assertEquals(KindSettings(true, setOf(7), style = NotifyStyle.SUMMARY), old.allKinds[NotifyKind.BIRTHDAYS])
+        assertFalse(old.allKinds.getValue(NotifyKind.KEEP_IN_TOUCH).on)
+        assertFalse(old.allKinds.getValue(NotifyKind.BACKUP).on)
     }
 }

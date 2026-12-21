@@ -38,7 +38,9 @@ import io.github.advaithsrinivas05.banyan.ui.nav.HomeRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.PickDateRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.SettingsPageRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.UpcomingRoute
+import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPage
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import io.github.advaithsrinivas05.banyan.widget.Widgets
 import io.github.advaithsrinivas05.banyan.work.Reminders
@@ -126,6 +128,7 @@ class MainActivity : ComponentActivity() {
         Reminders.OPEN_UPCOMING -> UpcomingRoute
         Reminders.OPEN_HOME -> HomeRoute
         Reminders.OPEN_PICK_DATE -> PickDateRoute
+        Reminders.OPEN_BACKUP -> SettingsPageRoute(SettingsPage.BACKUP)
         Reminders.OPEN_PERSON -> getStringExtra(Reminders.PERSON)?.let {
             PersonRoute(it, activity = getBooleanExtra(Reminders.ACTIVITY, false), log = getBooleanExtra(Reminders.LOG, false))
         }

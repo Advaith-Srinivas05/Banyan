@@ -27,7 +27,7 @@ class AutoBackupJob : JobService() {
         if (!settings.autoBackup.value.due(System.currentTimeMillis())) return false
         running = CoroutineScope(Dispatchers.Default).launch {
             // A failure is kept in the settings for the Backup page; the next day's check tries again.
-            runCatching { auto.backUp() }
+            runCatching { auto.backUp() }.onFailure { Reminders.backupFailed(this@AutoBackupJob, settings) }
             jobFinished(params, false)
         }
         return true

@@ -54,14 +54,14 @@ class Grant(
 fun grants(logsAvailable: Boolean): List<Grant> = listOfNotNull(
     Grant(
         "Contacts",
-        "Sync people with your phone",
+        "Sync with your phone",
         ContactIcon,
         listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS),
         "Contact sync turns off now."
     ) { setContacts(false) },
     Grant(
         "Calendar",
-        "Dates from and to your calendars",
+        "Read and add dates",
         CalendarIcon,
         listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
         "Calendar dates stop syncing now."
@@ -88,12 +88,11 @@ fun grants(logsAvailable: Boolean): List<Grant> = listOfNotNull(
         "Birthdays and catch-ups",
         BellIcon,
         listOf(Manifest.permission.POST_NOTIFICATIONS),
-        "Reminders turn off now."
+        "Notifications turn off now."
     ) {
-        setDateReminders(false)
-        setKeepInTouchReminders(false)
+        setNotificationsOn(false)
     }.takeIf { Build.VERSION.SDK_INT >= 33 },
-    Grant("Alarms and reminders", "Reminders on time", ClockIcon, emptyList(), "", Reminders::canSchedule) {}
+    Grant("Alarms", "Notifications on time", ClockIcon, emptyList(), "", Reminders::canSchedule) {}
         .takeIf { Build.VERSION.SDK_INT >= 31 }
 )
 
@@ -110,13 +109,13 @@ internal fun PrivacySettings(viewModel: SettingsViewModel, message: (String) -> 
     val removing = remember { mutableStateListOf<String>() }
     var confirm by remember { mutableStateOf<Grant?>(null) }
     val lock by viewModel.appLock.collectAsStateWithLifecycle()
-    SettingsGroup("App lock") {
+    SettingsGroup("App lock", first = true) {
         AppLockRow(viewModel, message)
         if (lock) {
             val names by viewModel.widgetNames.collectAsStateWithLifecycle()
             SwitchRow(
                 "Show names on widgets",
-                if (names) "Anyone can see them on your home screen" else "Only dates and how many are due a call",
+                if (names) "Anyone can see them" else "Only dates and counts",
                 names,
                 onChange = viewModel::setWidgetNames
             )
@@ -127,13 +126,13 @@ internal fun PrivacySettings(viewModel: SettingsViewModel, message: (String) -> 
             val allowed = remember(reads) { g.allowed(context) }
             val pending = g.title in removing && allowed
             val status = when {
-                pending -> "Removed when you leave Banyan"
+                pending -> "Removing"
                 allowed -> "Allowed"
                 else -> "Not allowed"
             }
             SettingRow(
                 g.title,
-                g.usedFor,
+                if (pending) "Gone once you leave" else g.usedFor,
                 g.icon,
                 modifier = Modifier.clickable(enabled = allowed && !pending) {
                     if (g.permissions.isEmpty()) context.startActivity(alarmSettings(context)) else confirm = g
@@ -159,7 +158,7 @@ internal fun PrivacySettings(viewModel: SettingsViewModel, message: (String) -> 
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     SettingsGroup(null) {
-        ClickRow("Open Android settings for Banyan", "Allow or remove any of these there") { openAppSettings(context) }
+        ClickRow("Open Android settings", "Allow or remove any of these") { openAppSettings(context) }
     }
     confirm?.let { g ->
         val later = Build.VERSION.SDK_INT >= 33
@@ -194,7 +193,7 @@ internal fun AppLockRow(viewModel: SettingsViewModel, message: (String) -> Unit)
     val lock by viewModel.appLock.collectAsStateWithLifecycle()
     SwitchRow(
         "App lock",
-        if (lock) "Asks again after a minute away. Hidden in recent apps." else "Fingerprint or screen lock",
+        if (lock) "Locks after a minute away" else "Fingerprint or screen lock",
         lock,
         LockIcon
     ) { on ->

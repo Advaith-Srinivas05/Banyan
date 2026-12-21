@@ -43,6 +43,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.NotifyKind
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
@@ -100,8 +101,8 @@ constructor(
             Manifest.permission.READ_CALL_LOG -> settings.setCallLog(true)
             Manifest.permission.READ_SMS -> settings.setTexts(true)
             Manifest.permission.POST_NOTIFICATIONS -> {
-                settings.setDateReminders(true)
-                settings.setKeepInTouchReminders(true)
+                settings.setNotificationsOn(true)
+                settings.setKinds(settings.kinds.value.mapValues { (k, v) -> if (k == NotifyKind.BACKUP) v else v.copy(on = true) })
                 Reminders.schedule(context, settings)
             }
         }

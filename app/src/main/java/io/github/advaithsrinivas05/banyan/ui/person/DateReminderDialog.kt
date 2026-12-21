@@ -24,16 +24,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
+import io.github.advaithsrinivas05.banyan.domain.DEFAULT_OFFSETS
 import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.domain.ReminderDefaults
 import io.github.advaithsrinivas05.banyan.domain.offsetsLabel
 import io.github.advaithsrinivas05.banyan.domain.reminderOffsets
 import io.github.advaithsrinivas05.banyan.ui.settings.OffsetChecks
 
-/** The Settings defaults a date's own reminder choice is compared with. */
-data class ReminderDefaults(val offsets: Set<Int>, val rememberDeceased: Boolean)
-
 fun ImportantDate.offsets(r: ReminderDefaults, deceased: Boolean) =
-    reminderOffsets(type, reminderEnabled, reminderOffsets, deceased, r.offsets, r.rememberDeceased)
+    reminderOffsets(type, reminderEnabled, reminderOffsets, deceased, r.days[type], r.rememberDeceased)
 
 private enum class BellChoice { DEFAULT, OFF, CHOOSE }
 
@@ -68,7 +67,8 @@ fun RemindersDialog(
         else -> BellChoice.DEFAULT
     }
     var choice by remember { mutableStateOf(start) }
-    var picked by remember { mutableStateOf(date.offsets(defaults, deceased).ifEmpty { defaults.offsets }) }
+    val usual = defaults.days[date.type] ?: DEFAULT_OFFSETS
+    var picked by remember { mutableStateOf(date.offsets(defaults, deceased).ifEmpty { usual }) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -88,7 +88,7 @@ fun RemindersDialog(
                             Text(label)
                             if (c == BellChoice.DEFAULT) {
                                 Text(
-                                    offsetsLabel(defaults.offsets),
+                                    offsetsLabel(usual),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -104,8 +104,8 @@ fun RemindersDialog(
                 val c = choice
                 val days = picked.sorted().joinToString(",")
                 onDone { d, dead ->
-                    // Birthdays and anniversaries of the living follow the defaults on their own; anything else must be switched on.
-                    val followsByItself = (d.type == DateType.BIRTHDAY || d.type == DateType.ANNIVERSARY) && !dead
+                    // Dates follow the defaults on their own, except those of people who have passed away (other than the day itself).
+                    val followsByItself = !dead || d.type == DateType.DEATH
                     when (c) {
                         BellChoice.DEFAULT -> d.copy(reminderEnabled = if (followsByItself) null else true, reminderOffsets = null)
                         BellChoice.OFF -> d.copy(reminderEnabled = false, reminderOffsets = null)

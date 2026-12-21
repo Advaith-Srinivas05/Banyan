@@ -120,7 +120,11 @@ fun AddDatesScreen(onBack: () -> Unit, viewModel: AddDatesViewModel = hiltViewMo
             }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(
+            Modifier.fillMaxSize().padding(
+                padding
+            ).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)
+        ) {
             AddDates(sending, calendars, counts, allowed, {
                 if (allowed) viewModel.change { it.copy(on = true) } else ask.launch(PERMISSIONS)
             }, viewModel::change)
@@ -144,9 +148,9 @@ internal fun AddDates(
         SwitchRow(
             "Add Banyan's dates",
             when {
-                blocked -> "Not allowed. Turn it on again to fix it."
+                blocked -> "Not allowed. Tap to fix."
                 unset -> "Pick a calendar below"
-                else -> "They repeat every year in your calendar"
+                else -> "Yearly, in your calendar"
             },
             on,
             AddToCalendarIcon,

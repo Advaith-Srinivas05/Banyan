@@ -1,12 +1,16 @@
 package io.github.advaithsrinivas05.banyan.data.backup
 
 import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.KindSettings
+import io.github.advaithsrinivas05.banyan.data.NotifyKind
 import io.github.advaithsrinivas05.banyan.data.NotifyStyle
 import io.github.advaithsrinivas05.banyan.data.ThemeColors
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
 import io.github.advaithsrinivas05.banyan.data.TreeLines
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.Tables
+import io.github.advaithsrinivas05.banyan.data.startingKinds
+import io.github.advaithsrinivas05.banyan.domain.DEFAULT_OFFSETS
 import io.github.advaithsrinivas05.banyan.domain.isValidDate
 import java.io.IOException
 import kotlinx.serialization.Serializable
@@ -55,14 +59,25 @@ data class BackupSettings(
     val treeLines: TreeLines = TreeLines.CURVED,
     val groupsMap: Boolean = false,
     val hiddenGroups: Set<String> = emptySet(),
-    val reminderOffsets: Set<Int> = setOf(0, 1),
     val rememberDeceased: Boolean = false,
     val reminderTime: Int = 10 * 60,
-    val notifyStyle: NotifyStyle = NotifyStyle.PER_PERSON,
     val saveNewToContacts: Boolean = true,
     val on: Set<WasOn> = emptySet(),
-    val dateSources: Set<String>? = null
-)
+    val dateSources: Set<String>? = null,
+    val notificationsOn: Boolean = true,
+    val kinds: Map<NotifyKind, KindSettings>? = null,
+    // Backups made before notifications had kinds; read only.
+    val reminderOffsets: Set<Int>? = null,
+    val notifyStyle: NotifyStyle? = null
+) {
+    /** Each kind's settings, worked out from the older fields for a backup that has none. */
+    val allKinds get() = kinds ?: startingKinds(
+        WasOn.DATE_REMINDERS in on,
+        reminderOffsets ?: DEFAULT_OFFSETS,
+        notifyStyle ?: NotifyStyle.PER_PERSON,
+        WasOn.KEEP_IN_TOUCH in on
+    )
+}
 
 internal val backupJson = Json {
     encodeDefaults = true
@@ -73,23 +88,25 @@ internal val backupJson = Json {
 }
 
 internal fun AppSettings.forBackup(undo: Boolean) = BackupSettings(
-    themeMode.value,
-    themeColors.value,
-    treeLines.value,
-    groupsMap.value,
-    hiddenGroups.value,
-    reminderOffsets.value,
-    rememberDeceased.value,
-    reminderTime.value,
-    notifyStyle.value,
-    saveNewToContacts,
-    nowOn(),
-    dateSources.value.takeIf { undo }
+    theme = themeMode.value,
+    colors = themeColors.value,
+    treeLines = treeLines.value,
+    groupsMap = groupsMap.value,
+    hiddenGroups = hiddenGroups.value,
+    rememberDeceased = rememberDeceased.value,
+    reminderTime = reminderTime.value,
+    saveNewToContacts = saveNewToContacts,
+    on = nowOn(),
+    dateSources = dateSources.value.takeIf { undo },
+    notificationsOn = notificationsOn.value,
+    kinds = kinds.value
 )
 
+private val DATE_KINDS = NotifyKind.entries.filter { it.type != null }
+
 internal fun AppSettings.nowOn() = buildSet {
-    if (dateReminders.value) add(WasOn.DATE_REMINDERS)
-    if (keepInTouchReminders.value) add(WasOn.KEEP_IN_TOUCH)
+    if (anyOn(DATE_KINDS)) add(WasOn.DATE_REMINDERS)
+    if (anyOn(listOf(NotifyKind.KEEP_IN_TOUCH))) add(WasOn.KEEP_IN_TOUCH)
     if (contacts.value) add(WasOn.CONTACTS)
     if (callLog.value) add(WasOn.CALL_LOG)
     if (texts.value) add(WasOn.TEXTS)
@@ -110,13 +127,12 @@ internal fun AppSettings.take(s: BackupSettings, undo: Boolean, allowed: (WasOn)
     setTreeLines(s.treeLines)
     setGroupsMap(s.groupsMap)
     setHiddenGroups(s.hiddenGroups)
-    setReminderOffsets(s.reminderOffsets)
     setRememberDeceased(s.rememberDeceased)
     setReminderTime(s.reminderTime)
-    setNotifyStyle(s.notifyStyle)
     setSaveNewToContacts(s.saveNewToContacts)
-    setDateReminders(on(WasOn.DATE_REMINDERS))
-    setKeepInTouchReminders(on(WasOn.KEEP_IN_TOUCH))
+    // Each kind keeps its switch; notifications as a whole stay on only where this phone allows them and exact alarms.
+    setKinds(s.allKinds)
+    setNotificationsOn(s.notificationsOn && (undo || allowed(WasOn.DATE_REMINDERS)))
     setContacts(on(WasOn.CONTACTS))
     setCallLog(on(WasOn.CALL_LOG))
     setTexts(on(WasOn.TEXTS))
@@ -138,6 +154,7 @@ internal fun Backup.check() {
         t.dates.all { isValidDate(it.day, it.month, it.year) } &&
         t.nudgeRules.all { (it.intervalDays ?: 1) > 0 } &&
         settings.reminderTime in 0 until 24 * 60 &&
+        settings.kinds.orEmpty().values.all { (it.time ?: 0) in 0 until 24 * 60 } &&
         // A group inside itself would never end.
         parents.keys.all { id -> generateSequence(id) { parents[it] }.take(parents.size + 1).count() <= parents.size }
     if (!sound) throw BackupProblem.Damaged()

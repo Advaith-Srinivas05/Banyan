@@ -122,11 +122,13 @@ fun CalendarsScreen(onBack: () -> Unit, viewModel: CalendarsViewModel = hiltView
         }
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(
+                padding
+            ).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                "Banyan looks for events that repeat every year, like birthdays.",
+                "Banyan reads events that repeat yearly.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

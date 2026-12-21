@@ -56,12 +56,13 @@ class UpcomingTest {
     }
 
     @Test
-    fun offsetsFollowTheDateThenTheTypeThenTheDefaults() {
+    fun offsetsFollowTheDateThenTheKind() {
         val d = setOf(0, 1)
         assertEquals(d, reminderOffsets(DateType.BIRTHDAY, null, null, false, d, false))
         assertEquals(d, reminderOffsets(DateType.ANNIVERSARY, null, null, false, d, false))
-        assertEquals(emptySet<Int>(), reminderOffsets(DateType.CUSTOM, null, null, false, d, false))
-        assertEquals(emptySet<Int>(), reminderOffsets(DateType.DEATH, null, null, true, d, true))
+        assertEquals(d, reminderOffsets(DateType.CUSTOM, null, null, false, d, false))
+        assertEquals("The day itself follows its kind", d, reminderOffsets(DateType.DEATH, null, null, true, d, false))
+        assertEquals("A kind that's off sends nothing", emptySet<Int>(), reminderOffsets(DateType.CUSTOM, true, "3,7", false, null, false))
         assertEquals(emptySet<Int>(), reminderOffsets(DateType.BIRTHDAY, null, null, true, d, false))
         assertEquals(d, reminderOffsets(DateType.BIRTHDAY, null, null, true, d, true))
         assertEquals(d, reminderOffsets(DateType.CUSTOM, true, null, false, d, false))
