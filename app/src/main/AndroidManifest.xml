@@ -18,10 +18,7 @@
         android:required="false" />
     <!-- The app lock's fingerprint or face prompt; granted at install. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <!-- Only for Google Drive backup, which is off until it is turned on in Settings. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Sets the daily reminder alarm and the Drive backup check again after a restart. -->
+    <!-- Sets the daily reminder alarm and the automatic backup check again after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
@@ -57,7 +54,7 @@
         </receiver>
 
         <service
-            android:name=".work.DriveJob"
+            android:name=".work.AutoBackupJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 

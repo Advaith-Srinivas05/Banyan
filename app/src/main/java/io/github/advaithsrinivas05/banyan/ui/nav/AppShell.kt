@@ -75,7 +75,6 @@ import io.github.advaithsrinivas05.banyan.ui.phone.DatesToMatchScreen
 import io.github.advaithsrinivas05.banyan.ui.phone.PermissionsScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.BackupViewModel
 import io.github.advaithsrinivas05.banyan.ui.settings.RestoreDialogs
-import io.github.advaithsrinivas05.banyan.ui.settings.RestoreFromSheet
 import io.github.advaithsrinivas05.banyan.ui.settings.RestoredScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPageScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsScreen
@@ -135,10 +134,7 @@ fun AppShell(
         true ->
             if (!begun) {
                 StatusBarOver(LocalBrand.current.container)
-                var restoring by rememberSaveable { mutableStateOf(false) }
-                StartScreen(onRestore = { restoring = true }, onBegin = { begun = true })
-                val pick = rememberBackupPicker(backup)
-                if (restoring) RestoreFromSheet(backup::pickFromDrive, pick) { restoring = false }
+                StartScreen(onRestore = rememberBackupPicker(backup), onBegin = { begun = true })
                 RestoreDialogs(backup)
             } else {
                 StatusBarOver(MaterialTheme.colorScheme.background)

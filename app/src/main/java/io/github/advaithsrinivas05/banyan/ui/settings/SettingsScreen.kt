@@ -131,7 +131,7 @@ constructor(
     val appLock = settings.appLock
     val widgetNames = settings.widgetNames
     val lastBackup = settings.lastBackup
-    val drive = settings.drive
+    val autoBackup = settings.autoBackup
 
     fun setAppLock(on: Boolean) = settings.setAppLock(on)
 
@@ -312,7 +312,7 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
     val phone by viewModel.phone.collectAsStateWithLifecycle()
     val lock by viewModel.appLock.collectAsStateWithLifecycle()
     val lastBackup by viewModel.lastBackup.collectAsStateWithLifecycle()
-    val drive by viewModel.drive.collectAsStateWithLifecycle()
+    val auto by viewModel.autoBackup.collectAsStateWithLifecycle()
     val paused = !rememberOnResume { Reminders.canSchedule(context) } && (dates || keep)
     val allowed = rememberOnResume { viewModel.grants.count { it.allowed(context) } }
     val blocked = rememberOnResume(phone) { phone.reading.filterNot { hasPermission(context, it.second) }.map { it.first } }
@@ -342,10 +342,13 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
         )
         PageRow(
             SettingsPage.BACKUP,
-            drive.trouble?.label ?: listOfNotNull(lastBackup, drive.last).maxOrNull()?.let { "Last saved ${dayOf(it)}" }
-                ?: "Nothing saved yet",
+            when {
+                auto.on && auto.failed -> "Automatic backup failed"
+                auto.on -> "${auto.often.label}, last ${auto.last?.let { dayOf(it, "d MMM") } ?: "none yet"}"
+                else -> lastBackup?.let { "Last saved ${dayOf(it)}" } ?: "Nothing saved yet"
+            },
             onOpen,
-            warn = drive.trouble != null
+            warn = auto.on && auto.failed
         )
         PageRow(SettingsPage.PRIVACY, "App lock ${if (lock) "on" else "off"}, $allowed of ${viewModel.grants.size} allowed", onOpen)
         PageRow(SettingsPage.ABOUT, "Version ${BuildConfig.VERSION_NAME}", onOpen)

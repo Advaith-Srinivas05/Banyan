@@ -5,7 +5,6 @@ import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.advaithsrinivas05.banyan.domain.DEFAULT_OFFSETS
 import io.github.advaithsrinivas05.banyan.domain.SendKind
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,43 +35,26 @@ enum class NotifyStyle(val label: String, val detail: String) {
     SUMMARY("One daily summary", "Everyone in a single notification")
 }
 
-enum class DriveOften(val label: String, val days: Int?) {
-    NEVER("Only when I tap Back up now", null),
-    DAILY("Daily", 1),
-    WEEKLY("Weekly", 7),
-    MONTHLY("Monthly", 30)
-}
-
-/** Why Drive backups aren't getting through, when only the person can fix it. */
-enum class DriveTrouble(val label: String) {
-    SIGN_IN("Sign in to Google again"),
-    FULL("Google storage is full")
-}
+enum class BackupOften(val label: String, val days: Int) { DAILY("Daily", 1), WEEKLY("Weekly", 7), MONTHLY("Monthly", 30) }
 
 private const val DAY = 24 * 60 * 60 * 1000L
 
 /**
- * Google Drive backup, off while [account] is null. [since] is when it was turned on and [last] when a backup last got
- * there. [phone] marks this phone's backups, so it never deletes another's.
+ * Backing up by itself into [folder], a tree picked in Android's file picker, keeping the newest [keep]. [last] and
+ * [size] describe the last one that got there; [failed] when the last try didn't. Stays on this phone, never in a backup.
  */
 @Serializable
-data class DriveSettings(
-    val account: String? = null,
-    val often: DriveOften = DriveOften.WEEKLY,
-    val mobileData: Boolean = false,
-    val since: Long = 0,
+data class AutoBackup(
+    val on: Boolean = false,
+    val often: BackupOften = BackupOften.WEEKLY,
+    val folder: String? = null,
+    val keep: Int = 5,
     val last: Long? = null,
     val size: Long = 0,
-    val trouble: DriveTrouble? = null,
-    val phone: String = UUID.randomUUID().toString()
+    val failed: Boolean = false
 ) {
-    /** Whether a backup should go out by itself at [now]. The first waits a day, leaving time to set a password. */
-    fun due(now: Long): Boolean {
-        val days = often.days ?: return false
-        if (account == null || trouble == DriveTrouble.SIGN_IN) return false
-        // Half a day early, as the check runs about once a day and not at a fixed time.
-        return if (last == null) now - since >= DAY else now - last >= days * DAY - DAY / 2
-    }
+    /** Whether one is due at [now]. Half a day early, as the check runs about once a day and not at a fixed time. */
+    fun due(now: Long) = on && folder != null && (last == null || now - last >= often.days * DAY - DAY / 2)
 }
 
 /** An event Banyan added: where it is, and the text it was last written with. */
@@ -340,16 +322,16 @@ constructor(@ApplicationContext context: Context) {
         prefs.edit { putString(SENDING, Json.encodeToString(CalendarSending.serializer(), new)) }
     }
 
-    private val driveFlow = MutableStateFlow(
-        prefs.getString(DRIVE, null)?.let { runCatching { Json.decodeFromString(DriveSettings.serializer(), it) }.getOrNull() }
-            ?: DriveSettings()
+    private val autoFlow = MutableStateFlow(
+        prefs.getString(AUTO_BACKUP, null)?.let { runCatching { Json.decodeFromString(AutoBackup.serializer(), it) }.getOrNull() }
+            ?: AutoBackup()
     )
 
-    val drive: StateFlow<DriveSettings> = driveFlow
+    val autoBackup: StateFlow<AutoBackup> = autoFlow
 
-    fun setDrive(change: (DriveSettings) -> DriveSettings) {
-        val new = driveFlow.updateAndGet(change)
-        prefs.edit { putString(DRIVE, Json.encodeToString(DriveSettings.serializer(), new)) }
+    fun setAutoBackup(change: (AutoBackup) -> AutoBackup) {
+        val new = autoFlow.updateAndGet(change)
+        prefs.edit { putString(AUTO_BACKUP, Json.encodeToString(AutoBackup.serializer(), new)) }
     }
 
     companion object {
@@ -378,7 +360,7 @@ constructor(@ApplicationContext context: Context) {
         private const val DATE_SOURCES = "date_sources"
         private const val CONTACTS_OFFERED = "contacts_offered"
         private const val LAST_BACKUP = "last_backup"
-        private const val DRIVE = "drive"
         private const val SENDING = "calendar_sending"
+        private const val AUTO_BACKUP = "auto_backup"
     }
 }

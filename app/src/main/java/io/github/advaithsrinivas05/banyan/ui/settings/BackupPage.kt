@@ -1,8 +1,8 @@
 package io.github.advaithsrinivas05.banyan.ui.settings
 
+import android.text.format.Formatter
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -24,9 +25,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
@@ -54,6 +59,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import io.github.advaithsrinivas05.banyan.data.AutoBackup
+import io.github.advaithsrinivas05.banyan.data.BackupOften
 import io.github.advaithsrinivas05.banyan.data.backup.FamilyImport
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
@@ -69,6 +76,7 @@ internal val OpenIcon = strokeIcon("Restore", "M12 15V3M7 8l5-5l5 5M4 20h16")
 private val UndoIcon = strokeIcon("Undo", "M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6")
 private val TableIcon = strokeIcon("Spreadsheet", "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14")
 private val FamilyIcon = strokeIcon("Family tree", "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4")
+private val FolderIcon = strokeIcon("Folder", "M3 6h6l2 2h10v11H3z")
 private val FileIcon = strokeIcon("Backup", "M6 3h8l5 5v13H6zM14 3v5h5")
 
 private const val MIN_PASSWORD = 8
@@ -79,17 +87,21 @@ internal fun dayOf(at: Long, pattern: String = "d MMM yyyy"): String =
 
 private enum class Ask { NEW_PASSWORD, PASSWORD_OFF, UNDO }
 
-/** Saving and restoring a backup, on the phone or in Google Drive, its password, and files for and from other apps. */
+/** Automatic backups and the password, then saving, exporting, restoring and importing. */
 @Composable
 internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, viewModel: BackupViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val last by viewModel.lastBackup.collectAsStateWithLifecycle()
     val protected by viewModel.passwordOn.collectAsStateWithLifecycle()
-    val drive by viewModel.driveSettings.collectAsStateWithLifecycle()
     val undoUntil by viewModel.undoUntil.collectAsStateWithLifecycle()
     val restored by viewModel.restored.collectAsStateWithLifecycle()
+    val auto by viewModel.autoBackup.collectAsStateWithLifecycle()
     var ask by remember { mutableStateOf<Ask?>(null) }
+    var drawer by remember { mutableStateOf(false) }
+    val folder = remember(auto.folder) { viewModel.folderName(auto) }
+    val pickTree =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> tree?.let(viewModel::pickFolder) }
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         uri?.let(viewModel::save)
@@ -125,26 +137,17 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
         if (activity != null && AppLock.available(context)) AppLock.ask(activity, "Confirm it's you", then) else then()
     }
 
-    DriveGroup(
-        drive,
-        onSwitch = { if (it) viewModel.turnOnDrive() else viewModel.turnOffDrive() },
-        onBackUp = viewModel::backUpToDrive,
-        onChange = viewModel::changeDrive,
-        onRestore = viewModel::pickFromDrive
-    )
-    SettingsGroup("On this phone") {
+    SettingsGroup("Keep it safe") {
         ClickRow(
-            "Save a backup",
-            last?.let {
-                "Last saved ${dayOf(it)}"
-            } ?: "Everything in Banyan, as one file",
-            SaveIcon,
-            onClick = saveNow
-        )
-        ClickRow("Restore a backup", "Replaces what's in Banyan now", OpenIcon, onClick = pick)
-        undoUntil?.let { until -> ClickRow("Undo the last restore or import", "Until ${dayOf(until)}", UndoIcon) { ask = Ask.UNDO } }
-    }
-    SettingsGroup("Password") {
+            "Automatic backups",
+            when {
+                !auto.on -> "Off"
+                auto.failed -> "Couldn't save last time"
+                else -> "${auto.often.label} to $folder"
+            },
+            FolderIcon,
+            warn = auto.on && auto.failed
+        ) { drawer = true }
         SettingRow(
             "Password",
             if (protected) "On for every new backup" else "Off. Anyone can open a backup.",
@@ -160,23 +163,35 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
             )
         }
     }
-    SettingsGroup("For other apps") {
-        ClickRow("Export contacts", "A .vcf file for contacts apps", ContactIcon) { vcf.launch("Banyan contacts ${LocalDate.now()}.vcf") }
-        ClickRow("Export a spreadsheet", "A .csv file, one row per person", TableIcon) {
-            csv.launch("Banyan people ${LocalDate.now()}.csv")
-        }
-        ClickRow("Export your family tree", "A .ged file for genealogy apps, without contact details", FamilyIcon) {
-            ged.launch("Banyan family ${LocalDate.now()}.ged")
-        }
+    SettingsGroup("Export") {
+        ClickRow(
+            "Save a backup",
+            last?.let {
+                "Everything, as one file. Last ${dayOf(it, "d MMM")}."
+            } ?: "Everything, as one file",
+            SaveIcon,
+            onClick = saveNow
+        )
+        ClickRow("Contacts", "A .vcf file for contacts apps", ContactIcon) { vcf.launch("Banyan contacts ${LocalDate.now()}.vcf") }
+        ClickRow("Spreadsheet", "A .csv file, one row per person", TableIcon) { csv.launch("Banyan people ${LocalDate.now()}.csv") }
+        ClickRow("Family tree", "A .ged file for genealogy apps", FamilyIcon) { ged.launch("Banyan family ${LocalDate.now()}.ged") }
     }
     Text(
-        "The password doesn't protect these files.",
+        "The password protects backups only, not exported files.",
         Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    SettingsGroup("From other apps") {
-        ClickRow("Import a family tree", "Adds the people in a .ged file", FamilyIcon) { pickFamily.launch(arrayOf("*/*")) }
+    SettingsGroup("Import") {
+        ClickRow("Restore a backup", "Replaces what's in Banyan now", OpenIcon, onClick = pick)
+        ClickRow("Family tree", "Adds the people in a .ged file", FamilyIcon) { pickFamily.launch(arrayOf("*/*")) }
+        undoUntil?.let { until -> ClickRow("Undo last restore or import", "Until ${dayOf(until)}", UndoIcon) { ask = Ask.UNDO } }
+    }
+    if (drawer) {
+        AutoBackupSheet(auto, folder, viewModel::changeAuto, { pickTree.launch(null) }, viewModel::backUpNow) {
+            drawer =
+                false
+        }
     }
 
     val close = { ask = null }
@@ -224,15 +239,12 @@ fun rememberBackupPicker(viewModel: BackupViewModel): () -> Unit {
     return { pick.launch(arrayOf("*/*")) }
 }
 
-/** Signing in to Google, picking from Drive, and the password, question and progress that follow picking a backup. */
+/** The password, question and progress that follow picking a backup. */
 @Composable
 fun RestoreDialogs(viewModel: BackupViewModel) {
     val step by viewModel.step.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
-    val signIn = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { viewModel.signedIn(it.data) }
-    LaunchedEffect(Unit) { viewModel.signInPages.collect { signIn.launch(IntentSenderRequest.Builder(it).build()) } }
     when (val s = step) {
-        is RestoreStep.PickDrive -> DriveFilesSheet(s.account, s.files, viewModel::cancelRestore) { viewModel.openFromDrive(s.account, it) }
         is RestoreStep.Password -> OpenPasswordDialog(s.wrong, viewModel::cancelRestore) { viewModel.open(s.uri, it) }
         is RestoreStep.Confirm -> RestoreDialog(
             madeAt = s.opened.backup.madeAt,
@@ -407,3 +419,78 @@ internal fun NewPassword(changing: Boolean, onDismiss: () -> Unit, onSet: (Strin
         }
     }
 }
+
+/** Automatic backups: on or off, how often, the folder and how many to keep, and one now. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AutoBackupSheet(
+    auto: AutoBackup,
+    folder: String?,
+    onChange: ((AutoBackup) -> AutoBackup) -> Unit,
+    onPickFolder: () -> Unit,
+    onBackUpNow: () -> Unit,
+    onDismiss: () -> Unit
+) = ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+        Text("Automatic backups", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineSmall)
+        Text(
+            when {
+                auto.failed -> "Couldn't save last time. Pick the folder again."
+                auto.last != null -> "Last one ${dayOf(auto.last)}, ${Formatter.formatShortFileSize(LocalContext.current, auto.size)}"
+                else -> "None yet"
+            },
+            Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            color = if (auto.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SwitchRow("Back up by itself", null, auto.on, FolderIcon) { on ->
+            if (on && auto.folder == null) onPickFolder() else onChange { it.copy(on = on) }
+        }
+        Text(
+            "How often",
+            Modifier.padding(start = 24.dp, top = 8.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            BackupOften.entries.forEachIndexed { i, o ->
+                SegmentedButton(
+                    auto.often == o,
+                    { onChange { it.copy(often = o) } },
+                    SegmentedButtonDefaults.itemShape(i, BackupOften.entries.size)
+                ) { Text(o.label) }
+            }
+        }
+        ClickRow("Folder", folder ?: "None picked", trailing = {
+            Text(
+                "Change",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }, onClick = onPickFolder)
+        SettingRow("Keep the last", "Older ones are deleted") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton({
+                    onChange { it.copy(keep = (it.keep - 1).coerceAtLeast(1)) }
+                }, enabled = auto.keep > 1) { Text("−", style = MaterialTheme.typography.titleLarge) }
+                Text(
+                    "${auto.keep}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                IconButton({
+                    onChange { it.copy(keep = (it.keep + 1).coerceAtMost(MAX_KEEP)) }
+                }, enabled = auto.keep < MAX_KEEP) { Text("+", style = MaterialTheme.typography.titleLarge) }
+            }
+        }
+        Button(
+            onBackUpNow,
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).height(48.dp),
+            enabled = auto.folder != null,
+            colors = accentButtonColors()
+        ) { Text("Back up now") }
+    }
+}
+
+private const val MAX_KEEP = 30

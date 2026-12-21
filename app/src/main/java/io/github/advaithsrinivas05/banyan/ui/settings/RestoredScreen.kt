@@ -45,7 +45,6 @@ import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.nav.AddDatesRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.RestoredRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.SettingsPageRoute
 import io.github.advaithsrinivas05.banyan.ui.phone.AddToCalendarIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -169,10 +168,6 @@ private fun WereOn(
             onPauseOrDispose {}
         }
         ClickRow("Add dates to a calendar", addsTo ?: "Pick your calendar again", AddToCalendarIcon) { onOpen(AddDatesRoute) }
-    }
-    if (WasOn.DRIVE in on) {
-        val drive by settings.drive.collectAsStateWithLifecycle()
-        ClickRow("Google Drive backup", drive.account ?: "Sign in again", CloudIcon) { onOpen(SettingsPageRoute(SettingsPage.BACKUP)) }
     }
     if (WasOn.APP_LOCK in on) AppLockRow(settings, message)
 }
