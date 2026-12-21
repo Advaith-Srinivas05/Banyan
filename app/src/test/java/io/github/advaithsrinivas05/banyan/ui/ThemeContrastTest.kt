@@ -9,6 +9,7 @@ import io.github.advaithsrinivas05.banyan.ui.theme.Forest
 import io.github.advaithsrinivas05.banyan.ui.theme.Graphite
 import io.github.advaithsrinivas05.banyan.ui.theme.Lavender
 import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
+import io.github.advaithsrinivas05.banyan.ui.theme.Plain
 import io.github.advaithsrinivas05.banyan.ui.theme.Slate
 import io.github.advaithsrinivas05.banyan.ui.theme.Sunset
 import io.github.advaithsrinivas05.banyan.ui.theme.pureBlack
@@ -33,7 +34,8 @@ class ThemeContrastTest {
         "Forest" to Forest,
         "Berry" to Berry,
         "Lavender" to Lavender,
-        "Sunset" to Sunset
+        "Sunset" to Sunset,
+        "Plain" to Plain
     )
 
     private val modes = palettes.flatMap { (name, p) ->

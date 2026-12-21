@@ -10,6 +10,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.graphics.scale
@@ -19,6 +20,7 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
+import androidx.glance.currentState
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
@@ -30,8 +32,6 @@ import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.initials
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.home.comingUp
-import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
-import io.github.advaithsrinivas05.banyan.ui.theme.paletteFor
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import java.time.LocalDate
 import java.time.YearMonth
@@ -60,7 +60,6 @@ class Face(val name: String, val initials: String, val photo: Bitmap?)
  */
 class WidgetData(
     val today: LocalDate,
-    val look: PaletteMode,
     val locked: Boolean,
     private val dates: List<YearlyDate>,
     val people: Map<String, Face>,
@@ -90,7 +89,7 @@ abstract class BanyanWidget : GlanceAppWidget() {
         val data = Widgets.data(context).stateIn(this)
         provideContent {
             val d by data.collectAsState()
-            Content(d)
+            CompositionLocalProvider(LocalLook provides WidgetLook.from(currentState())) { Content(d) }
         }
     }
 }
@@ -112,31 +111,26 @@ object Widgets {
     private val redraws = MutableStateFlow(0)
     private val photos = ConcurrentHashMap<String, Bitmap>()
 
-    /** The theme, and whether names are hidden because of the app lock. */
-    internal fun looks(settings: AppSettings) =
-        combine(settings.themeMode, settings.themeColors, settings.appLock, settings.widgetNames) { mode, colors, lock, names ->
-            Triple(mode, colors, lock && !names)
-        }
+    /** Whether names are hidden because of the app lock. */
+    internal fun hidden(settings: AppSettings) = combine(settings.appLock, settings.widgetNames) { lock, names -> lock && !names }
 
     fun data(context: Context): Flow<WidgetData> {
         val deps = Reminders.deps(context)
         val people = deps.people()
         // Last, so that a redraw takes the time it happens at.
-        val looks = combine(looks(deps.settings()), CallLog.logged, redraws) { look, logged, _ -> look to logged }
+        val looks = combine(hidden(deps.settings()), CallLog.logged, redraws) { locked, logged, _ -> locked to logged }
         return combine(
             people.people(),
             people.dates(),
             people.numbers(),
             deps.keepInTouch().state,
             looks
-        ) { all, dates, numbers, keep, (look, logged) ->
-            val (mode, colors, locked) = look
+        ) { all, dates, numbers, keep, (locked, logged) ->
             build(
                 context,
                 all,
                 dates,
                 numbers,
-                paletteFor(colors, context).look(mode),
                 locked,
                 LocalDate.now(),
                 waiting(keep, logged, locked)
@@ -149,7 +143,6 @@ object Widgets {
         people: List<Person>,
         dates: List<ImportantDate>,
         numbers: Map<String, String>,
-        look: PaletteMode,
         locked: Boolean,
         today: LocalDate,
         waiting: Waiting
@@ -159,7 +152,6 @@ object Widgets {
         val shown = if (locked) emptySet() else (comingUp(yearly, today).flatMap { it.personIds } + due).toSet()
         return WidgetData(
             today,
-            look,
             locked,
             yearly,
             faces(context, people.filter { it.id in shown }),
@@ -190,7 +182,7 @@ object Widgets {
     suspend fun watch(context: Context) {
         val deps = Reminders.deps(context)
         val people = deps.people()
-        combine(people.people(), people.dates(), people.numbers(), deps.keepInTouch().state, looks(deps.settings())) { _, _, _, _, _ -> }
+        combine(people.people(), people.dates(), people.numbers(), deps.keepInTouch().state, hidden(deps.settings())) { _, _, _, _, _ -> }
             .debounce(500)
             .conflate()
             .collect { redraw(context) }

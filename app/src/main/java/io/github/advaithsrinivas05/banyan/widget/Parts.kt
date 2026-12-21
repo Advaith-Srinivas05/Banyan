@@ -7,6 +7,8 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
@@ -30,7 +32,10 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalGlanceId
+import androidx.glance.LocalSize
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
@@ -51,9 +56,9 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.domain.Upcoming
+import io.github.advaithsrinivas05.banyan.domain.cellsWide
 import io.github.advaithsrinivas05.banyan.domain.titleOn
 import io.github.advaithsrinivas05.banyan.ui.home.whenLabel
 import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
@@ -121,7 +126,7 @@ fun PaletteMode.softColors(): WidgetColors {
     )
 }
 
-internal val LocalColors = staticCompositionLocalOf<WidgetColors> { error("No widget colours") }
+internal val LocalColors = staticCompositionLocalOf<WidgetShades> { error("No widget colours") }
 
 /** Corners a [fill] can have. Before Android 12 a widget can't round its own, so each has a drawable too. */
 enum class Corners(val radius: Dp, @DrawableRes val shape: Int) {
@@ -130,28 +135,47 @@ enum class Corners(val radius: Dp, @DrawableRes val shape: Int) {
     PILL(99.dp, R.drawable.widget_pill)
 }
 
-fun GlanceModifier.fill(color: Color, corners: Corners) = if (Build.VERSION.SDK_INT >= 31) {
-    background(color).cornerRadius(corners.radius)
+fun GlanceModifier.fill(color: Shade, corners: Corners) = if (Build.VERSION.SDK_INT >= 31) {
+    background(color.provider).cornerRadius(corners.radius)
 } else {
-    background(ImageProvider(corners.shape), colorFilter = ColorFilter.tint(ColorProvider(color)))
+    background(ImageProvider(corners.shape), colorFilter = ColorFilter.tint(color.provider))
 }
 
-/** The card a widget sits on. A tap anywhere that isn't something else opens [open]. */
+private fun GlanceModifier.cardFill(color: Shade) = if (Build.VERSION.SDK_INT >= 31) {
+    background(color.provider).cornerRadius(android.R.dimen.system_app_widget_background_radius)
+} else {
+    fill(color, Corners.CARD)
+}
+
+/**
+ * The card a widget sits on, in the look picked for it: [soft] is the tone of Home's "due a call" tile. A tap anywhere that
+ * isn't something else opens [open].
+ */
 @Composable
-internal fun WidgetCard(colors: WidgetColors, open: String, content: @Composable () -> Unit) {
-    val inner = if (Build.VERSION.SDK_INT >= 31) {
-        GlanceModifier.background(colors.card).cornerRadius(android.R.dimen.system_app_widget_background_radius)
-    } else {
-        GlanceModifier.fill(colors.card, Corners.CARD)
-    }
-    val outer = if (Build.VERSION.SDK_INT >= 31) {
-        GlanceModifier.background(colors.edge).cornerRadius(android.R.dimen.system_app_widget_background_radius)
-    } else {
-        GlanceModifier.fill(colors.edge, Corners.CARD)
-    }
+internal fun WidgetCard(soft: Boolean, open: String, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val look = LocalLook.current
+    val colors = remember(look, soft) { look.shades(context, soft) }
+    // A see-through card can't have an edge: the card over it would tint the edge's colour into the whole card.
+    val outer = if (colors.solid) GlanceModifier.cardFill(colors.edge).padding(1.dp) else GlanceModifier
     CompositionLocalProvider(LocalColors provides colors) {
-        Box(GlanceModifier.fillMaxSize().appWidgetBackground().then(outer).padding(1.dp)) {
-            Box(inner.fillMaxSize().clickable(openApp(open)), Alignment.Center, content)
+        Box(GlanceModifier.fillMaxSize().appWidgetBackground().then(outer)) {
+            Box(GlanceModifier.cardFill(colors.card).fillMaxSize().clickable(openApp(open)), Alignment.Center, content)
+            if (Build.VERSION.SDK_INT < 31 && cellsWide(LocalSize.current.width.value) >= 2) Gear()
+        }
+    }
+}
+
+/** Opens this widget's settings. Only before Android 12, whose launchers have no way to ask for them. */
+@Composable
+private fun Gear() {
+    val context = LocalContext.current
+    val id = LocalGlanceId.current
+    val widgetId = remember(id) { runCatching { GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrNull() }
+    val tap = widgetId?.let { GlanceModifier.clickable(actionStartActivity(WidgetSettingsActivity.intent(context, it))) } ?: GlanceModifier
+    Box(GlanceModifier.fillMaxSize(), Alignment.TopEnd) {
+        Box(tap.size(40.dp).padding(6.dp), Alignment.Center) {
+            IconCircle(R.drawable.ic_widget_settings, 28.dp, LocalColors.current.soft, LocalColors.current.onSoft, 16.dp)
         }
     }
 }
@@ -181,7 +205,7 @@ internal const val SNUG = 1.2f
 internal fun Line(
     text: String,
     size: Double,
-    color: Color,
+    color: Shade,
     modifier: GlanceModifier = GlanceModifier,
     bold: Boolean = false,
     center: Boolean = false
@@ -189,7 +213,7 @@ internal fun Line(
     text,
     modifier,
     TextStyle(
-        ColorProvider(color),
+        color.provider,
         size.sp,
         if (bold) FontWeight.Medium else FontWeight.Normal,
         textAlign = if (center) TextAlign.Center else TextAlign.Start
@@ -202,24 +226,24 @@ internal fun Line(
 internal fun IconCircle(
     @DrawableRes icon: Int,
     size: Dp,
-    fill: Color,
-    tint: Color,
+    fill: Shade,
+    tint: Shade,
     iconSize: Dp = size / 2,
     modifier: GlanceModifier = GlanceModifier
 ) = Box(modifier.size(size).fill(fill, Corners.PILL), Alignment.Center) { Icon(icon, null, iconSize, tint) }
 
 @Composable
-internal fun Icon(@DrawableRes icon: Int, label: String?, size: Dp, tint: Color, modifier: GlanceModifier = GlanceModifier) =
-    Image(ImageProvider(icon), label, modifier.size(size), colorFilter = ColorFilter.tint(ColorProvider(tint)))
+internal fun Icon(@DrawableRes icon: Int, label: String?, size: Dp, tint: Shade, modifier: GlanceModifier = GlanceModifier) =
+    Image(ImageProvider(icon), label, modifier.size(size), colorFilter = ColorFilter.tint(tint.provider))
 
 /** A round button saying [label] to screen readers. */
 @Composable
-internal fun RoundButton(@DrawableRes icon: Int, label: String, modifier: GlanceModifier, fill: Color, tint: Color, size: Dp = 44.dp) =
+internal fun RoundButton(@DrawableRes icon: Int, label: String, modifier: GlanceModifier, fill: Shade, tint: Shade, size: Dp = 44.dp) =
     Box(modifier.size(size).fill(fill, Corners.PILL), Alignment.Center) { Icon(icon, label, 20.dp, tint) }
 
 /** Opens the dialer with [name]'s [number] in it. */
 @Composable
-internal fun CallButton(name: String, number: String, fill: Color, tint: Color, size: Dp = 44.dp) = RoundButton(
+internal fun CallButton(name: String, number: String, fill: Shade, tint: Shade, size: Dp = 44.dp) = RoundButton(
     R.drawable.ic_widget_call,
     "Call $name",
     GlanceModifier.clickable(actionStartActivity(Intent(Intent.ACTION_DIAL, "tel:$number".toUri()))),
@@ -232,14 +256,14 @@ internal fun CallButton(name: String, number: String, fill: Color, tint: Color, 
 @Composable
 internal fun FaceImage(face: Face?, size: Dp) = FacesImage(listOfNotNull(face), size)
 
-/** Up to two overlapping faces, or a plain figure when there are none to show. [behind] rings them apart. */
+/** Up to two overlapping faces, or a plain figure when there are none to show. A ring of [behind], or a gap without it, sets them apart. */
 @Composable
-internal fun FacesImage(faces: List<Face>, size: Dp, behind: Color = LocalColors.current.card, most: Int = 2) {
+internal fun FacesImage(faces: List<Face>, size: Dp, behind: Shade? = null, most: Int = 2) {
     val c = LocalColors.current
     if (faces.isEmpty()) return IconCircle(R.drawable.ic_widget_person, size, c.soft, c.onSoft)
     val context = LocalContext.current
     val shown = faces.take(most)
-    val picture = remember(shown, size, c) { drawFaces(context, shown, size.value, behind, c) }
+    val picture = remember(shown, size, c, behind) { drawFaces(context, shown, size.value, behind?.now(context), c.now(context)) }
     Image(ImageProvider(picture), null, GlanceModifier.height(size).width(size * stackWidth(shown.size)))
 }
 
@@ -247,7 +271,7 @@ private const val OVERLAP = 0.2f
 
 internal fun stackWidth(faces: Int) = 1 + (faces - 1) * (1 - OVERLAP)
 
-private fun drawFaces(context: Context, faces: List<Face>, size: Float, behind: Color, c: WidgetColors): Bitmap {
+private fun drawFaces(context: Context, faces: List<Face>, size: Float, behind: Color?, c: WidgetColors): Bitmap {
     val density = context.resources.displayMetrics.density
     val px = size * density
     val out = createBitmap(ceil(px * stackWidth(faces.size)).toInt(), ceil(px).toInt())
@@ -255,11 +279,17 @@ private fun drawFaces(context: Context, faces: List<Face>, size: Float, behind: 
     return out
 }
 
-/** [faces] side by side, each [px] across and overlapping the one before with a [ring] of [behind] between them. */
-internal fun Canvas.drawStack(faces: List<Face>, left: Float, top: Float, px: Float, ring: Float, behind: Color, c: WidgetColors) =
+/**
+ * [faces] side by side, each [px] across and overlapping the one before with a [ring] of [behind] between them. With no
+ * [behind] the ring is cut out, so whatever is under the picture shows through.
+ */
+internal fun Canvas.drawStack(faces: List<Face>, left: Float, top: Float, px: Float, ring: Float, behind: Color?, c: WidgetColors) =
     faces.forEachIndexed { i, face ->
         val x = left + i * px * (1 - OVERLAP)
-        if (i > 0) drawCircle(x + px / 2, top + px / 2, px / 2 + ring, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = behind.toArgb() })
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            if (behind == null) xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) else color = behind.toArgb()
+        }
+        if (i > 0) drawCircle(x + px / 2, top + px / 2, px / 2 + ring, paint)
         drawFace(face, x, top, px, c)
     }
 
@@ -328,7 +358,7 @@ internal fun DateRow(u: Upcoming, today: LocalDate, height: Dp, end: @Composable
 
 /** A name over a detail, taking whatever width is left. [on] makes both stand out in that colour. */
 @Composable
-internal fun RowScope.TwoLines(top: String, under: String, size: Double = 15.0, smaller: Double = 12.5, on: Color? = null) {
+internal fun RowScope.TwoLines(top: String, under: String, size: Double = 15.0, smaller: Double = 12.5, on: Shade? = null) {
     val c = LocalColors.current
     Column(GlanceModifier.defaultWeight()) {
         Line(top, size, on ?: c.ink, bold = true)
@@ -345,7 +375,7 @@ internal fun Note(@DrawableRes icon: Int, title: String, detail: String, wide: I
             IconCircle(icon, 40.dp, c.soft, c.onSoft)
             Spacer(GlanceModifier.width(10.dp))
             if (wide > 2) return@Row TwoLines(title, detail)
-            Text(title, GlanceModifier.defaultWeight(), TextStyle(ColorProvider(c.ink), 14.sp, FontWeight.Medium), maxLines = 2)
+            Text(title, GlanceModifier.defaultWeight(), TextStyle(c.ink.provider, 14.sp, FontWeight.Medium), maxLines = 2)
         }
         return
     }
@@ -357,8 +387,8 @@ internal fun Note(@DrawableRes icon: Int, title: String, detail: String, wide: I
         IconCircle(icon, 44.dp, c.soft, c.onSoft)
         if (wide == 1) return@Column
         Spacer(GlanceModifier.height(10.dp))
-        val style = TextStyle(ColorProvider(c.ink), 16.sp, FontWeight.Medium, textAlign = TextAlign.Center)
+        val style = TextStyle(c.ink.provider, 16.sp, FontWeight.Medium, textAlign = TextAlign.Center)
         Text(title, style = style, maxLines = 2)
-        Text(detail, style = TextStyle(ColorProvider(c.muted), 13.sp, textAlign = TextAlign.Center), maxLines = 3)
+        Text(detail, style = TextStyle(c.muted.provider, 13.sp, textAlign = TextAlign.Center), maxLines = 3)
     }
 }

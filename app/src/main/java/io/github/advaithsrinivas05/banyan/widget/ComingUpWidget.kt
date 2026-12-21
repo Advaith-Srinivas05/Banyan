@@ -48,7 +48,7 @@ internal const val LISTED = 30
 internal const val MOST = 10
 
 @Composable
-internal fun ComingUp(d: WidgetData) = WidgetCard(d.look.cardColors(), Reminders.OPEN_UPCOMING) {
+internal fun ComingUp(d: WidgetData) = WidgetCard(false, Reminders.OPEN_UPCOMING) {
     val size = LocalSize.current
     val wide = cellsWide(size.width.value)
     val tall = cellsTall(size.height.value)
@@ -174,7 +174,7 @@ private fun Dates(d: WidgetData, wide: Int, height: Float, scale: Float) {
                     }
                     onDay -> Box(GlanceModifier.padding(horizontal = 5.dp)) { Listed(d, u, wide, row.dp) }
                     else -> {
-                        if (i > 0) Spacer(GlanceModifier.height(1.dp).fillMaxWidth().background(LocalColors.current.line))
+                        if (i > 0) Spacer(GlanceModifier.height(1.dp).fillMaxWidth().background(LocalColors.current.line.provider))
                         Listed(d, u, wide, row.dp - 1.dp)
                     }
                 }

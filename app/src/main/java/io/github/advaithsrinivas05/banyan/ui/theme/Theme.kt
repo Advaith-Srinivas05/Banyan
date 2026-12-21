@@ -443,6 +443,26 @@ val Sunset = BanyanPalette(
     )
 )
 
+/** White or near black with no colour of its own, like most widgets on a phone. Offered for widgets only. */
+val Plain = BanyanPalette(
+    lightMode(
+        accent = 0xFF1F1F23, accentSoft = 0xFFE4E4E8, onAccentSoft = 0xFF1B1B1F,
+        avatar = 0xFF6B6B73, selected = 0xFFEDEDF0, onSelected = 0xFF1B1B1F,
+        positive = 0xFF8A5A12, positiveSoft = 0xFFF1E2C6, onPositiveSoft = 0xFF3A2706,
+        page = 0xFFF2F2F4, card = 0xFFFFFFFF, cardHigh = 0xFFF4F4F6, sunk = 0xFFE6E6EA,
+        ink = 0xFF1B1B1F, muted = 0xFF5E5E66, outline = 0xFFA0A0A8, outlineSoft = 0xFFE2E2E6, border = 0xFFDCDCE0,
+        brand = 0xFF1B1B1F, brandMuted = 0xFFA8A8B0, brandAccent = 0xFFE6E6EA
+    ),
+    darkMode(
+        fill = 0xFFF2F2F4, onFill = 0xFF1E1F22,
+        avatar = 0xFF5C5E64, selected = 0xFF2B2C30, onSelected = 0xFFF2F2F4,
+        positiveSoft = 0xFF3F4248, onPositiveSoft = 0xFFF2F2F4,
+        page = 0xFF141416, card = 0xFF1E1F22, cardHigh = 0xFF26272B, sunk = 0xFF303136,
+        ink = 0xFFF2F2F4, muted = 0xFFB4B6BB, outline = 0xFF8A8C92, border = 0xFF3A3B3F, barEdge = 0xFF3A3B3F,
+        brand = 0xFF0E0E10, lightAccent = 0xFF1F1F23
+    )
+)
+
 /** Material You: the wallpaper's scheme, with brand taken from its primary colours. */
 private fun materialYou(light: ColorScheme, dark: ColorScheme): BanyanPalette {
     fun mode(s: ColorScheme, container: Color, content: Color) = PaletteMode(

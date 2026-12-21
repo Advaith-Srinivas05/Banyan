@@ -6,12 +6,10 @@ import io.github.advaithsrinivas05.banyan.domain.Due
 import io.github.advaithsrinivas05.banyan.domain.Interval
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.ui.common.initialsOf
-import io.github.advaithsrinivas05.banyan.ui.theme.Espresso
-import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
 import java.time.LocalDate
 
-/** A Sunday, with the same people and dates as the mockups. */
-val SUNDAY: LocalDate = LocalDate.of(2026, 12, 20)
+/** Made-up people for the widget settings preview and the tests. A Sunday, with the same people and dates as the mockups. */
+internal val SUNDAY: LocalDate = LocalDate.of(2026, 12, 20)
 
 private val SURNAMES = mapOf(
     "Meera" to "Nair",
@@ -24,7 +22,7 @@ private val SURNAMES = mapOf(
     "Ravi" to "Menon"
 )
 
-val DATES = listOf(
+internal val DATES = listOf(
     date("Meera", 22, 12, 1996),
     date("Kabir", 27, 12),
     date("Priya", 2, 1, 2015, DateType.ANNIVERSARY),
@@ -35,12 +33,11 @@ val DATES = listOf(
     date("Ravi", 4, 12, 1991)
 )
 
-fun date(who: String, day: Int, month: Int, year: Int? = null, type: DateType = DateType.BIRTHDAY, label: String? = null) =
+internal fun date(who: String, day: Int, month: Int, year: Int? = null, type: DateType = DateType.BIRTHDAY, label: String? = null) =
     YearlyDate("$who $type", who, who, false, type, label, day, month, year)
 
-fun sample(
+internal fun sample(
     today: LocalDate = SUNDAY,
-    look: PaletteMode = Espresso.light,
     locked: Boolean = false,
     dates: List<YearlyDate> = DATES,
     waiting: Waiting = if (locked) {
@@ -58,7 +55,6 @@ fun sample(
     people: Map<String, Face> = SURNAMES.mapValues { (first, last) -> Face(first, initialsOf("$first $last"), null) }
 ) = WidgetData(
     today,
-    look,
     locked,
     dates,
     if (locked) emptyMap() else people,
@@ -69,7 +65,7 @@ fun sample(
 private const val NOON = 1_800_000_000_000
 
 /** People last talked to so many days ago, and Nani next. Nobody has a number for Dev. */
-fun waiting(vararg due: Pair<String, Int?>, logged: Logged? = null) = Waiting(
+internal fun waiting(vararg due: Pair<String, Int?>, logged: Logged? = null) = Waiting(
     true,
     due.size,
     due.map { (who, days) -> Due(who, Interval(7, 0, null), days?.let { NOON - it * DAY_MS }, 0, false) },

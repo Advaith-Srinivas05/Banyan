@@ -10,13 +10,17 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.AppSettings
+import io.github.advaithsrinivas05.banyan.data.ThemeColors
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
@@ -29,7 +33,6 @@ import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Due
 import io.github.advaithsrinivas05.banyan.domain.Interval
-import io.github.advaithsrinivas05.banyan.ui.theme.Espresso
 import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -92,7 +95,7 @@ class WidgetTest {
     fun theDayItselfStandsOutWithCall() {
         val d = sample(today = SUNDAY.plusDays(2))
         assertEquals(listOf("Today", "Meera turns 30", "Call Meera"), says(4, 2) { ComingUp(d) }.take(3))
-        val noNumber = WidgetData(d.today, d.look, d.locked, DATES, d.people, emptyMap(), d.waiting)
+        val noNumber = WidgetData(d.today, d.locked, DATES, d.people, emptyMap(), d.waiting)
         assertFalse("Call Meera" in says(4, 2) { ComingUp(noNumber) })
     }
 
@@ -156,7 +159,7 @@ class WidgetTest {
     @Test
     fun theAppLockHidesNamesUnlessAllowed() = runBlocking {
         val settings = AppSettings(context)
-        suspend fun hidden() = Widgets.looks(settings).first().third
+        suspend fun hidden() = Widgets.hidden(settings).first()
         assertFalse(hidden())
         settings.setAppLock(true)
         assertTrue(hidden())
@@ -186,7 +189,6 @@ class WidgetTest {
             people,
             dates,
             mapOf("p1" to "555", "p2" to "777"),
-            Espresso.light,
             locked,
             SUNDAY,
             waiting(keep, null, locked)
@@ -209,5 +211,26 @@ class WidgetTest {
         assertEquals(emptyList<Due>(), locked.waiting.due)
         assertNull(locked.waiting.next)
         assertFalse(said, listOf("Meera", "Nair", "Kabir", "MN", "urns 30", "Call ", "Log", "p1").any { it in said })
+    }
+
+    @Test
+    fun aWidgetKeepsTheLookPickedForIt() {
+        val look = WidgetLook(plain = true, colors = ThemeColors.BERRY, mode = WidgetMode.PHONE, background = 35)
+        val saved = mutablePreferencesOf().also { look.saveTo(it) }
+        assertEquals(look, WidgetLook.from(saved))
+        assertEquals(WidgetLook(), WidgetLook.from(emptyPreferences()))
+    }
+
+    @Test
+    fun aLowBackgroundTurnsGreyTextToTheMainColour() {
+        val solid = WidgetLook().shades(context, soft = false)
+        assertTrue(solid.solid && solid.muted != solid.ink)
+        val clear = WidgetLook(background = SOLID_TEXT_BELOW - 5).shades(context, soft = false)
+        assertEquals(clear.ink, clear.muted)
+        assertEquals(0.55f, clear.card.day.alpha, 0.01f)
+        val phone = WidgetLook(mode = WidgetMode.PHONE).shades(context, soft = true)
+        assertTrue(phone.ink.day != phone.ink.night)
+        val seeThrough = says(4, 2) { CompositionLocalProvider(LocalLook provides WidgetLook(background = 0)) { ComingUp(sample()) } }
+        assertTrue(seeThrough.toString(), "Meera turns 30" in seeThrough)
     }
 }

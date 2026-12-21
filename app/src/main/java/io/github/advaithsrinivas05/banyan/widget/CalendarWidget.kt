@@ -43,7 +43,6 @@ import androidx.glance.layout.width
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.cellsTall
@@ -102,7 +101,7 @@ private class MonthLook(val circle: Float, val text: Double, val week: Float, va
 /** [picked] is the month to show at sizes with arrows; the others always show this one. */
 @Composable
 internal fun Calendar(d: WidgetData, picked: YearMonth, firstDay: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek) =
-    WidgetCard(d.look.cardColors(), Reminders.OPEN_UPCOMING) {
+    WidgetCard(false, Reminders.OPEN_UPCOMING) {
         val width = LocalSize.current.width.value
         val height = LocalSize.current.height.value
         val wide = cellsWide(width).coerceAtLeast(2)
@@ -175,7 +174,7 @@ private fun Narrow(d: WidgetData, look: MonthLook, width: Float, height: Float, 
         SmallMonth(d, look, width - 16, height - 22 - rows * row, firstDay)
         if (rows > 0) {
             Column(GlanceModifier.fillMaxWidth().padding(horizontal = 10.dp)) {
-                Spacer(GlanceModifier.height(1.dp).fillMaxWidth().background(LocalColors.current.line))
+                Spacer(GlanceModifier.height(1.dp).fillMaxWidth().background(LocalColors.current.line.provider))
                 Spacer(GlanceModifier.height(3.dp))
                 SideDates(d, rows, row)
             }
@@ -255,7 +254,7 @@ private const val NONE = "Add the dates that matter"
 private fun NoDates(text: String) = Text(
     text,
     GlanceModifier.fillMaxWidth(),
-    TextStyle(ColorProvider(LocalColors.current.muted), 13.sp, textAlign = TextAlign.Center),
+    TextStyle(LocalColors.current.muted.provider, 13.sp, textAlign = TextAlign.Center),
     maxLines = 3
 )
 
@@ -330,7 +329,9 @@ private fun RowScope.Day(
         val context = LocalContext.current
         val scale = minOf(textScale(), SNUG)
         val picture =
-            remember(faces, day, today, width, height, c) { drawDay(context, faces, day, today, width, height, look.circle, scale, c) }
+            remember(faces, day, today, width, height, c) {
+                drawDay(context, faces, day, today, width, height, look.circle, scale, c.now(context))
+            }
         val label = day.format(DateTimeFormatter.ofPattern("d MMMM")) + ", " + faces.joinToString { it.name }
         Box(cell.opens(dates.first().personIds.firstOrNull()), Alignment.Center) {
             Image(ImageProvider(picture), label, GlanceModifier.width(width.dp).height(height.dp))
@@ -382,7 +383,7 @@ private fun drawDay(
     val top = (h - size) / 2 - 1
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c.fill.toArgb() }
     if (today) canvas.drawRoundRect(left - 2, top - 2, left + across + 2, top + size + 2, size, size, paint)
-    canvas.drawStack(shown, left, top, size, 1.5f, if (today) c.fill else c.card, c)
+    canvas.drawStack(shown, left, top, size, 1.5f, if (today) c.fill else null, c)
     val badge = 17 * grown
     val right = minOf(w, left + across + 7)
     val bottom = minOf(h, top + size + if (shown.size == 1) 4 else 9)

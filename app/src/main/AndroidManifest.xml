@@ -61,6 +61,17 @@
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Exported for the launcher, which opens it when a widget is placed or customised. It checks the widget is Banyan's. -->
+        <activity
+            android:name=".widget.WidgetSettingsActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Banyan.WidgetSettings">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <!-- Exported because the launcher's widget host sends the updates. -->
         <receiver
             android:name=".widget.ComingUpReceiver"

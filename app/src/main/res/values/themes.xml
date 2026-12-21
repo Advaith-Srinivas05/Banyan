@@ -5,6 +5,12 @@
         <item name="android:windowBackground">@color/window_background</item>
     </style>
 
+    <!-- The wallpaper shows behind the widget preview, as on the home screen. -->
+    <style name="Theme.Banyan.WidgetSettings">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+
     <style name="Theme.Banyan.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
