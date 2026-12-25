@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.domain.everyLabel
+import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.edit.tagPalette
@@ -252,7 +253,7 @@ private fun RowScope.NameField(
 /**
  * Settings for a group, or for a sub-group of [parent], as cards on a sheet in the page colour. The colour square next
  * to the name drops the palette. A group's sheet lists its [subs]; picking one hides the sheet and calls [onOpenSub].
- * The name is saved when the sheet closes.
+ * The name is saved by its tick or when the sheet closes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -279,7 +280,8 @@ fun GroupSheet(
     var name by remember { mutableStateOf(TextFieldValue(tag.name, TextRange(tag.name.length))) }
     var editing by remember { mutableStateOf(false) }
     val typed by rememberUpdatedState(name.text.trim())
-    DisposableEffect(Unit) { onDispose { if (typed.isNotBlank() && typed != tag.name) onRename(typed) } }
+    val saved by rememberUpdatedState(tag.name)
+    DisposableEffect(Unit) { onDispose { if (typed.isNotBlank() && typed != saved) onRename(typed) } }
     val accent = MaterialTheme.colorScheme.primary
     ModalBottomSheet(
         onDismiss,
@@ -325,7 +327,7 @@ fun GroupSheet(
                         { Tile(LinkIcon) },
                         "Everyone knows each other",
                         Modifier.toggleable(on, role = Role.Switch, onValueChange = onEveryoneKnows)
-                    ) { Switch(on, null) }
+                    ) { AccentSwitch(on) }
                 }
             }
             if (parent == null) {

@@ -192,12 +192,14 @@ class BackupsTest {
         settings.setContacts(true)
         settings.setAppLock(true)
         settings.setDateSources(setOf("cal:1"))
+        settings.setUnlinked(setOf("dad"))
         val file = write()
         assertFalse("cal:1 belongs to one phone", "dateSources" in json(small))
 
         settings.setThemeMode(ThemeMode.LIGHT)
         settings.setThemeColors(ThemeColors.BERRY)
         settings.setReminderTime(1)
+        settings.setUnlinked(emptySet())
         val opened = backups.read(file.inputStream(), noKey)
         runBlocking { backups.restore(opened) }
 
@@ -206,6 +208,7 @@ class BackupsTest {
         assertEquals(75, settings.reminderTime.value)
         assertEquals(setOf("top"), settings.hiddenGroups.value)
         assertEquals(setOf(WasOn.DATE_REMINDERS, WasOn.CONTACTS, WasOn.CALENDARS, WasOn.APP_LOCK), opened.backup.settings.on)
+        assertEquals(setOf("dad"), settings.unlinked.value)
         assertFalse(settings.notificationsOn.value)
         assertTrue("Kinds come back, behind the switch for all", settings.kind(NotifyKind.BIRTHDAYS).on)
         assertFalse(settings.contacts.value)
@@ -364,10 +367,20 @@ class BackupsTest {
     @Test
     fun thePasswordIsUsedUntilItIsTurnedOff() {
         assertNull(password.key())
+        fill()
+        fun saved() = ByteArrayOutputStream().also { out ->
+            val uri = Uri.parse("content://test/${System.nanoTime()}")
+            shadowOf(context.contentResolver).registerOutputStream(uri, out)
+            runBlocking { backups.save(uri) }
+        }.toByteArray()
         password.set("banyan tree")
         val key = BackupPassword(context, PlainKeyFiles()).key()!!
+        val locked = saved()
+        assertThrows("Saved with the password", IllegalStateException::class.java) { backups.read(locked.inputStream(), noKey) }
+        backups.read(locked.inputStream()) { salt, rounds -> BackupKey.from("banyan tree", salt, rounds) }
         assertTrue(BackupKey.from("banyan tree", key.salt, key.rounds).bytes.contentEquals(key.bytes))
         password.clear()
+        backups.read(saved().inputStream(), noKey)
         assertNull(BackupPassword(context, PlainKeyFiles()).key())
     }
 

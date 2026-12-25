@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 
 /** The one switch for whether [name] stays in step with their phone contact; turning it back on asks first. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,7 +45,7 @@ fun SyncSheet(name: String, on: Boolean, onDismiss: () -> Unit, onChange: (Boole
                     Text("Keep in step with the phone", style = MaterialTheme.typography.bodyLarge)
                     Text(name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(on, null)
+                AccentSwitch(on)
             }
             Text(
                 "Edits here change the phone contact, and edits on the phone come back here. Name, numbers, emails, " +

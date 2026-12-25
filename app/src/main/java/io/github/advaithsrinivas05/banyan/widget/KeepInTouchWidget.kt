@@ -167,11 +167,13 @@ internal fun Keep(d: WidgetData) = WidgetCard(true, if (d.waiting.on) Reminders.
 /** One line of the list: someone due, or with [due] null the call just logged. */
 private class Waiter(val personId: String, val due: Due?)
 
-/** Everyone due, with the call just logged still in its place. */
+/** Everyone due, with the call just logged still in its place when there is [undo]. */
 private fun rows(w: Waiting, undo: Boolean): List<Waiter> {
-    val rows = w.due.filter { it.personId != w.logged?.personId }.map { Waiter(it.personId, it) }
+    val rows = w.due.map { Waiter(it.personId, it) }
     val logged = w.logged?.takeIf { undo } ?: return rows
-    return rows.toMutableList().apply { add(logged.index.coerceIn(0, size), Waiter(logged.personId, null)) }
+    return rows.filterTo(mutableListOf()) {
+        it.personId != logged.personId
+    }.apply { add(logged.index.coerceIn(0, size), Waiter(logged.personId, null)) }
 }
 
 private fun nextLabel(d: WidgetData): String {

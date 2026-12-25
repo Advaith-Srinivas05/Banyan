@@ -161,12 +161,17 @@ constructor(
         fun create(route: GroupRoute): GroupViewModel
     }
 
-    private val sub = MutableStateFlow<String?>(null)
+    private val sub = MutableStateFlow<String?>(route.id)
+
+    // The page's main group. A sub-group opened by itself shows on its parent's page, which stays if that tab is deleted.
+    private var groupId = route.id
 
     /** Null while loading, [Gone] once the group has been deleted. */
     val state =
         combine(groups.all(), people.people(), people.personTags(), sub, keepInTouch.state) { tags, all, links, picked, keep ->
-            val group = tags.firstOrNull { it.id == route.id } ?: return@combine Gone
+            val opened = tags.firstOrNull { it.id == groupId } ?: return@combine Gone
+            val group = tags.firstOrNull { it.id == opened.parentTagId } ?: opened
+            groupId = group.id
             val subs = tags.filter { it.parentTagId == group.id }.sortedBy { it.name.lowercase() }
             val subById = subs.associateBy { it.id }
             val tagsOf = links.groupBy({ it.personId }, { it.tagId })
@@ -213,7 +218,7 @@ constructor(
 
     /** Makes a sub-group with [people] in it and returns its id. */
     fun newSub(name: String, color: Int, people: Set<String> = emptySet()): String {
-        val tag = Tag(name = name, color = color, parentTagId = route.id)
+        val tag = Tag(name = name, color = color, parentTagId = groupId)
         viewModelScope.launch {
             groups.save(tag)
             groups.addMembers(tag.id, people)

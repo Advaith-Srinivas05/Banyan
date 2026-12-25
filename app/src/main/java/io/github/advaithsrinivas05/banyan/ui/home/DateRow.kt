@@ -1,6 +1,5 @@
 package io.github.advaithsrinivas05.banyan.ui.home
 
-import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -60,13 +59,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.titleOn
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
-import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.dial
+import io.github.advaithsrinivas05.banyan.ui.common.message
+import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.people.Pick
 import io.github.advaithsrinivas05.banyan.ui.person.open
 import io.github.advaithsrinivas05.banyan.ui.settings.ContactIcon
@@ -201,15 +201,15 @@ private fun Actions(u: Upcoming, people: Map<String, Person>, number: @Composabl
         val id = u.personIds.singleOrNull()
         if (id == null) {
             u.personIds.forEach { p ->
-                Action(ContactIcon, people[p]?.let { it.firstName ?: it.displayName } ?: "Profile", Modifier.weight(1f)) { onOpenPerson(p) }
+                Action(ContactIcon, people[p]?.let { it.shortName } ?: "Profile", Modifier.weight(1f)) { onOpenPerson(p) }
             }
             return@FlowRow
         }
         Action(ContactIcon, "Profile", Modifier.weight(1f)) { onOpenPerson(id) }
         val n = if (people[id]?.isDeceased == true) null else number(id)
         if (n != null) {
-            Action(Icons.Default.Call, "Call", Modifier.weight(1f)) { context.open(Intent(Intent.ACTION_DIAL, "tel:$n".toUri())) }
-            Action(TextIcon, "Message", Modifier.weight(1f)) { context.open(Intent(Intent.ACTION_SENDTO, "smsto:$n".toUri())) }
+            Action(Icons.Default.Call, "Call", Modifier.weight(1f)) { context.open(dial(n)) }
+            Action(TextIcon, "Message", Modifier.weight(1f)) { context.open(message(n)) }
         }
     }
 }

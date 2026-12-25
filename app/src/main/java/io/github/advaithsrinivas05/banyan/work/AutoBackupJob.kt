@@ -10,6 +10,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.backup.AutoBackups
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,7 +28,10 @@ class AutoBackupJob : JobService() {
         if (!settings.autoBackup.value.due(System.currentTimeMillis())) return false
         running = CoroutineScope(Dispatchers.Default).launch {
             // A failure is kept in the settings for the Backup page; the next day's check tries again.
-            runCatching { auto.backUp() }.onFailure { Reminders.backupFailed(this@AutoBackupJob, settings) }
+            runCatching { auto.backUp() }.onFailure {
+                // Android stopping the job part way isn't a failure.
+                if (it !is CancellationException) Reminders.backupFailed(this@AutoBackupJob, settings)
+            }
             jobFinished(params, false)
         }
         return true

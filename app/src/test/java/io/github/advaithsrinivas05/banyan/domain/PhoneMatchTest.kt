@@ -55,6 +55,10 @@ class PhoneMatchTest {
         assertEquals(YearlyDay(5, 17, 1990), parseContactDate("19900517"))
         assertNull(parseContactDate("May 17"))
         assertNull(parseContactDate("1990-13-01"))
+        // Days that don't exist: 29 February is fine without a year, or in a leap year.
+        assertNull(parseContactDate("--02-30"))
+        assertNull(parseContactDate("1990-02-29"))
+        assertEquals(YearlyDay(2, 29, null), parseContactDate("--02-29"))
     }
 
     @Test

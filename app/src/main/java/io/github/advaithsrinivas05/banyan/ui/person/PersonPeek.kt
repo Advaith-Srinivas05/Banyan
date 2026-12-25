@@ -74,7 +74,9 @@ import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.domain.whatsAppUrl
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
+import io.github.advaithsrinivas05.banyan.ui.common.dial
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.message
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.touch.LogViewModel
@@ -169,8 +171,8 @@ fun PersonPeek(
 
 /** The contact buttons, and what Save does in the add-number sheet when the person has no number yet. */
 private enum class Reach(val label: String, val save: String, val icon: ImageVector, val intent: (String) -> Intent?) {
-    CALL("Call", "Save and call", Icons.Default.Call, { Intent(Intent.ACTION_DIAL, "tel:$it".toUri()) }),
-    SMS("SMS", "Save and text", Icons.AutoMirrored.Filled.Send, { Intent(Intent.ACTION_SENDTO, "smsto:$it".toUri()) }),
+    CALL("Call", "Save and call", Icons.Default.Call, ::dial),
+    SMS("SMS", "Save and text", Icons.AutoMirrored.Filled.Send, ::message),
     WHATSAPP("WhatsApp", "Save and open WhatsApp", ChatIcon, { n -> whatsAppUrl(n)?.let { Intent(Intent.ACTION_VIEW, it.toUri()) } })
 }
 

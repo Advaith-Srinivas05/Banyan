@@ -1,6 +1,5 @@
 package io.github.advaithsrinivas05.banyan.ui.person
 
-import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -122,7 +121,9 @@ import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellRingIcon
 import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
+import io.github.advaithsrinivas05.banyan.ui.common.dial
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.message
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
@@ -131,7 +132,7 @@ import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
 import io.github.advaithsrinivas05.banyan.ui.people.PhoneContactsViewModel
 import io.github.advaithsrinivas05.banyan.ui.settings.ContactIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.SyncIcon
-import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
+import io.github.advaithsrinivas05.banyan.ui.settings.rememberContactsWrite
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
@@ -247,7 +248,7 @@ constructor(
     }
 
     /** Whether Android lets Banyan change phone contacts; starring or deleting a contact asks for it first. */
-    fun canChangeContacts() = sync.canChangeContacts()
+    suspend fun needsWrite() = sync.needsWrite(listOfNotNull(state.value?.details?.person?.id))
 
     fun unlink(key: String) {
         viewModelScope.launch { sync.unlink(id, key) }
@@ -466,20 +467,7 @@ fun PersonScreen(
     val linked = viewModel.contact.collectAsStateWithLifecycle().value?.contact != null
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    // Starring or deleting someone on the phone needs Android's leave to change contacts; asked for the first time.
-    var afterWrite by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val askWrite = rememberPermissionAsk(Manifest.permission.WRITE_CONTACTS) { ok ->
-        if (ok) afterWrite?.invoke()
-        afterWrite = null
-    }
-    fun onPhone(action: () -> Unit) {
-        if ((unsaved || linked) && !viewModel.canChangeContacts()) {
-            afterWrite = action
-            askWrite()
-        } else {
-            action()
-        }
-    }
+    val onPhone = rememberContactsWrite(viewModel::needsWrite)
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -729,10 +717,10 @@ fun PersonScreen(
                     d.phones.forEach { ph ->
                         Line(ph.number, ph.label, syncing && ph.contactKey != null) {
                             IconButton({
-                                context.open(Intent(Intent.ACTION_DIAL, "tel:${ph.number}".toUri()))
+                                context.open(dial(ph.number))
                             }) { Icon(Icons.Default.Call, "Call") }
                             IconButton({
-                                context.open(Intent(Intent.ACTION_SENDTO, "smsto:${ph.number}".toUri()))
+                                context.open(message(ph.number))
                             }) { Icon(Icons.AutoMirrored.Filled.Send, "Text") }
                             whatsAppUrl(ph.number)?.let { url ->
                                 TextButton({ context.open(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Text("WhatsApp") }

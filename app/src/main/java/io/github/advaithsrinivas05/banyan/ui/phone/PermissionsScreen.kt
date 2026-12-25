@@ -46,6 +46,7 @@ import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.NotifyKind
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
+import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.CalendarIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.ContactIcon
@@ -178,19 +179,19 @@ fun PermissionsScreen(onDone: (contacts: Boolean) -> Unit, viewModel: Permission
                         val on = s == Ask.ON || s == Ask.GRANTED
                         SettingRow(
                             a.title,
-                            if (s == Ask.REFUSED) "Not allowed. You can turn it on later in Settings, under Phone." else a.detail,
+                            if (s == Ask.REFUSED) "Not allowed. You can turn it on later in Settings." else a.detail,
                             a.icon,
                             warn = s == Ask.REFUSED,
                             modifier = Modifier.toggleable(on, enabled = s != Ask.GRANTED, role = Role.Switch) {
                                 state[a.permission] = if (it) Ask.ON else Ask.OFF
                             }
-                        ) { Switch(on, null, enabled = s != Ask.GRANTED) }
+                        ) { AccentSwitch(on, enabled = s != Ask.GRANTED) }
                     }
                 }
                 Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(LockIcon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        "Nothing leaves your phone. Change these any time in Settings, under Phone.",
+                        "Nothing leaves your phone. Change these any time in Settings.",
                         Modifier.padding(start = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -180,6 +180,19 @@ class FamilyLayoutTest {
     }
 
     @Test
+    fun anOnlyChildStaysUnderTheirParentsWhenOneSidesFamilyIsPushedAside() {
+        val links = parents("appa", "amma", "me") + parents("thatha", "paati", "appa") + parents("raman", "lucky", "thatha") +
+            parents("vasu", "kamala", "paati", "mama") + FamilyLink("mama", "cousin", PARENT) +
+            parents("thathu", "ammamma", "amma") + parents("ganesh", "uma", "thathu")
+        val people = listOf(
+            "thathu", "cousin", "amma", "ammamma", "vasu", "kamala", "mama", "uma", "appa", "me",
+            "lucky", "thatha", "raman", "ganesh", "paati"
+        )
+        val l = layout(links, people = people)
+        assertEquals((l.x.getValue("appa") + l.x.getValue("amma")) / 2, l.x.getValue("me"), 0.01f)
+    }
+
+    @Test
     fun someoneMarriedToTheirSiblingsChildSitsBesideTheirPartner() {
         val links = listOf(FamilyLink("chini", "lucky", SIBLING)) + parents("lucky", "raman", "kid", "prabha") +
             parents("chini", "prabha", "ami", "srilatha")

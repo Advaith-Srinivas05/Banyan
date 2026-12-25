@@ -1,6 +1,5 @@
 package io.github.advaithsrinivas05.banyan.ui.home
 
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.domain.DateSuggestion
 import io.github.advaithsrinivas05.banyan.domain.DateType
@@ -57,6 +55,8 @@ import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.since
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
+import io.github.advaithsrinivas05.banyan.ui.common.dial
+import io.github.advaithsrinivas05.banyan.ui.common.message
 import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.person.open
 import io.github.advaithsrinivas05.banyan.ui.settings.CalendarIcon
@@ -136,10 +136,10 @@ internal fun NextUp(
         if (n != null) {
             val name = people[first.personIds.first()]?.shortName.orEmpty()
             val colors = IconButtonDefaults.filledIconButtonColors(brand.content, brand.container)
-            FilledIconButton({ context.open(Intent(Intent.ACTION_DIAL, "tel:$n".toUri())) }, colors = colors) {
+            FilledIconButton({ context.open(dial(n)) }, colors = colors) {
                 Icon(Icons.Default.Call, "Call $name", Modifier.size(20.dp))
             }
-            FilledIconButton({ context.open(Intent(Intent.ACTION_SENDTO, "smsto:$n".toUri())) }, colors = colors) {
+            FilledIconButton({ context.open(message(n)) }, colors = colors) {
                 Icon(TextIcon, "Message $name", Modifier.size(20.dp))
             }
         }

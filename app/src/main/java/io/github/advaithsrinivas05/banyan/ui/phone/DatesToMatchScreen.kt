@@ -106,12 +106,9 @@ import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
-import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.DateSuggestion
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Matchable
-import io.github.advaithsrinivas05.banyan.domain.RelationStatus
-import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.SeenEvent
 import io.github.advaithsrinivas05.banyan.domain.SourceEvent
 import io.github.advaithsrinivas05.banyan.domain.SuggestionKind
@@ -119,6 +116,7 @@ import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.domain.guessTitle
 import io.github.advaithsrinivas05.banyan.domain.peopleNamed
 import io.github.advaithsrinivas05.banyan.domain.upcoming
+import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.shortName
@@ -163,13 +161,13 @@ data class MatchChoice(
 
 /**
  * Everything the list needs besides the suggestions: people by id, Banyan dates by id, calendar names by source and
- * everyone's current spouses.
+ * everyone's current partners.
  */
 data class MatchContext(
     val people: Map<String, Person> = emptyMap(),
     val dates: Map<String, ImportantDate> = emptyMap(),
     val sources: Map<String, String> = emptyMap(),
-    val spouses: Map<String, List<String>> = emptyMap()
+    val partners: Map<String, List<String>> = emptyMap()
 ) {
     /** First names for [c]'s people, or the new person's name. */
     fun names(c: MatchChoice) = c.who.mapNotNull { people[it]?.shortName }.ifEmpty { listOfNotNull(c.newName) }
@@ -178,13 +176,13 @@ data class MatchContext(
     fun label(c: MatchChoice) = if (c.partnerId != null) names(c).joinToString(" and ") else c.personId?.let { people[it]?.displayName }
 
     /**
-     * [c] as a [type] date. An anniversary without a partner gains the first person's spouse, preferring one of
+     * [c] as a [type] date. An anniversary without a partner gains the first person's partner, preferring one of
      * [named]; other kinds drop the partner.
      */
     fun retype(c: MatchChoice, type: DateType, named: List<String> = emptyList()): MatchChoice {
         if (type != DateType.ANNIVERSARY) return c.copy(type = type, partnerId = null)
         if (c.partnerId != null || c.personId == null) return c.copy(type = type)
-        val theirs = spouses[c.personId].orEmpty()
+        val theirs = partners[c.personId].orEmpty()
         return c.copy(type = type, partnerId = theirs.firstOrNull { it in named } ?: theirs.firstOrNull())
     }
 }
@@ -218,20 +216,12 @@ private fun kindWord(type: DateType) = when (type) {
 }
 
 @HiltViewModel
-class DatesToMatchViewModel @Inject constructor(private val sync: PhoneSync, people: PersonRepository, relations: RelationshipRepository) :
-    ViewModel() {
+class DatesToMatchViewModel @Inject constructor(private val sync: PhoneSync, people: PersonRepository) : ViewModel() {
     val suggestions = sync.dateSuggestions
     val settled = sync.settled
     private val sourceNames = MutableStateFlow(mapOf(AppSettings.CONTACT_BIRTHDAYS to "Contacts' birthdays"))
-    val context = combine(people.people(), people.dates(), relations.all(), sourceNames) { all, dates, links, names ->
-        val spouses = links.filter {
-            it.type == RelationType.SPOUSE &&
-                it.status != RelationStatus.EX &&
-                it.status != RelationStatus.DIVORCED
-        }
-            .flatMap { listOf(it.personA to it.personB, it.personB to it.personA) }
-            .groupBy({ it.first }, { it.second })
-        MatchContext(all.associateBy { it.id }, dates.associateBy { it.id }, names, spouses)
+    val context = combine(people.people(), people.dates(), people.partners(), sourceNames) { all, dates, partners, names ->
+        MatchContext(all.associateBy { it.id }, dates.associateBy { it.id }, names, partners)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MatchContext())
 
     init {
@@ -324,8 +314,12 @@ private fun Modifier.dashed(color: Color, radius: Float) = drawBehind {
     drawRoundRect(color, style = Stroke(2f, pathEffect = dash), cornerRadius = CornerRadius(radius * density / 2))
 }
 
-/** How [e] will read on Upcoming once added as [c] to people called [names], e.g. "Hari turns 29" or "Meena and Ravi, 17 years". */
-private fun shownAs(e: SourceEvent, c: MatchChoice, names: List<String>): String {
+/**
+ * How [e] will read on Upcoming once added as [c] to people called [names], e.g. "Hari turns 29" or "Meena and Ravi, 17
+ * years". Two people who aren't linked as partners each get their own: "Meena, 17 years and Ravi, 17 years".
+ */
+private fun MatchContext.shownAs(e: SourceEvent, c: MatchChoice, names: List<String>): String {
+    val couple = c.partnerId != null && c.partnerId in partners[c.personId].orEmpty()
     val dates = names.mapIndexed { i, name ->
         YearlyDate(
             "$i",
@@ -336,10 +330,11 @@ private fun shownAs(e: SourceEvent, c: MatchChoice, names: List<String>): String
             e.title.takeIf { c.type == DateType.CUSTOM },
             e.date.day,
             e.date.month,
-            e.date.year.takeIf { c.withYear }
+            e.date.year.takeIf { c.withYear },
+            partners = if (couple) listOf("${1 - i}") else emptyList()
         )
     }
-    return upcoming(dates, LocalDate.now(), 366).firstOrNull()?.title ?: names.joinToString(" and ")
+    return upcoming(dates, LocalDate.now(), 366).map { it.title }.ifEmpty { names }.joinToString(" and ")
 }
 
 /** A sheet to set who an event's date is for, its kind and year, then [confirm] it. */
@@ -657,7 +652,7 @@ private fun NewRow(
                 val names = ctx.names(c)
                 if (names.isNotEmpty()) {
                     Text(
-                        "Shows as “${shownAs(e, c, names)}” on ${dayLabel(e.date.day, e.date.month)}",
+                        "Shows as “${ctx.shownAs(e, c, names)}” on ${dayLabel(e.date.day, e.date.month)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -906,7 +901,7 @@ private fun ChangeSheet(
                 Leaf(e.date.month, e.date.day, year)
                 Column(Modifier.weight(1f)) {
                     val names = ctx.names(choice)
-                    Text(if (names.isEmpty()) e.title else shownAs(e, choice, names), style = MaterialTheme.typography.titleLarge)
+                    Text(if (names.isEmpty()) e.title else ctx.shownAs(e, choice, names), style = MaterialTheme.typography.titleLarge)
                     Text(
                         listOfNotNull(
                             kindLabel(choice.type),
@@ -923,12 +918,12 @@ private fun ChangeSheet(
             }
             val two = choice.type == DateType.ANNIVERSARY
             SheetCard(if (two) "Whose anniversary? Pick up to two" else "Whose date is it?") {
-                val spouses = choice.personId?.let { ctx.spouses[it] }.orEmpty()
-                val quick = (matches + choice.who + if (two) spouses else emptyList()).distinct().mapNotNull { ctx.people[it] }
+                val partners = choice.personId?.let { ctx.partners[it] }.orEmpty()
+                val quick = (matches + choice.who + if (two) partners else emptyList()).distinct().mapNotNull { ctx.people[it] }
                 quick.forEach { p ->
                     val sub = when {
                         p.id in matches -> "Matches the name"
-                        p.id in spouses -> "${person?.shortName}'s spouse"
+                        p.id in partners -> "${person?.shortName}'s spouse"
                         else -> "Picked"
                     }
                     if (two) {
@@ -995,7 +990,7 @@ private fun ChangeSheet(
                         "${dayLabel(e.date.day, e.date.month)} $y",
                         Modifier.toggleable(choice.withYear, role = Role.Switch) { choice = choice.copy(withYear = it) },
                         sub = "Keep the year"
-                    ) { Switch(choice.withYear, null) }
+                    ) { AccentSwitch(choice.withYear) }
                 }
             }
             Box(Modifier.padding(horizontal = 16.dp)) {

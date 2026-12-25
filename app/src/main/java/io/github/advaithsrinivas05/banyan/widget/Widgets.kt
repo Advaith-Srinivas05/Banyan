@@ -28,8 +28,8 @@ import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.domain.datesIn
 import io.github.advaithsrinivas05.banyan.domain.withoutNames
-import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.initials
+import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.home.comingUp
 import io.github.advaithsrinivas05.banyan.work.Reminders
@@ -121,15 +121,16 @@ object Widgets {
         val looks = combine(hidden(deps.settings()), CallLog.logged, redraws) { locked, logged, _ -> locked to logged }
         return combine(
             people.people(),
-            people.dates(),
+            combine(people.dates(), people.partners(), ::Pair),
             people.numbers(),
             deps.keepInTouch().state,
             looks
-        ) { all, dates, numbers, keep, (locked, logged) ->
+        ) { all, (dates, partners), numbers, keep, (locked, logged) ->
             build(
                 context,
                 all,
                 dates,
+                partners,
                 numbers,
                 locked,
                 LocalDate.now(),
@@ -142,12 +143,13 @@ object Widgets {
         context: Context,
         people: List<Person>,
         dates: List<ImportantDate>,
+        partners: Map<String, List<String>>,
         numbers: Map<String, String>,
         locked: Boolean,
         today: LocalDate,
         waiting: Waiting
     ): WidgetData {
-        val yearly = yearlyDates(people, dates)
+        val yearly = yearlyDates(people, dates, partners)
         val due = waiting.due.map { it.personId } + listOfNotNull(waiting.next, waiting.logged?.personId)
         val shown = if (locked) emptySet() else (comingUp(yearly, today).flatMap { it.personIds } + due).toSet()
         return WidgetData(
@@ -164,7 +166,7 @@ object Widgets {
         photos.keys.retainAll(people.mapNotNull { it.photoPath }.toSet())
         return people.associate { p ->
             val photo = p.photoPath?.let { path -> photos[path] ?: small(context, path)?.also { photos[path] = it } }
-            p.id to Face(p.firstName ?: p.displayName, p.initials, photo)
+            p.id to Face(p.shortName, p.initials, photo)
         }
     }
 
@@ -182,7 +184,8 @@ object Widgets {
     suspend fun watch(context: Context) {
         val deps = Reminders.deps(context)
         val people = deps.people()
-        combine(people.people(), people.dates(), people.numbers(), deps.keepInTouch().state, hidden(deps.settings())) { _, _, _, _, _ -> }
+        val dates = combine(people.dates(), people.partners(), ::Pair)
+        combine(people.people(), dates, people.numbers(), deps.keepInTouch().state, hidden(deps.settings())) { _, _, _, _, _ -> }
             .debounce(500)
             .conflate()
             .collect { redraw(context) }

@@ -61,9 +61,9 @@ import io.github.advaithsrinivas05.banyan.domain.Due
 import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.domain.upcoming
-import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.enters
 import io.github.advaithsrinivas05.banyan.ui.common.rememberEntrance
+import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.people.Entry
 import io.github.advaithsrinivas05.banyan.ui.people.NewPersonIcon
@@ -134,12 +134,12 @@ constructor(
     val toMatch = sync.dateSuggestions
     val dateSources = settings.dateSources
     val state =
-        combine(people.people(), people.dates(), keep.state) { all, dates, k ->
+        combine(people.people(), people.dates(), people.partners(), keep.state) { all, dates, partners, k ->
             val (due, next) = dueAndNext(k, System.currentTimeMillis())
             HomeState(
-                comingUp(yearlyDates(all, dates), LocalDate.now()),
+                comingUp(yearlyDates(all, dates, partners), LocalDate.now()),
                 dates.any { it.type != DateType.DEATH },
-                all.firstOrNull { it.isMe }?.let { it.firstName ?: it.displayName },
+                all.firstOrNull { it.isMe }?.let { it.shortName },
                 all.associateBy { it.id },
                 k.intervals.isNotEmpty(),
                 due,

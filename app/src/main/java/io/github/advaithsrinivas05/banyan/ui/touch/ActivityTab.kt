@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +64,7 @@ import io.github.advaithsrinivas05.banyan.domain.SNOOZE_FOREVER
 import io.github.advaithsrinivas05.banyan.domain.contactStats
 import io.github.advaithsrinivas05.banyan.domain.everyLabel
 import io.github.advaithsrinivas05.banyan.domain.since
+import io.github.advaithsrinivas05.banyan.ui.common.clockTime
 import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.SyncIcon
@@ -156,10 +158,12 @@ private fun Interaction.icon() = when {
 private fun listed(names: List<String>) =
     if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
 
-/** "Fri 4 Dec, 18:30", or just the day when no time was logged. */
+/** "Fri 4 Dec, 18:30" or "6:30 PM", or just the day when no time was logged. */
+@Composable
 fun whenLabel(i: Interaction, zone: ZoneId = ZoneId.systemDefault()): String {
     val t = Instant.ofEpochMilli(i.timestamp).atZone(zone)
-    return t.format(DateTimeFormatter.ofPattern(if (i.timeKnown) "EEE d MMM, HH:mm" else "EEE d MMM"))
+    val day = t.format(DateTimeFormatter.ofPattern("EEE d MMM"))
+    return if (i.timeKnown) "$day, ${clockTime(LocalContext.current, t.toLocalTime())}" else day
 }
 
 /** "Snoozed until 13 Dec", or just "Snoozed" when it lasts until turned back on. */

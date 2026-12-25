@@ -37,7 +37,7 @@ fun reminderOffsets(
     else -> defaults
 }
 
-/** One person's yearly date; [name] is what titles call them and [offsets] the days before it to remind. */
+/** One person's yearly date; [name] is what titles call them, [offsets] the days before it to remind, [partners] their own. */
 data class YearlyDate(
     val id: String,
     val personId: String,
@@ -48,12 +48,19 @@ data class YearlyDate(
     val day: Int,
     val month: Int,
     val year: Int?,
-    val offsets: Set<Int> = emptySet()
+    val offsets: Set<Int> = emptySet(),
+    val partners: List<String> = emptyList()
 )
+
+/** Splits [rows], which share an anniversary, into the couples linked as partners and everyone else by themselves. */
+fun <T> couples(rows: List<T>, person: (T) -> String, partners: (T) -> List<String>): List<List<T>> {
+    val all = rows.map(person).toSet()
+    return rows.groupBy { r -> listOf(person(r), partners(r).filter { it in all }.minOrNull() ?: person(r)).sorted() }.values.toList()
+}
 
 /**
  * A date on the list. [title] says whose and what ("Meera turns 30"), [kind] what sort of date it is. [remembering]
- * marks someone who has passed away. An anniversary both partners have is one entry with both [personIds]. [names] are
+ * marks someone who has passed away. An anniversary two linked partners have is one entry with both [personIds]. [names] are
  * theirs in the same order, and [years] how many it makes, when the year is known.
  */
 data class Upcoming(
@@ -72,7 +79,7 @@ data class Upcoming(
 /** Every date in the next [days] days, soonest first. */
 fun upcoming(dates: List<YearlyDate>, today: LocalDate, days: Long): List<Upcoming> = dates
     .mapNotNull { d ->
-        if (d.day == 0) return@mapNotNull null
+        if (!isValidDate(d.day, d.month, null)) return@mapNotNull null
         // atYear moves 29 February to the 28th in other years.
         val md = MonthDay.of(d.month, d.day)
         val next = md.atYear(today.year).let { if (it.isBefore(today)) md.atYear(today.year + 1) else it }
@@ -80,6 +87,7 @@ fun upcoming(dates: List<YearlyDate>, today: LocalDate, days: Long): List<Upcomi
     }
     .groupBy { (d, next) -> if (d.type == DateType.ANNIVERSARY) "$next ${d.year} ${d.label}" else d.id }
     .values
+    .flatMap { rows -> couples(rows, { it.first.personId }, { it.first.partners }) }
     .map { rows ->
         val (d, next) = rows.first()
         val names = rows.joinToString(" and ") { it.first.name }

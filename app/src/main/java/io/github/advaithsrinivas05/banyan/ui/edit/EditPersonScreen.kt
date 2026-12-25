@@ -63,7 +63,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
@@ -110,6 +109,7 @@ import io.github.advaithsrinivas05.banyan.data.db.SocialHandle
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.system.PhoneCalendar
 import io.github.advaithsrinivas05.banyan.domain.DateType
+import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.SexPicker
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
@@ -139,14 +139,20 @@ fun EditPersonScreen(viewModel: EditPersonViewModel, onBack: () -> Unit, onSaved
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableStateOf(EditTab.BASICS) }
+    // Stays true once saved, so a second tap while the page closes does nothing either.
+    var saving by remember { mutableStateOf(false) }
     val save: () -> Unit = {
-        scope.launch {
-            val id = viewModel.save()
-            if (id != null) {
-                onSaved(id)
-            } else {
-                // Names and dates both live on Basics, so show it to surface the error.
-                tab = EditTab.BASICS
+        if (!saving) {
+            saving = true
+            scope.launch {
+                val id = viewModel.save()
+                if (id != null) {
+                    onSaved(id)
+                } else {
+                    saving = false
+                    // Names and dates both live on Basics, so show it to surface the error.
+                    tab = EditTab.BASICS
+                }
             }
         }
     }
@@ -341,8 +347,7 @@ private fun PassedAwayCard(checked: Boolean, onChange: (Boolean) -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Passed away", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            val c = LocalContrast.current
-            Switch(checked, null, colors = SwitchDefaults.colors(checkedTrackColor = c.accentFill, checkedThumbColor = c.onAccentFill))
+            AccentSwitch(checked)
         }
     }
 }
@@ -417,7 +422,7 @@ private fun SaveToPhoneCard(viewModel: EditPersonViewModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Save to phone contacts", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(viewModel.saveToPhone, null)
+            AccentSwitch(viewModel.saveToPhone)
         }
         if (viewModel.saveToPhone) {
             val label = viewModel.accounts.firstOrNull { it.matches(viewModel.account) }?.label ?: viewModel.accounts.first().label

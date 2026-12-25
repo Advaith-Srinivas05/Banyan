@@ -9,8 +9,8 @@ fun parseContactDate(raw: String): YearlyDay? {
     val (y, mo, d) = m.destructured
     val month = mo.toInt()
     val day = d.toInt()
-    if (month !in 1..12 || day !in 1..31) return null
-    return YearlyDay(month, day, y.toIntOrNull())
+    val year = y.toIntOrNull()
+    return if (isValidDate(day, month, year)) YearlyDay(month, day, year) else null
 }
 
 private fun norm(s: String?) = s.orEmpty().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")

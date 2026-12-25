@@ -18,8 +18,9 @@ class CalendarSendTest {
         deceased: Boolean = false,
         inContacts: Boolean = false,
         fromCalendar: Boolean = false,
-        pinned: String? = null
-    ) = SendDate(id, name, type, label, day, month, year, deceased, inContacts, fromCalendar, pinned)
+        pinned: String? = null,
+        partners: List<String> = emptyList()
+    ) = SendDate(id, name, type, label, day, month, year, deceased, inContacts, fromCalendar, pinned, name, partners)
 
     private val rules = SendRules("usual", setOf(SendKind.BIRTHDAYS, SendKind.ANNIVERSARIES), rememberDeceased = false)
 
@@ -61,12 +62,14 @@ class CalendarSendTest {
 
     @Test
     fun aSharedAnniversaryIsOneEntryUnlessSplitBetweenCalendars() {
-        val hers = date("b", DateType.ANNIVERSARY)
-        val his = date("a", DateType.ANNIVERSARY, name = "Arjun Rao")
+        val hers = date("b", DateType.ANNIVERSARY, partners = listOf("Arjun Rao"))
+        val his = date("a", DateType.ANNIVERSARY, name = "Arjun Rao", partners = listOf("Meera Rao"))
         val one = calendarEntries(listOf(hers, his), rules).single()
         assertEquals("Arjun Rao and Meera Rao's anniversary", one.title)
         assertEquals("a,b", one.key)
         assertEquals(2, calendarEntries(listOf(hers, his.copy(pinned = "trips")), rules).size)
+        val friend = date("c", DateType.ANNIVERSARY, name = "Kavya")
+        assertEquals("Not their partner", listOf("a,b", "c"), calendarEntries(listOf(hers, friend, his), rules).map { it.key })
     }
 
     @Test

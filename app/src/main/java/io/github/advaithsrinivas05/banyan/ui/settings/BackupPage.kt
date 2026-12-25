@@ -35,7 +35,6 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -62,6 +61,8 @@ import androidx.navigation3.runtime.NavKey
 import io.github.advaithsrinivas05.banyan.data.AutoBackup
 import io.github.advaithsrinivas05.banyan.data.BackupOften
 import io.github.advaithsrinivas05.banyan.data.backup.FamilyImport
+import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
+import io.github.advaithsrinivas05.banyan.ui.common.clockTime
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -156,7 +157,7 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
                 if (protected) asOwner { ask = Ask.NEW_PASSWORD } else ask = Ask.NEW_PASSWORD
             }
         ) {
-            Switch(
+            AccentSwitch(
                 protected,
                 { ask = if (it) Ask.NEW_PASSWORD else Ask.PASSWORD_OFF },
                 Modifier.semantics { contentDescription = "Password" }
@@ -312,7 +313,12 @@ internal fun RestoreDialog(madeAt: Long, holds: String, peopleNow: Int, onCancel
                     Icon(FileIcon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                     Column {
                         Text(
-                            dayOf(madeAt, "d MMM yyyy, HH:mm"),
+                            "${dayOf(
+                                madeAt
+                            )}, ${clockTime(
+                                LocalContext.current,
+                                Instant.ofEpochMilli(madeAt).atZone(ZoneId.systemDefault()).toLocalTime()
+                            )}",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )

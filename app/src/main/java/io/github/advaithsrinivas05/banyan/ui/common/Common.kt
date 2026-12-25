@@ -1,5 +1,9 @@
 package io.github.advaithsrinivas05.banyan.ui.common
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -52,10 +58,12 @@ import io.github.advaithsrinivas05.banyan.domain.reminderOffsets
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import java.io.File
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
-/** First and last name, falling back to the nickname. */
+/** First and last name, falling back to the first nickname. */
 val Person.displayName: String
-    get() = listOfNotNull(firstName, lastName).joinToString(" ").trim().ifBlank { nicknames.orEmpty().trim() }
+    get() = listOfNotNull(firstName, lastName).joinToString(" ").trim().ifBlank { nicknames.orEmpty().substringBefore(',').trim() }
 
 /** Their first name, or what [displayName] has without one. */
 val Person.shortName: String
@@ -74,14 +82,20 @@ fun lifeSpan(person: Person, dates: List<ImportantDate>): String? {
     return if (born != null && died != null) "$born to $died" else "Passed away"
 }
 
-/** Everyone's dates with the reminders that apply to each. Dates of people not in [people] are left out. */
-fun yearlyDates(people: List<Person>, dates: List<ImportantDate>, defaults: ReminderDefaults = ReminderDefaults()): List<YearlyDate> {
+/** Everyone's dates with their [partners] and the reminders that apply to each. Dates of people not in [people] are left out. */
+fun yearlyDates(
+    people: List<Person>,
+    dates: List<ImportantDate>,
+    partners: Map<String, List<String>>,
+    defaults: ReminderDefaults = ReminderDefaults()
+): List<YearlyDate> {
     val byId = people.associateBy { it.id }
     return dates.mapNotNull { d ->
         val p = byId[d.personId] ?: return@mapNotNull null
         YearlyDate(
-            d.id, p.id, p.firstName ?: p.displayName, p.isDeceased, d.type, d.label, d.day, d.month, d.year,
-            reminderOffsets(d.type, d.reminderEnabled, d.reminderOffsets, p.isDeceased, defaults.days[d.type], defaults.rememberDeceased)
+            d.id, p.id, p.shortName, p.isDeceased, d.type, d.label, d.day, d.month, d.year,
+            reminderOffsets(d.type, d.reminderEnabled, d.reminderOffsets, p.isDeceased, defaults.days[d.type], defaults.rememberDeceased),
+            partners[p.id].orEmpty()
         )
     }
 }
@@ -142,6 +156,29 @@ fun ComingLater(text: String) {
             textAlign = TextAlign.Center
         )
     }
+}
+
+/** [time] on the phone's 12 or 24-hour clock. */
+fun clockTime(context: Context, time: LocalTime): String =
+    time.format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"))
+
+/** Opens the dialer with [number] in it. */
+fun dial(number: String) = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+
+/** Opens the messages app to write to [number]. */
+fun message(number: String) = Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null))
+
+/** A switch in the accent colour; [onChange] is null when the row around it does the switching. */
+@Composable
+fun AccentSwitch(on: Boolean, onChange: ((Boolean) -> Unit)? = null, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val c = LocalContrast.current
+    Switch(
+        on,
+        onChange,
+        modifier,
+        enabled = enabled,
+        colors = SwitchDefaults.colors(checkedTrackColor = c.accentFill, checkedThumbColor = c.onAccentFill)
+    )
 }
 
 internal fun strokeIcon(name: String, path: String) = ImageVector

@@ -155,7 +155,8 @@ fun GroupsScreen(
     viewModel: GroupsViewModel = hiltViewModel()
 ) {
     val showMap by viewModel.showMap.collectAsStateWithLifecycle()
-    val camera = remember { Camera() }
+    // Saved, so a page opened over the map doesn't lose your place on it.
+    val camera = rememberSaveable(saver = Camera.Saver) { Camera() }
     val scope = rememberCoroutineScope()
     // Set by the map so the toolbar's Fit all can reach it.
     var fit by remember { mutableStateOf<(suspend () -> Unit)?>(null) }

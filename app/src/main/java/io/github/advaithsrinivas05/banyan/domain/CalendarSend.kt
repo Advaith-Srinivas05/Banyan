@@ -32,7 +32,9 @@ data class SendDate(
     val deceased: Boolean,
     val inContacts: Boolean,
     val fromCalendar: Boolean,
-    val pinned: String?
+    val pinned: String?,
+    val personId: String,
+    val partners: List<String> = emptyList()
 ) {
     val kind = when (type) {
         DateType.BIRTHDAY -> if (inContacts) SendKind.CONTACT_BIRTHDAYS else SendKind.BIRTHDAYS
@@ -78,11 +80,12 @@ data class CalendarEntry(
     fun inYear(year: Int): LocalDate = MonthDay.of(month, day).atYear(year)
 }
 
-/** The events [dates] make under [rules]. An anniversary both partners have is one event. */
+/** The events [dates] make under [rules]. An anniversary two linked partners have is one event. */
 fun calendarEntries(dates: List<SendDate>, rules: SendRules, locale: Locale = Locale.getDefault()): List<CalendarEntry> = dates
     .mapNotNull { d -> rules.calendarOf(d)?.takeIf { isValidDate(d.day, d.month, d.year) }?.let { d to it } }
     .groupBy { (d, cal) -> if (d.type == DateType.ANNIVERSARY) "$cal ${d.day} ${d.month} ${d.year} ${d.label}" else d.id }
     .values
+    .flatMap { rows -> couples(rows, { it.first.personId }, { it.first.partners }) }
     .map { rows ->
         val (d, calendar) = rows.first()
         val names = rows.map { it.first.name }.sorted().joinToString(" and ")

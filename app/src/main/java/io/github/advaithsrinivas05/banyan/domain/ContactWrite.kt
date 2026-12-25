@@ -11,7 +11,11 @@ enum class ContactKind { NAME, PHONE, EMAIL, BIRTHDAY, ADDRESS, NICKNAME, NOTE, 
 data class Wanted(val kind: ContactKind, val value: String, val label: String? = null)
 
 /** A row already on the contact, in the same form as [Wanted.value]; [writable] when its raw contact can be changed. */
-data class ExistingRow(val id: Long, val kind: ContactKind, val value: String, val writable: Boolean)
+data class ExistingRow(val id: Long, val kind: ContactKind, val value: String, val writable: Boolean) {
+    /** Whether Banyan can read it. A date in another form never reached Banyan, so its absence there means nothing. */
+    val readable
+        get() = (kind != ContactKind.BIRTHDAY && kind != ContactKind.EVENT) || parseContactDate(value.substringAfter('\n')) != null
+}
 
 /** What to do to the contact's rows: [insert] goes in the raw contact Banyan writes to. */
 data class WritePlan(val delete: List<Long>, val update: List<Pair<Long, Wanted>>, val insert: List<Wanted>) {
@@ -39,8 +43,8 @@ data class PhoneEvent(val type: DateType, val label: String?, val day: YearlyDay
 /**
  * Makes the contact match [wanted], touching only writable rows. Phones, emails, addresses, events and the birthday
  * are copied into Banyan when it reads the contact, so one missing from [wanted] was removed in Banyan and goes from
- * the phone too. A name, nickname or note is never removed. A value already on any row, writable or not, isn't added
- * again.
+ * the phone too, unless it's a date Banyan can't read. A name, nickname or note is never removed. A value already on
+ * any row, writable or not, isn't added again.
  */
 fun planWrite(wanted: List<Wanted>, rows: List<ExistingRow>): WritePlan {
     val delete = mutableListOf<Long>()
@@ -51,7 +55,7 @@ fun planWrite(wanted: List<Wanted>, rows: List<ExistingRow>): WritePlan {
         val have = rows.filter { it.kind == kind }
         when (kind) {
             ContactKind.PHONE, ContactKind.EMAIL, ContactKind.ADDRESS, ContactKind.EVENT -> {
-                have.filter { r -> r.writable && want.none { same(kind, it.value, r.value) } }.forEach { delete += it.id }
+                have.filter { r -> r.writable && r.readable && want.none { same(kind, it.value, r.value) } }.forEach { delete += it.id }
                 want.filter { w -> have.none { same(kind, w.value, it.value) } }
                     .distinctBy { it.value.lowercase() }
                     .forEach { insert += it }
@@ -64,7 +68,7 @@ fun planWrite(wanted: List<Wanted>, rows: List<ExistingRow>): WritePlan {
             }
             ContactKind.BIRTHDAY -> {
                 val w = want.firstOrNull()
-                val writable = have.filter { it.writable }
+                val writable = have.filter { it.writable && it.readable }
                 when {
                     w == null -> writable.forEach { delete += it.id }
                     have.any { same(kind, w.value, it.value) } ->
@@ -81,7 +85,7 @@ fun planWrite(wanted: List<Wanted>, rows: List<ExistingRow>): WritePlan {
     return WritePlan(delete, update, insert)
 }
 
-/** Which way a linked person and contact sync: push Banyan's copy, pull the phone's, or nothing to do. */
+/** Which way a linked person and contact sync: push Banyan's copy or pull the phone's. */
 enum class SyncWay { PUSH, PULL }
 
 /**

@@ -60,7 +60,7 @@ class WidgetLayoutTest {
     @Test
     fun hiddenDatesSayWhatAndWhenButNotWhose() {
         val couple = listOf("Priya", "Arjun").mapIndexed { i, name ->
-            YearlyDate("d$i", "p$i", name, false, DateType.ANNIVERSARY, null, 2, 1, 2015)
+            YearlyDate("d$i", "p$i", name, false, DateType.ANNIVERSARY, null, 2, 1, 2015, partners = listOf("p${1 - i}"))
         }
         val u = upcoming(couple, today, 30).single()
         assertEquals("Priya +1", u.shortName)

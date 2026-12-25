@@ -77,9 +77,11 @@ import io.github.advaithsrinivas05.banyan.data.NotifyStyle
 import io.github.advaithsrinivas05.banyan.data.Sound
 import io.github.advaithsrinivas05.banyan.domain.REMINDER_CHOICES
 import io.github.advaithsrinivas05.banyan.domain.offsetsLabel
+import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
 import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
+import io.github.advaithsrinivas05.banyan.ui.common.clockTime
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.person.ChatIcon
 import io.github.advaithsrinivas05.banyan.ui.phone.CakeIcon
@@ -87,8 +89,6 @@ import io.github.advaithsrinivas05.banyan.ui.phone.RingsIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 
 internal fun notificationsAllowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
@@ -273,7 +273,7 @@ private fun KindRow(kind: NotifyKind, s: KindSettings, enabled: Boolean, onOpen:
     trailingContent = {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             VerticalDivider(Modifier.height(32.dp))
-            Switch(s.on, onSwitch, enabled = enabled)
+            AccentSwitch(s.on, onSwitch, enabled = enabled)
         }
     },
     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -556,8 +556,8 @@ private fun NotificationPreview(kind: NotifyKind, s: KindSettings) {
     }
 }
 
-internal fun timeLabel(minutes: Int): String =
-    LocalTime.of(minutes / 60, minutes % 60).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+@Composable
+internal fun timeLabel(minutes: Int) = clockTime(LocalContext.current, LocalTime.of(minutes / 60, minutes % 60))
 
 /** A tick per reminder choice: on the day, 1, 3, 7 and 14 days before. */
 @Composable

@@ -323,6 +323,16 @@ constructor(@ApplicationContext context: Context) {
 
     fun setSaveNewToContacts(on: Boolean) = prefs.edit { putBoolean(SAVE_NEW_TO_CONTACTS, on) }
 
+    private val unlinkedFlow = MutableStateFlow(prefs.getStringSet(UNLINKED, null).orEmpty().toSet())
+
+    /** People unlinked from their contact by hand, so a shared number doesn't link them again. */
+    val unlinked: StateFlow<Set<String>> = unlinkedFlow
+
+    fun setUnlinked(ids: Set<String>) {
+        prefs.edit { putStringSet(UNLINKED, ids) }
+        unlinkedFlow.value = ids
+    }
+
     private val callsFlow = MutableStateFlow(prefs.getBoolean(CALL_LOG, false))
 
     /** Whether calls from the phone's log become Activity entries (foss build only). */
@@ -420,6 +430,7 @@ constructor(@ApplicationContext context: Context) {
         private const val CONTACTS = "contacts"
         private const val CONTACTS_ACCOUNT = "contacts_account"
         private const val SAVE_NEW_TO_CONTACTS = "save_new_to_contacts"
+        private const val UNLINKED = "unlinked_people"
         private const val CALL_LOG = "call_log"
         private const val TEXTS = "texts"
         private const val DATE_SOURCES = "date_sources"

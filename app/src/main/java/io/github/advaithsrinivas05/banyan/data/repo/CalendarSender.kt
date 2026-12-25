@@ -61,8 +61,9 @@ constructor(
         val people = db.personDao().observeAll().first().associateBy { it.id }
         val contacts = inContacts()
         val calendar = fromCalendar()
+        val partners = db.personDao().observeSpouses().first().partners()
         return db.personDao().observeDates().first().mapNotNull { d ->
-            people[d.personId]?.let { d.toSend(it, d.personId in contacts, d.id in calendar) }
+            people[d.personId]?.let { d.toSend(it, d.personId in contacts, d.id in calendar, partners[it.id].orEmpty()) }
         }
     }
 
@@ -70,14 +71,8 @@ constructor(
     @OptIn(FlowPreview::class)
     suspend fun watch() {
         val rules = settings.sending.map { it.copy(sent = emptyMap()) }.distinctUntilChanged()
-        combine(db.personDao().observeAll(), db.personDao().observeDates(), rules, settings.rememberDeceased, settings.contacts) {
-                _,
-                _,
-                _,
-                _,
-                _
-            ->
-        }
+        val dates = combine(db.personDao().observeAll(), db.personDao().observeDates(), db.personDao().observeSpouses()) { _, _, _ -> }
+        combine(dates, rules, settings.rememberDeceased, settings.contacts) { _, _, _, _ -> }
             .debounce(500)
             .conflate()
             .collect { run() }
@@ -139,7 +134,7 @@ constructor(
     }
 }
 
-fun ImportantDate.toSend(p: Person, inContacts: Boolean, fromCalendar: Boolean) = SendDate(
+fun ImportantDate.toSend(p: Person, inContacts: Boolean, fromCalendar: Boolean, partners: List<String> = emptyList()) = SendDate(
     id,
     listOfNotNull(p.firstName, p.lastName).joinToString(" ").ifBlank { p.nicknames.orEmpty().substringBefore(',').trim() },
     type,
@@ -150,5 +145,7 @@ fun ImportantDate.toSend(p: Person, inContacts: Boolean, fromCalendar: Boolean) 
     p.isDeceased,
     type == DateType.BIRTHDAY && (inContacts || contactKey != null),
     fromCalendar,
-    calendar
+    calendar,
+    p.id,
+    partners
 )

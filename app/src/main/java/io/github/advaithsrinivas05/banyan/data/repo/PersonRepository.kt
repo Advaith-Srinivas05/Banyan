@@ -4,6 +4,8 @@ import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.PersonDao
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Phone
+import io.github.advaithsrinivas05.banyan.data.db.Relationship
+import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
 import javax.inject.Inject
 import kotlinx.coroutines.flow.map
 
@@ -20,6 +22,9 @@ constructor(private val dao: PersonDao) {
     fun personTags() = dao.observePersonTags()
 
     fun dates() = dao.observeDates()
+
+    /** Everyone's current partners. */
+    fun partners() = dao.observeSpouses().map { it.partners() }
 
     /** Each person's main number. */
     fun numbers() = dao.observePhones().map { all -> all.groupBy({ it.personId }, { it.number }).mapValues { it.value.first() } }
@@ -43,3 +48,8 @@ constructor(private val dao: PersonDao) {
         dao.save(details.copy(person = p.copy(createdAt = p.createdAt.takeIf { it > 0 } ?: now, updatedAt = now)))
     }
 }
+
+/** Each person's current partners among these partner links. */
+fun List<Relationship>.partners(): Map<String, List<String>> = filterNot { it.asFamilyLink().ex }
+    .flatMap { listOf(it.personA to it.personB, it.personB to it.personA) }
+    .groupBy({ it.first }, { it.second })

@@ -1,7 +1,6 @@
 package io.github.advaithsrinivas05.banyan.widget
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -26,7 +25,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.createBitmap
-import androidx.core.net.toUri
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -60,6 +58,7 @@ import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.cellsWide
 import io.github.advaithsrinivas05.banyan.domain.titleOn
+import io.github.advaithsrinivas05.banyan.ui.common.dial
 import io.github.advaithsrinivas05.banyan.ui.home.whenLabel
 import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
 import io.github.advaithsrinivas05.banyan.work.Reminders
@@ -259,7 +258,7 @@ internal fun RoundButton(@DrawableRes icon: Int, label: String, modifier: Glance
 internal fun CallButton(name: String, number: String, fill: Shade, tint: Shade, size: Dp = 44.dp) = RoundButton(
     R.drawable.ic_widget_call,
     "Call $name",
-    GlanceModifier.clickable(actionStartActivity(Intent(Intent.ACTION_DIAL, "tel:$number".toUri()))),
+    GlanceModifier.clickable(actionStartActivity(dial(number))),
     fill,
     tint,
     size

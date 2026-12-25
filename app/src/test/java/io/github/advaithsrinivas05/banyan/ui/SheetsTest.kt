@@ -152,7 +152,7 @@ class SheetsTest {
             }
         }
         composeRule.onNodeWithText("Changes it for everyone in it").assertExists()
-        listOf("19 Dec", "13:30", "Old note").forEach { composeRule.onNodeWithText(it).assertExists() }
+        listOf("19 Dec", "1:30 PM", "Old note").forEach { composeRule.onNodeWithText(it).assertExists() }
         composeRule.onNodeWithText("Call").assertDoesNotExist()
         composeRule.onNodeWithText("Save").performClick()
         assertEquals(one.copy(id = saved!!.id, sharedId = null), saved)

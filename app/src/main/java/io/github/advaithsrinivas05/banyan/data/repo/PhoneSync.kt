@@ -252,6 +252,11 @@ constructor(
     /** Whether Banyan may change phone contacts at all: reading on and writing allowed. */
     fun canChangeContacts() = contactsOn() && writer.allowed()
 
+    /** Whether Android must first let Banyan change contacts before starring or deleting [ids]: people, or contacts not saved yet. */
+    suspend fun needsWrite(ids: Collection<String>) = contactsOn() &&
+        !writer.allowed() &&
+        (ids.any { it.startsWith(CONTACT_PREFIX) } || links.all().any { it.personId in ids })
+
     /** Before [personId] is deleted: deletes their linked contact too. */
     suspend fun deleting(personId: String) = mutex.withLock {
         withContext(Dispatchers.IO) {
@@ -337,8 +342,7 @@ constructor(
     suspend fun linkPicked(personId: String, uri: android.net.Uri) = mutex.withLock {
         withContext(Dispatchers.IO) {
             val key = contacts.lookupKey(uri) ?: return@withContext
-            val l = ContactLink(personId, key)
-            links.upsert(l)
+            val l = linkByHand(personId, key)
             if (contactsOn()) merge(l)?.let { links.upsert(it) }
         }
     }
@@ -351,11 +355,11 @@ constructor(
         linkByNumber()
     }
 
-    // A contact that shares a number with exactly one unlinked person is them. Marked in step first, so the contact's
-    // details are copied in rather than Banyan's pushed over them.
+    // A contact that shares a number with exactly one unlinked person is them, unless they were unlinked by hand. Marked
+    // in step first, so the contact's details are copied in rather than Banyan's pushed over them.
     private suspend fun linkByNumber() {
         val linked = links.all()
-        val people = linked.map { it.personId }.toSet()
+        val people = linked.map { it.personId }.toSet() + settings.unlinked.value
         val keys = linked.map { it.lookupKey }.toSet()
         val owners = dao.allPhones().filter { it.personId !in people }
             .mapNotNull { p -> numberKey(p.number)?.let { it to p.personId } }
@@ -442,19 +446,24 @@ constructor(
         }
     }
 
+    private suspend fun linkByHand(personId: String, key: String): ContactLink {
+        settings.setUnlinked(settings.unlinked.value - personId)
+        return ContactLink(personId, key).also { links.upsert(it) }
+    }
+
     /** Links [personId] to phone contact [key] and copies its details at once. */
     suspend fun link(personId: String, key: String) = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val l = ContactLink(personId, key)
-            links.upsert(l)
+            val l = linkByHand(personId, key)
             if (contactsOn()) sync(l)?.let { links.upsert(it) }
         }
     }
 
-    /** Unlinks; what was copied stays as plain Banyan data. */
+    /** Unlinks for good: a shared number won't link them again. What was copied stays as plain Banyan data. */
     suspend fun unlink(personId: String, key: String) = mutex.withLock {
         dao.detach(key)
         links.delete(personId, key)
+        settings.setUnlinked(settings.unlinked.value + personId)
     }
 
     /** Creates a person for each contact in [keys], linked to it, and adds them to group [tagId] if given. */

@@ -684,7 +684,8 @@ private fun PeekSheet(
         phone,
         onOpenProfile,
         onOpenActivity,
-        PeekAction(Icons.Default.Add, "Add relative", onAddRelative)
+        PeekAction(Icons.Default.Add, "Add relative", onAddRelative),
+        node.color?.let { Color(it) } ?: MaterialTheme.colorScheme.secondary
     ) {
         val inLine = state.view.mode == TreeMode.DESCENDANTS && state.root == p.id
         val tiles = buildList {

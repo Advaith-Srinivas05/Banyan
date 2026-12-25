@@ -79,6 +79,7 @@ class ContactWriteTest {
             PhoneContact("k", 1, given ?: "Amma", given, null, emptyList(), emptyList(), null, null, nickname = nickname, note = note)
         assertEquals(Person(p.id, "Lakshmi K", null, "Amma", notes = "Ours"), withContactNames(p, contact("Lakshmi K")))
         assertEquals("Theirs", withContactNames(p, contact("Lakshmi", note = "Theirs")).notes)
+        assertEquals("Ammu", withContactNames(p, contact("Lakshmi", nickname = "Ammu")).nicknames)
         // Someone known only as Amma here keeps having no name.
         val amma = Person(nicknames = "Amma")
         assertEquals(amma, withContactNames(amma, contact("Amma")))
@@ -121,6 +122,18 @@ class ContactWriteTest {
         assertEquals(listOf(1L to want), changed.update)
         assertEquals(listOf(2L), changed.delete)
         assertEquals(listOf(1L), planWrite(emptyList(), listOf(row(1, ContactKind.BIRTHDAY, "1991-01-01"))).delete)
+    }
+
+    @Test
+    fun datesBanyanCantReadStayOnThePhone() {
+        val rows = listOf(
+            row(1, ContactKind.BIRTHDAY, "5/17/1990"),
+            row(2, ContactKind.EVENT, "Anniversary\nMay 17"),
+            row(3, ContactKind.EVENT, "Other\n1990-02-30")
+        )
+        assert(planWrite(emptyList(), rows).isEmpty)
+        val birthday = Wanted(ContactKind.BIRTHDAY, "1991-01-01")
+        assertEquals(WritePlan(emptyList(), emptyList(), listOf(birthday)), planWrite(listOf(birthday), rows))
     }
 
     @Test

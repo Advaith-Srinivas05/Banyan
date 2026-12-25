@@ -163,6 +163,7 @@ fun ConnectionSheet(
     var word by remember { mutableStateOf(editing?.let { RelationWord(it.choice, it.other.sex) }) }
     var more by remember { mutableStateOf(word != null && word !in commonWords(editing?.other?.sex)) }
     var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
     // Follow-on links whose tick the user flipped from its default.
     var flipped by remember { mutableStateOf(setOf<Link>()) }
     val first = profile.displayName.substringBefore(' ')
@@ -245,14 +246,15 @@ fun ConnectionSheet(
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 {
+                    saving = true
                     scope.launch {
                         val also = suggestions.filter { it.on != (it.link in flipped) }.map { it.link }
                         error = onSave(other, pick!!.choice, pick.sex, also, contact)
-                        if (error == null) sheet.hide().also { onDismiss() }
+                        if (error == null) sheet.hide().also { onDismiss() } else saving = false
                     }
                 },
                 Modifier.fillMaxWidth().height(48.dp),
-                enabled = pick != null,
+                enabled = pick != null && !saving,
                 colors = accentButtonColors()
             ) { Text(if (other == null && contact == null) "Next" else "Save") }
         }

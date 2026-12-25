@@ -62,6 +62,7 @@ data class BackupSettings(
     val rememberDeceased: Boolean = false,
     val reminderTime: Int = 10 * 60,
     val saveNewToContacts: Boolean = true,
+    val unlinked: Set<String> = emptySet(),
     val on: Set<WasOn> = emptySet(),
     val dateSources: Set<String>? = null,
     val notificationsOn: Boolean = true,
@@ -96,6 +97,7 @@ internal fun AppSettings.forBackup(undo: Boolean) = BackupSettings(
     rememberDeceased = rememberDeceased.value,
     reminderTime = reminderTime.value,
     saveNewToContacts = saveNewToContacts,
+    unlinked = unlinked.value,
     on = nowOn(),
     dateSources = dateSources.value.takeIf { undo },
     notificationsOn = notificationsOn.value,
@@ -130,6 +132,7 @@ internal fun AppSettings.take(s: BackupSettings, undo: Boolean, allowed: (WasOn)
     setRememberDeceased(s.rememberDeceased)
     setReminderTime(s.reminderTime)
     setSaveNewToContacts(s.saveNewToContacts)
+    setUnlinked(s.unlinked)
     // Each kind keeps its switch; notifications as a whole stay on only where this phone allows them and exact alarms.
     setKinds(s.allKinds)
     setNotificationsOn(s.notificationsOn && (undo || allowed(WasOn.DATE_REMINDERS)))

@@ -1,5 +1,6 @@
 package io.github.advaithsrinivas05.banyan.ui.settings
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,9 +23,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -33,8 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.net.toUri
+import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
+import kotlinx.coroutines.launch
 
 val SunIcon = strokeIcon(
     "Theme",
@@ -108,7 +115,7 @@ fun ClickRow(
 
 @Composable
 fun SwitchRow(title: String, detail: String?, on: Boolean, icon: ImageVector? = null, warn: Boolean = false, onChange: (Boolean) -> Unit) =
-    SettingRow(title, detail, icon, warn, Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange)) { Switch(on, null) }
+    SettingRow(title, detail, icon, warn, Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange)) { AccentSwitch(on) }
 
 fun hasPermission(context: Context, permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
@@ -131,4 +138,25 @@ fun rememberPermissionAsk(permission: String, onResult: (Boolean) -> Unit): () -
         onResult(granted)
     }
     return { launcher.launch(permission) }
+}
+
+/** Runs an action that changes phone contacts, asking Android's leave first when it's [needed]. A refusal drops the action. */
+@Composable
+fun rememberContactsWrite(needed: suspend () -> Boolean): (action: () -> Unit) -> Unit {
+    val scope = rememberCoroutineScope()
+    var waiting by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val ask = rememberPermissionAsk(Manifest.permission.WRITE_CONTACTS) { ok ->
+        if (ok) waiting?.invoke()
+        waiting = null
+    }
+    return { action ->
+        scope.launch {
+            if (needed()) {
+                waiting = action
+                ask()
+            } else {
+                action()
+            }
+        }
+    }
 }

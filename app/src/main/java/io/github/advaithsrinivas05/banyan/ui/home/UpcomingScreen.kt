@@ -1,6 +1,5 @@
 package io.github.advaithsrinivas05.banyan.ui.home
 
-import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -99,7 +98,7 @@ import io.github.advaithsrinivas05.banyan.ui.people.cardSlice
 import io.github.advaithsrinivas05.banyan.ui.person.RemindersDialog
 import io.github.advaithsrinivas05.banyan.ui.phone.kindIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.CalendarIcon
-import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
+import io.github.advaithsrinivas05.banyan.ui.settings.rememberContactsWrite
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import java.time.LocalDate
@@ -156,8 +155,14 @@ constructor(
 ) : ViewModel() {
     private val reminders = combine(settings.kinds, settings.notificationsOn, settings.rememberDeceased, ::reminderDefaults)
 
-    val state = combine(people.people(), people.dates(), reminders, groups.all()) { all, dates, defaults, tags ->
-        val yearly = yearlyDates(all, dates, defaults)
+    val state = combine(people.people(), people.dates(), people.partners(), reminders, groups.all()) {
+            all,
+            dates,
+            partners,
+            defaults,
+            tags
+        ->
+        val yearly = yearlyDates(all, dates, partners, defaults)
         // 366 so a 29 February a year away still shows.
         UpcomingState(
             upcoming(yearly, LocalDate.now(), 366),
@@ -199,8 +204,8 @@ constructor(
         viewModelScope.launch { groups.save(tag) }
     }
 
-    /** Whether Android must first let Banyan change contacts before starring. */
-    fun needsWrite() = sync.contactsOn() && !sync.canChangeContacts()
+    /** Whether Android must first let Banyan change contacts before starring [ids]. */
+    suspend fun needsWrite(ids: Collection<String>) = sync.needsWrite(ids)
 }
 
 enum class UpcomingAction { GROUP, REMINDER, FAVOURITE }
@@ -223,7 +228,7 @@ fun UpcomingScreen(
         viewModel.star(ids)
         picked = null
     }
-    val askWrite = rememberPermissionAsk(Manifest.permission.WRITE_CONTACTS) { star() }
+    val onPhone = rememberContactsWrite { viewModel.needsWrite(ids) }
     UpcomingContent(
         state,
         onBack,
@@ -234,11 +239,7 @@ fun UpcomingScreen(
         select = date,
         number = { id -> remember(id) { viewModel.number(id) }.collectAsStateWithLifecycle(null).value }
     ) { a ->
-        when {
-            a != UpcomingAction.FAVOURITE -> action = a
-            viewModel.needsWrite() -> askWrite()
-            else -> star()
-        }
+        if (a == UpcomingAction.FAVOURITE) onPhone(star) else action = a
     }
     when (action) {
         UpcomingAction.GROUP -> AddToGroupSheet(ids.size, state.tags, viewModel::createGroup, { action = null }) {

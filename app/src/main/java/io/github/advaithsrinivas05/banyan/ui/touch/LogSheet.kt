@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -101,6 +102,7 @@ import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.since
+import io.github.advaithsrinivas05.banyan.ui.common.clockTime
 import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
@@ -470,7 +472,7 @@ internal fun LogDrawer(
                 Field(
                     rememberVectorPainter(ClockIcon),
                     "Time",
-                    time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "Not set",
+                    time?.let { clockTime(LocalContext.current, it) } ?: "Not set",
                     { pickTime = true },
                     onClear = if (time == null) null else ({ time = null })
                 )

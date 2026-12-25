@@ -59,7 +59,8 @@ fun DateWheelDialog(day: Int, month: Int, year: Int?, onDismiss: () -> Unit, onD
     var d by remember { mutableIntStateOf(if (unset) today.dayOfMonth else day) }
     var m by remember { mutableIntStateOf(if (unset) today.monthValue else month) }
     var y by remember { mutableStateOf(if (unset) null else year) }
-    val years = remember { listOf<Int?>(null) + (today.year downTo 1900) }
+    // Reaches back to the date's own year, as an imported family tree can hold older ones.
+    val years = remember { listOf<Int?>(null) + (maxOf(today.year, y ?: 0) downTo minOf(1800, y ?: 1800)) }
     // 2000 was a leap year, so a date without a year can be 29 February.
     val maxDay = YearMonth.of(y ?: 2000, m).lengthOfMonth()
     val shownDay = d.coerceAtMost(maxDay)

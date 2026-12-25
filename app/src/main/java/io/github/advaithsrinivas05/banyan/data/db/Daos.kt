@@ -65,6 +65,9 @@ abstract class PersonDao {
     @Query("SELECT * FROM important_date")
     abstract fun observeDates(): Flow<List<ImportantDate>>
 
+    @Query("SELECT * FROM relationship WHERE type = 'SPOUSE'")
+    abstract fun observeSpouses(): Flow<List<Relationship>>
+
     @Query("SELECT * FROM phone")
     abstract fun observePhones(): Flow<List<Phone>>
 

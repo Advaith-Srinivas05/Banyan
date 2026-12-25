@@ -149,12 +149,15 @@ fun layoutFamily(root: String, people: List<String>, links: List<FamilyLink>): F
     val owned = HashMap<Block, MutableList<Block>>()
     for (b in blocks) home(b)?.let { owned.getOrPut(blockOf.getValue(it.first())) { mutableListOf() } += b }
     fun shift(b: Block, by: Float, r: Int) {
-        val family = HashSet<Block>()
-        val todo = ArrayDeque(owned[b].orEmpty())
-        while (todo.isNotEmpty()) todo.removeFirst().let { if (family.add(it)) todo += owned[it].orEmpty() }
+        // Everyone further right in a row moves too, so their children have to come along or they'd be left behind.
+        val moving = owned[b].orEmpty().toHashSet()
         for (k in r + 1 until rows.size) {
-            val from = rows[k].indexOfFirst { it in family }
-            if (from >= 0) rows[k].drop(from).forEach { o -> o.members.forEach { x[it] = x.getValue(it) + by } }
+            val from = rows[k].indexOfFirst { it in moving }
+            if (from < 0) continue
+            for (o in rows[k].drop(from)) {
+                o.members.forEach { x[it] = x.getValue(it) + by }
+                moving += owned[o].orEmpty()
+            }
         }
     }
     for (r in rows.indices.reversed()) {

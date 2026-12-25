@@ -19,16 +19,17 @@ class UpcomingTest {
         year: Int? = null,
         deceased: Boolean = false,
         offsets: Set<Int> = emptySet(),
-        label: String? = null
-    ) = YearlyDate(id, person, person, deceased, type, label, day, month, year, offsets)
+        label: String? = null,
+        partners: List<String> = emptyList()
+    ) = YearlyDate(id, person, person, deceased, type, label, day, month, year, offsets, partners)
 
     @Test
     fun listWrapsTheYearMergesPartnersAndRemembersTheDead() {
         val rows = upcoming(
             listOf(
                 date("1", "Meera", DateType.BIRTHDAY, 12, 12, 1996),
-                date("2", "Mohan", DateType.ANNIVERSARY, 2, 1, 1992, offsets = setOf(0)),
-                date("3", "Asha", DateType.ANNIVERSARY, 2, 1, 1992, offsets = setOf(1)),
+                date("2", "Mohan", DateType.ANNIVERSARY, 2, 1, 1992, offsets = setOf(0), partners = listOf("Asha")),
+                date("3", "Asha", DateType.ANNIVERSARY, 2, 1, 1992, offsets = setOf(1), partners = listOf("Mohan")),
                 date("4", "Gopal", DateType.BIRTHDAY, 13, 12, 1936, deceased = true),
                 date("5", "Gopal", DateType.DEATH, 14, 12, 2020, deceased = true),
                 date("6", "Priya", DateType.CUSTOM, 15, 12, label = "Graduation"),
@@ -46,6 +47,19 @@ class UpcomingTest {
         assertEquals(LocalDate.of(2027, 1, 2), rows[4].date)
         assertEquals(listOf("Mohan", "Asha"), rows[4].personIds)
         assertEquals(setOf(0, 1), rows[4].offsets)
+    }
+
+    @Test
+    fun onlyLinkedPartnersShareAnAnniversary() {
+        val rows = listOf("Ravi" to null, "Asha" to "Mohan", "Mohan" to "Asha").map { (who, partner) ->
+            date(who, who, DateType.ANNIVERSARY, 2, 1, partners = listOfNotNull(partner))
+        }
+        assertEquals(listOf("Ravi", "Asha and Mohan"), upcoming(rows, today, 30).map { it.title })
+    }
+
+    @Test
+    fun anImpossibleDateIsLeftOut() {
+        assertEquals(emptyList<Upcoming>(), upcoming(listOf(date("1", "Asha", DateType.BIRTHDAY, 30, 2)), today, 366))
     }
 
     @Test

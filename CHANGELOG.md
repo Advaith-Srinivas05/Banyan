@@ -10,6 +10,6 @@ The first release.
 - A log of calls and visits, and reminders to keep in touch
 - Optional links with phone contacts, calendars, the call log and texts
 - Calendar, Coming up and Keep in touch widgets
-- Backup to a file or Google Drive, with an optional password
+- Backup to a file, or automatically to a folder you pick, with an optional password
 - GEDCOM family tree import and export, plus contacts and spreadsheet export
 - App lock, eight colour themes, and light, dark and black looks

@@ -153,7 +153,8 @@ internal fun SourcesCard(
     onToggle: (String, Boolean) -> Unit
 ) {
     val accounts = calendars.groupBy { it.first.account }
-    var open by rememberSaveable { mutableStateOf(accounts.keys.singleOrNull()?.let { listOf(it) }.orEmpty()) }
+    // The calendars arrive after the page does, and opening a lone account waits for them.
+    var open by rememberSaveable(accounts.size) { mutableStateOf(accounts.keys.singleOrNull()?.let { listOf(it) }.orEmpty()) }
     val flip = { key: String -> open = if (key in open) open - key else open + key }
     SettingsGroup(null) {
         accounts.forEach { (account, cals) ->

@@ -124,6 +124,7 @@ import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.MatchIndex
 import io.github.advaithsrinivas05.banyan.domain.upcoming
+import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.BannerButton
 import io.github.advaithsrinivas05.banyan.ui.common.BannerHeight
@@ -146,6 +147,7 @@ import io.github.advaithsrinivas05.banyan.ui.groups.GroupFilterSheet
 import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
 import io.github.advaithsrinivas05.banyan.ui.groups.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.groups.togglePicked
+import io.github.advaithsrinivas05.banyan.ui.settings.rememberContactsWrite
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -294,7 +296,7 @@ constructor(
             val picked = groups.filterTo(HashSet()) { it in members }
             val found = if (picked.isEmpty()) all else all.filter { p -> picked.any { p.id in members.getValue(it) } }
             val datesOf = dates.groupBy { it.personId }
-            val birthdays = upcoming(yearlyDates(found.filterNot { it.isMe }, dates), LocalDate.now(), 6)
+            val birthdays = upcoming(yearlyDates(found.filterNot { it.isMe }, dates, emptyMap()), LocalDate.now(), 6)
                 .count { it.type == DateType.BIRTHDAY && !it.remembering }
             val rows = found.map { p ->
                 val mine = tagsOf[p.id].orEmpty()
@@ -309,7 +311,7 @@ constructor(
             val (contacts, linked, looks) = book
             val on = sync.contactsOn()
             val phone = f.phone && found.picked.isEmpty() && !f.banyanOnly
-            val shown = if (phone) searchContacts(contacts, if (f.searching) f.query else "") else emptyList()
+            val shown = searchContacts(contacts, if (f.searching) f.query else "")
             val rows = found.rows.filter { r -> r.person.id != f.except && f.only?.contains(r.person.id) != false }
             val parent = tags.firstOrNull { it.id == f.group }?.parentTagId?.let { id -> tags.firstOrNull { it.id == id } }
             var scope: Scope? = null
@@ -323,11 +325,11 @@ constructor(
                 when {
                     // Search reaches past the parent group, with those outside it in a section of their own.
                     f.searching && f.query.isNotBlank() -> {
-                        val mine = peopleList(inside, emptyList(), linked, looks, true, false)
+                        val mine = peopleList(inside, shown, linked, looks, true, false)
                         val rest = peopleList(out, shown, linked, looks, true, phone).sections.flatMap { it.entries }
                         if (rest.isEmpty()) mine else mine.copy(sections = mine.sections + Section("Not in ${parent.name} yet", rest))
                     }
-                    f.inParent -> peopleList(inside, emptyList(), linked, looks, f.searching, false)
+                    f.inParent -> peopleList(inside, shown, linked, looks, f.searching, false)
                     else -> peopleList(rows, shown, linked, looks, f.searching, phone)
                 }
             }
@@ -436,7 +438,7 @@ constructor(
     fun clearSelection() = picked.update { null }
 
     /** Whether Android must first let Banyan change contacts before starring or deleting what's picked. */
-    fun needsWrite() = sync.contactsOn() && !sync.canChangeContacts()
+    suspend fun needsWrite() = sync.needsWrite(picked.value.orEmpty().keys)
 
     fun createGroup(tag: Tag) {
         viewModelScope.launch { tagDao.upsert(tag) }
@@ -542,20 +544,7 @@ fun PeopleScreen(
     var filtering by remember { mutableStateOf(false) }
     var grouping by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
-    // Starring or deleting phone contacts needs Android's leave to change them; asked the first time.
-    var afterWrite by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val askWrite = rememberPermissionAsk(Manifest.permission.WRITE_CONTACTS) { ok ->
-        if (ok) afterWrite?.invoke()
-        afterWrite = null
-    }
-    fun onPhone(action: () -> Unit) {
-        if (viewModel.needsWrite()) {
-            afterWrite = action
-            askWrite()
-        } else {
-            action()
-        }
-    }
+    val onPhone = rememberContactsWrite(viewModel::needsWrite)
     if (pick == null) {
         val bar = LocalBarHidden.current
         LaunchedEffect(state.selecting) { bar.value = state.selecting }
@@ -1272,7 +1261,7 @@ internal fun FilterSheet(
                         )
                     }
                 }
-                Switch(on, null, enabled = !any)
+                AccentSwitch(on, enabled = !any)
             }
         }
     }

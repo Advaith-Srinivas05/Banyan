@@ -11,17 +11,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -32,7 +28,7 @@ import io.github.advaithsrinivas05.banyan.data.ThemeMode
 import io.github.advaithsrinivas05.banyan.data.repo.CalendarSender
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
-import io.github.advaithsrinivas05.banyan.ui.lock.LockScreen
+import io.github.advaithsrinivas05.banyan.ui.lock.LockedApp
 import io.github.advaithsrinivas05.banyan.ui.nav.AppShell
 import io.github.advaithsrinivas05.banyan.ui.nav.HomeRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
@@ -69,7 +65,6 @@ class MainActivity : ComponentActivity() {
             val mode by settings.themeMode.collectAsStateWithLifecycle()
             val colors by settings.themeColors.collectAsStateWithLifecycle()
             val lockOn by settings.appLock.collectAsStateWithLifecycle()
-            val locked = lockOn && !AppLock.unlocked
             // With the lock on, the recent-apps screen shows a blank card instead of the last screen.
             LaunchedEffect(lockOn) {
                 if (Build.VERSION.SDK_INT >= 33) {
@@ -81,7 +76,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val dark = mode != ThemeMode.LIGHT
-            // Status icons follow the app's theme; AppShell switches them to light on the edit page.
+            // Status icons follow the app's theme; AppShell then sets them for each page.
             DisposableEffect(dark) {
                 enableEdgeToEdge(
                     SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
@@ -93,12 +88,7 @@ class MainActivity : ComponentActivity() {
                 // The window colour shows before the first frame and comes from the phone's dark mode; match the theme.
                 val page = MaterialTheme.colorScheme.background
                 LaunchedEffect(page) { window.setBackgroundDrawable(ColorDrawable(page.toArgb())) }
-                val focus = LocalFocusManager.current
-                LaunchedEffect(locked) { if (locked) focus.clearFocus() }
-                Box(if (locked) Modifier.clearAndSetSemantics {} else Modifier) {
-                    AppShell(openRoute = openRoute, onRouteOpened = { openRoute = null })
-                }
-                if (locked) LockScreen()
+                LockedApp(lockOn) { AppShell(openRoute = openRoute, onRouteOpened = { openRoute = null }) }
             }
         }
     }

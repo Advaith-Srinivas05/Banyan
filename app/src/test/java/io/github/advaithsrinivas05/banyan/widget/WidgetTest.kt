@@ -229,6 +229,7 @@ class WidgetTest {
             context,
             people,
             dates,
+            emptyMap(),
             mapOf("p1" to "555", "p2" to "777"),
             locked,
             SUNDAY,

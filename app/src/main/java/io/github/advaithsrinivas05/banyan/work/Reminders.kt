@@ -32,7 +32,9 @@ import io.github.advaithsrinivas05.banyan.domain.remindersOn
 import io.github.advaithsrinivas05.banyan.domain.since
 import io.github.advaithsrinivas05.banyan.domain.toRemind
 import io.github.advaithsrinivas05.banyan.domain.whatsAppUrl
+import io.github.advaithsrinivas05.banyan.ui.common.dial
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.message
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.widget.Widgets
 import java.time.DayOfWeek
@@ -156,7 +158,8 @@ object Reminders {
         if (kinds.isEmpty()) return
         val s = deps.settings()
         val people = deps.people()
-        val due = remindersOn(yearlyDates(people.people().first(), people.dates().first(), s.reminderDefaultsNow()), today)
+        val dates = yearlyDates(people.people().first(), people.dates().first(), people.partners().first(), s.reminderDefaultsNow())
+        val due = remindersOn(dates, today)
         kinds.forEach { k -> due.filter { it.item.type == k.type }.takeIf { it.isNotEmpty() }?.let { dateKind(context, deps, k, it) } }
     }
 
@@ -252,9 +255,9 @@ object Reminders {
 
     private suspend fun contactActions(context: Context, people: PersonRepository, id: String, b: NotificationCompat.Builder) {
         val number = people.details(id).first()?.phones?.firstOrNull()?.number ?: return
-        b.addAction(0, "Call", activity(context, Intent(Intent.ACTION_DIAL, "tel:$number".toUri())))
+        b.addAction(0, "Call", activity(context, dial(number)))
         whatsAppUrl(number)?.let { b.addAction(0, "WhatsApp", activity(context, Intent(Intent.ACTION_VIEW, it.toUri()))) }
-        b.addAction(0, "Message", activity(context, Intent(Intent.ACTION_SENDTO, "smsto:$number".toUri())))
+        b.addAction(0, "Message", activity(context, message(number)))
     }
 
     /** Nudges once every so often while there's been no backup for the days Backup is set to. */

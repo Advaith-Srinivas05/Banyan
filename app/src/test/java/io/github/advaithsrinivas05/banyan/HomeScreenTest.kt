@@ -268,15 +268,15 @@ class HomeScreenTest {
             ImportantDate(personId = gopal.id, type = DateType.BIRTHDAY, day = 13, month = 12, year = 1940),
             ImportantDate(personId = "gone", type = DateType.BIRTHDAY, day = 13, month = 12)
         )
-        val rows = comingUp(yearlyDates(listOf(meera, gopal), dates), today)
+        val rows = comingUp(yearlyDates(listOf(meera, gopal), dates, emptyMap()), today)
         assertEquals(listOf("Meera turns 30"), rows.map { it.title })
     }
 
     private val year = listOf(
         YearlyDate("1", "Meera", "Meera", false, DateType.BIRTHDAY, null, 13, 12, 1996, setOf(0)),
         YearlyDate("2", "Gopal", "Gopal", true, DateType.BIRTHDAY, null, 4, 12, 1936),
-        YearlyDate("3", "Dev", "Dev", false, DateType.ANNIVERSARY, null, 2, 1, 2023, setOf(0)),
-        YearlyDate("4", "Anu", "Anu", false, DateType.ANNIVERSARY, null, 2, 1, 2023, setOf(0)),
+        YearlyDate("3", "Dev", "Dev", false, DateType.ANNIVERSARY, null, 2, 1, 2023, setOf(0), listOf("Anu")),
+        YearlyDate("4", "Anu", "Anu", false, DateType.ANNIVERSARY, null, 2, 1, 2023, setOf(0), listOf("Dev")),
         YearlyDate("5", "Ravi", "Ravi", false, DateType.BIRTHDAY, null, 13, 12, 1991, setOf(0))
     )
 
