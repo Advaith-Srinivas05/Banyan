@@ -75,7 +75,6 @@ internal fun togglePicked(picked: Set<String>, id: String, tags: List<Tag>): Set
  * under their group's arrow. [act] runs [action] beside the title, and is null when there's nothing for it to do.
  * [done] closes the sheet, as every pick shows on the page straight away.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GroupFilterSheet(
     title: String,
@@ -88,6 +87,23 @@ internal fun GroupFilterSheet(
     done: String,
     onDismiss: () -> Unit,
     extra: @Composable ColumnScope.() -> Unit = {}
+) = PickedSheet(title, action, act, done, onDismiss, extra) {
+    groups.filter { it.parentTagId == null }.forEach { g ->
+        key(g.id) { GroupBlock(g, groups.filter { it.parentTagId == g.id }, sizes, picked, onToggle) }
+    }
+}
+
+/** A sheet of rows to tick, with [action] beside its [title] and [done] to close it. [extra] stays under the rows. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PickedSheet(
+    title: String,
+    action: String,
+    act: (() -> Unit)?,
+    done: String,
+    onDismiss: () -> Unit,
+    extra: @Composable ColumnScope.() -> Unit = {},
+    rows: @Composable ColumnScope.() -> Unit
 ) {
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -100,12 +116,9 @@ internal fun GroupFilterSheet(
             }
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                groups.filter { it.parentTagId == null }.forEach { g ->
-                    key(g.id) { GroupBlock(g, groups.filter { it.parentTagId == g.id }, sizes, picked, onToggle) }
-                }
-            }
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                content = rows
+            )
             extra()
             Button(
                 onDismiss,

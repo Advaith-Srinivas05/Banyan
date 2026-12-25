@@ -63,6 +63,8 @@ object Reminders {
     const val OPEN_PICK_DATE = "pick_date"
     const val OPEN_BACKUP = "backup"
     const val PERSON = "person_id"
+    const val MONTH = "month"
+    const val DATE = "date"
     const val ACTIVITY = "activity"
     const val LOG = "log"
     internal const val FIRE = "io.github.advaithsrinivas05.banyan.REMIND"

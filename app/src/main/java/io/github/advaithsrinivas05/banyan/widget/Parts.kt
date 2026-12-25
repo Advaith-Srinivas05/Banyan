@@ -64,6 +64,7 @@ import io.github.advaithsrinivas05.banyan.ui.home.whenLabel
 import io.github.advaithsrinivas05.banyan.ui.theme.PaletteMode
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
@@ -149,10 +150,10 @@ private fun GlanceModifier.cardFill(color: Shade) = if (Build.VERSION.SDK_INT >=
 
 /**
  * The card a widget sits on, in the look picked for it: [soft] is the tone of Home's "due a call" tile. A tap anywhere that
- * isn't something else opens [open].
+ * isn't something else opens [open], on [month] if there is one.
  */
 @Composable
-internal fun WidgetCard(soft: Boolean, open: String, content: @Composable () -> Unit) {
+internal fun WidgetCard(soft: Boolean, open: String, month: YearMonth? = null, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val look = LocalLook.current
     val colors = remember(look, soft) { look.shades(context, soft) }
@@ -160,7 +161,7 @@ internal fun WidgetCard(soft: Boolean, open: String, content: @Composable () -> 
     val outer = if (colors.solid) GlanceModifier.cardFill(colors.edge).padding(1.dp) else GlanceModifier
     CompositionLocalProvider(LocalColors provides colors) {
         Box(GlanceModifier.fillMaxSize().appWidgetBackground().then(outer)) {
-            Box(GlanceModifier.cardFill(colors.card).fillMaxSize().clickable(openApp(open)), Alignment.Center, content)
+            Box(GlanceModifier.cardFill(colors.card).fillMaxSize().clickable(openApp(open, month = month)), Alignment.Center, content)
             if (Build.VERSION.SDK_INT < 31 && cellsWide(LocalSize.current.width.value) >= 2) Gear()
         }
     }
@@ -181,13 +182,25 @@ private fun Gear() {
 }
 
 @Composable
-internal fun openApp(what: String, person: String? = null) = LocalContext.current.let { context ->
-    actionStartActivity(Reminders.intent(context).putExtra(Reminders.OPEN, what).putExtra(Reminders.PERSON, person))
+internal fun openApp(what: String, person: String? = null, month: YearMonth? = null, date: String? = null) =
+    LocalContext.current.let { context ->
+        actionStartActivity(
+            Reminders.intent(context).putExtra(Reminders.OPEN, what).putExtra(Reminders.PERSON, person)
+                .putExtra(Reminders.MONTH, month?.toString()).putExtra(Reminders.DATE, date)
+        )
+    }
+
+/** Opens the Upcoming page with [u] selected on a tap. With none, or its names hidden, the tap is left to whatever is behind. */
+@Composable
+internal fun GlanceModifier.opens(u: Upcoming?) = if (u == null || u.personIds.isEmpty()) {
+    this
+} else {
+    clickable(openApp(Reminders.OPEN_UPCOMING, month = YearMonth.from(u.date), date = u.key))
 }
 
-/** Opens [id]'s profile on a tap; with no one to open, the tap is left to whatever is behind. */
+/** Opens [id]'s profile on a tap. */
 @Composable
-internal fun GlanceModifier.opens(id: String?) = if (id == null) this else clickable(openApp(Reminders.OPEN_PERSON, id))
+internal fun GlanceModifier.opensPerson(id: String) = clickable(openApp(Reminders.OPEN_PERSON, id))
 
 /** The phone's text size, 1 being the usual. */
 @Composable
@@ -348,7 +361,7 @@ internal fun DateNumber(date: LocalDate, width: Dp) =
 @Composable
 internal fun DateRow(u: Upcoming, today: LocalDate, height: Dp, end: @Composable () -> Unit = {}) {
     val c = LocalColors.current
-    Row(GlanceModifier.height(height).fillMaxWidth().opens(u.personIds.firstOrNull()), verticalAlignment = Alignment.CenterVertically) {
+    Row(GlanceModifier.height(height).fillMaxWidth().opens(u), verticalAlignment = Alignment.CenterVertically) {
         DateNumber(u.date, (24 + 14 * textScale()).dp)
         Spacer(GlanceModifier.width(10.dp))
         TwoLines(u.titleOn(today), if (u.names.isEmpty()) whenStart(u.date, today) else "${u.kind}, ${whenLabel(u.date, today)}")

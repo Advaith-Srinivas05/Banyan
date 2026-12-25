@@ -72,7 +72,7 @@ private fun WidgetData.face(u: Upcoming) = faces(u).firstOrNull()
 private fun OneFace(d: WidgetData, height: Dp) {
     val u = d.coming.first()
     Column(
-        GlanceModifier.fillMaxSize().opens(u.personIds.firstOrNull()),
+        GlanceModifier.fillMaxSize().opens(u),
         verticalAlignment = Alignment.CenterVertically,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -86,7 +86,7 @@ private fun OneFace(d: WidgetData, height: Dp) {
 private fun FaceColumn(d: WidgetData, rows: Int) = Column(GlanceModifier.fillMaxSize().padding(vertical = 4.dp)) {
     d.coming.take(minOf(rows, MOST)).forEach { u ->
         Column(
-            GlanceModifier.defaultWeight().fillMaxWidth().opens(u.personIds.firstOrNull()),
+            GlanceModifier.defaultWeight().fillMaxWidth().opens(u),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -101,7 +101,7 @@ private fun OneDate(d: WidgetData) {
     val u = d.coming.first()
     val away = whenLabel(u.date, d.today)
     Row(
-        GlanceModifier.fillMaxSize().padding(horizontal = 12.dp).opens(u.personIds.firstOrNull()),
+        GlanceModifier.fillMaxSize().padding(horizontal = 12.dp).opens(u),
         verticalAlignment = Alignment.CenterVertically
     ) {
         FaceImage(d.face(u), 44.dp)
@@ -118,7 +118,7 @@ private fun FaceRow(d: WidgetData, count: Int, height: Float) = Row(
     val c = LocalColors.current
     d.coming.take(count).forEach { u ->
         Column(
-            GlanceModifier.defaultWeight().fillMaxHeight().opens(u.personIds.firstOrNull()),
+            GlanceModifier.defaultWeight().fillMaxHeight().opens(u),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -140,7 +140,7 @@ private fun Names(d: WidgetData, height: Float, scale: Float) =
         Column {
             d.coming.take(minOf(rowsIn(height - 20 - header, row), MOST)).forEach { u ->
                 Row(
-                    GlanceModifier.height(row.dp).fillMaxWidth().opens(u.personIds.firstOrNull()),
+                    GlanceModifier.height(row.dp).fillMaxWidth().opens(u),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FaceImage(d.face(u), 32.dp)
@@ -191,7 +191,7 @@ private fun Today(d: WidgetData, u: Upcoming, scale: Float) {
     val c = LocalColors.current
     Row(
         GlanceModifier.height(todayHeight(scale).dp).fillMaxWidth().fill(c.fill, Corners.PANEL).padding(horizontal = 10.dp)
-            .opens(u.personIds.firstOrNull()),
+            .opens(u),
         verticalAlignment = Alignment.CenterVertically
     ) {
         FacesImage(d.faces(u), 44.dp, behind = c.fill)

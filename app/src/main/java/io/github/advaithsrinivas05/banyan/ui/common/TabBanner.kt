@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -245,15 +246,19 @@ fun BannerButton(icon: Painter, label: String, onClick: () -> Unit) {
     ) { Icon(icon, label, Modifier.size(22.dp)) }
 }
 
-/** The banyan's leaves coming in from the top right corner, drawn on a 384 wide board. */
+/**
+ * The banyan's leaves coming in from the top right corner, drawn on a 384 wide board. A part of a banner that starts
+ * [above] under its top passes that on, so the parts join up.
+ */
 @Composable
-private fun Leaves(brand: BrandColors, modifier: Modifier) = Canvas(modifier) {
+internal fun Leaves(brand: BrandColors, modifier: Modifier, above: Dp = 0.dp) = Canvas(modifier.clipToBounds()) {
     val (back, low, mid, front) = brand.leaves
     fun oval(color: Color, cx: Float, cy: Float, rx: Float, ry: Float) = drawOval(color, Offset(cx - rx, cy - ry), Size(rx * 2, ry * 2))
     val px = 1.dp.toPx()
     val left = size.width - 384 * px
+    val up = -above.toPx()
     withTransform({
-        translate(left, 0f)
+        translate(left, up)
         scale(px, px, Offset.Zero)
     }) {
         listOf(262f to (40f to 78f), 284f to (48f to 98f), 338f to (56f to 104f), 358f to (50f to 86f)).forEach { (x, ys) ->

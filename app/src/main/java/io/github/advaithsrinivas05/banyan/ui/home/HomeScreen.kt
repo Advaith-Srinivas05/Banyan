@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -160,7 +159,7 @@ constructor(
 
 @Composable
 fun HomeScreen(
-    onOpenPerson: (String) -> Unit,
+    onOpenDate: (Upcoming) -> Unit,
     onEditPerson: (String) -> Unit,
     onAddPerson: () -> Unit,
     onSeeOverdue: () -> Unit,
@@ -185,7 +184,7 @@ fun HomeScreen(
     }
     HomeContent(
         state,
-        onOpenPerson,
+        onOpenDate,
         onSeeUpcoming = onSeeUpcoming,
         onSeeOverdue = onSeeOverdue,
         number = { id -> remember(id) { viewModel.number(id) }.collectAsStateWithLifecycle(null).value },
@@ -222,7 +221,7 @@ fun HomeScreen(
 }
 
 /** Draws this [by] higher and gives the space back, so it overlaps whatever sits above it. */
-private fun Modifier.pullUp(by: Dp) = layout { measurable, constraints ->
+internal fun Modifier.pullUp(by: Dp) = layout { measurable, constraints ->
     val p = measurable.measure(constraints)
     val shift = by.roundToPx()
     layout(p.width, p.height - shift) { p.place(0, -shift) }
@@ -235,7 +234,7 @@ private fun Modifier.pullUp(by: Dp) = layout { measurable, constraints ->
 @Composable
 fun HomeContent(
     state: HomeState,
-    onOpenPerson: (String) -> Unit,
+    onOpenDate: (Upcoming) -> Unit,
     today: LocalDate = LocalDate.now(),
     hour: Int = LocalTime.now().hour,
     onSeeUpcoming: () -> Unit = {},
@@ -266,7 +265,7 @@ fun HomeContent(
                 entrance
             ) {
                 if (next.isNotEmpty()) {
-                    NextUp(next, today, state.people, onOpenPerson, onSeeUpcoming, number, Modifier.enters(entrance, 0.21f, 0.69f))
+                    NextUp(next, today, state.people, onOpenDate, number, Modifier.enters(entrance, 0.21f, 0.69f))
                 }
             }
             Column(
@@ -275,7 +274,7 @@ fun HomeContent(
             ) {
                 val overlap = Modifier.pullUp(24.dp).enters(entrance, 0.32f, 0.8f)
                 if (state.anyDates) {
-                    ComingUpTile(state.coming.drop(next.size), today, state.people, onOpenPerson, onSeeUpcoming, onAddDate, overlap)
+                    ComingUpTile(state.coming.drop(next.size), today, state.people, onOpenDate, onSeeUpcoming, onAddDate, overlap)
                 } else {
                     AddDatesCard(toMatch.size, onMatchDates, overlap)
                 }
@@ -341,18 +340,6 @@ private fun AddDatesCard(toMatch: Int, onMatchDates: () -> Unit, modifier: Modif
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun DateTile(date: LocalDate) {
-    Column(Modifier.width(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            date.month.getDisplayName(TextStyle.SHORT, LocalConfiguration.current.locales[0]).uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 

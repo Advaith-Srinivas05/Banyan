@@ -31,7 +31,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,16 +75,15 @@ private val TileShape = RoundedCornerShape(18.dp)
 private val Person.shortName get() = firstName ?: displayName
 
 /**
- * The soonest day's [dates], on Home's banner. One date opens its person, with Call and Message on the day itself;
- * several share a line and open the full list.
+ * The soonest day's [dates], on Home's banner, opening the first of them. One date has Call and Message on the day
+ * itself; several share a line.
  */
 @Composable
 internal fun NextUp(
     dates: List<Upcoming>,
     today: LocalDate,
     people: Map<String, Person>,
-    onOpenPerson: (String) -> Unit,
-    onSeeAll: () -> Unit,
+    onOpenDate: (Upcoming) -> Unit,
     number: @Composable (String) -> String?,
     modifier: Modifier = Modifier
 ) {
@@ -106,7 +104,7 @@ internal fun NextUp(
             .fillMaxWidth()
             .clip(TileShape)
             .background(brand.sunken)
-            .clickable { if (single) onOpenPerson(first.personIds.first()) else onSeeAll() }
+            .clickable { onOpenDate(first) }
             .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -157,35 +155,39 @@ private fun names(all: List<String>) = when (all.size) {
     else -> "${all[0]} and ${all.size - 1} more"
 }
 
-/** The next few dates after the banner's, as faces. Empty places offer to add a date. */
+/** The next few dates after the banner's, as faces, each opening its date. Empty places offer to add one. */
 @Composable
 internal fun ComingUpTile(
     later: List<Upcoming>,
     today: LocalDate,
     people: Map<String, Person>,
-    onOpenPerson: (String) -> Unit,
+    onOpenDate: (Upcoming) -> Unit,
     onSeeAll: () -> Unit,
     onAddDate: () -> Unit,
     modifier: Modifier
 ) {
     Card(
+        onSeeAll,
         modifier.fillMaxWidth(),
         shape = TileShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
         border = LocalContrast.current.cardBorder
     ) {
-        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = 10.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 "Coming up",
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            TextButton(onSeeAll) { Text("See all") }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
         }
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) {
-            later.take(FACES).forEach { DateFace(it, today, people, Modifier.weight(1f)) { onOpenPerson(it.personIds.first()) } }
+            later.take(FACES).forEach { DateFace(it, today, people, Modifier.weight(1f)) { onOpenDate(it) } }
             if (later.size < FACES) AddFace(Modifier.weight(1f), onAddDate)
             when (val free = FACES - 1 - later.size) {
                 FACES - 1 -> Text(

@@ -193,7 +193,7 @@ private fun Counted(d: WidgetData, height: Float) {
         // A row on its side has room for the number only.
         if (height >= 70) Line("due a call", snug(12.0), ink, bold = true, center = true)
         d.waiting.due.take(faces).forEach {
-            Box(GlanceModifier.height(48.dp).opens(it.personId), Alignment.BottomCenter) { FaceImage(d.people[it.personId], 44.dp) }
+            Box(GlanceModifier.height(48.dp).opensPerson(it.personId), Alignment.BottomCenter) { FaceImage(d.people[it.personId], 44.dp) }
         }
     }
 }
@@ -294,7 +294,7 @@ private fun RowScope.PersonRow(d: WidgetData, waiter: Waiter, index: Int, wide: 
         }
         return
     }
-    Row(GlanceModifier.defaultWeight().fillMaxHeight().opens(waiter.personId), verticalAlignment = Alignment.CenterVertically) {
+    Row(GlanceModifier.defaultWeight().fillMaxHeight().opensPerson(waiter.personId), verticalAlignment = Alignment.CenterVertically) {
         if (face != null) {
             FaceImage(d.people[waiter.personId], face)
             Spacer(GlanceModifier.width(10.dp))

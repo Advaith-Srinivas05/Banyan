@@ -18,7 +18,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.domain.DateType
-import io.github.advaithsrinivas05.banyan.domain.Upcoming
+import io.github.advaithsrinivas05.banyan.domain.YearlyDate
+import io.github.advaithsrinivas05.banyan.domain.upcoming
 import io.github.advaithsrinivas05.banyan.ui.common.TabBar
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.groups.togglePicked
@@ -38,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class SheetsTest {
@@ -135,24 +137,29 @@ class SheetsTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h1400dp")
     fun upcomingShowsEveryKindPickedAndAllOfThemWithNonePicked() {
         val day = LocalDate.of(2026, 12, 25)
-        fun date(title: String, type: DateType) = Upcoming(title, day, title, "", type, listOf(title), false, emptySet())
-        val items = listOf(
-            date("Kavya turns 30", DateType.BIRTHDAY),
-            date("Dad and Mum", DateType.ANNIVERSARY),
-            date("House day", DateType.CUSTOM)
+        fun date(name: String, type: DateType, label: String? = null) = YearlyDate(name, name, name, false, type, label, 28, 12, 1996)
+        val dates = listOf(
+            date("Kavya", DateType.BIRTHDAY),
+            date("Dad", DateType.ANNIVERSARY),
+            date("Ravi", DateType.CUSTOM, "House day")
         )
-        composeRule.setContent { BanyanTheme { UpcomingContent(UpcomingState(items), {}, {}, day) } }
-        fun shown() = items.map { it.title }.filter { composeRule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(3, shown().size)
+        composeRule.setContent { BanyanTheme { UpcomingContent(UpcomingState(upcoming(dates, day, 366), yearly = dates), {}, {}, day) } }
+        val titles = listOf("Kavya turns 30", "Dad, 30 years", "Ravi")
+        fun shown() = titles.filter { composeRule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(titles, shown())
+        composeRule.onNodeWithContentDescription("Filter").performClick()
         composeRule.onNodeWithText("Birthdays").performClick()
-        assertEquals(listOf("Kavya turns 30"), shown())
+        composeRule.onNodeWithText("Show 1 date").assertExists()
+        assertEquals(titles.take(1), shown())
         composeRule.onNodeWithText("Anniversaries").performClick()
-        assertEquals(listOf("Kavya turns 30", "Dad and Mum"), shown())
-        composeRule.onNodeWithText("Birthdays").performClick()
-        composeRule.onNodeWithText("Anniversaries").performClick()
-        assertEquals(3, shown().size)
+        assertEquals(titles.take(2), shown())
+        composeRule.onNodeWithText("Clear").performClick()
+        assertEquals(titles, shown())
+        composeRule.onNodeWithText("Show 3 dates").performClick()
+        composeRule.onNodeWithText("Show only").assertDoesNotExist()
     }
 
     @Test

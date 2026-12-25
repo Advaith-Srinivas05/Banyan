@@ -45,7 +45,11 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object DatesToMatchRoute : NavKey
 
-@Serializable data object UpcomingRoute : NavKey
+/**
+ * Opens on [month] ("2027-05"), or this one, with the date whose key is [date] selected. [at] tells apart taps on a
+ * widget, so each opens the page afresh.
+ */
+@Serializable data class UpcomingRoute(val month: String? = null, val date: String? = null, val at: Long = 0) : NavKey
 
 @Serializable data class GroupRoute(val id: String) : NavKey
 

@@ -1,5 +1,6 @@
 package io.github.advaithsrinivas05.banyan.widget
 
+import android.app.Application
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.Context
@@ -33,6 +34,7 @@ import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.Due
 import io.github.advaithsrinivas05.banyan.domain.Interval
+import io.github.advaithsrinivas05.banyan.work.Reminders
 import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -53,8 +55,19 @@ class WidgetTest {
     private val december = YearMonth.from(SUNDAY)
 
     /** Everything a widget [wide] by [tall] cells says, buttons included. */
+    private fun says(wide: Int, tall: Int, content: @Composable () -> Unit) = words(draw(wide, tall, content))
+
+    /** Taps [text] on a widget, or whatever tappable it's in. */
+    private fun tap(wide: Int, tall: Int, text: String, content: @Composable () -> Unit) {
+        fun all(v: View): List<View> =
+            listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val found = all(draw(wide, tall, content)).first { (it as? TextView)?.text?.toString() == text }
+        generateSequence(found) { it.parent as? View }.first { it.hasOnClickListeners() }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
     @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    private fun says(wide: Int, tall: Int, content: @Composable () -> Unit): List<String> = runBlocking {
+    private fun draw(wide: Int, tall: Int, content: @Composable () -> Unit): View = runBlocking {
         val size = DpSize((wide * 92 - 20).dp, (tall * 100 - 20).dp)
         val host = AppWidgetHostView(context)
         host.addView(GlanceRemoteViews().compose(context, size, content = content).remoteViews.apply(context, host))
@@ -66,7 +79,7 @@ class WidgetTest {
             host.layout(0, 0, host.measuredWidth, host.measuredHeight)
             shadowOf(Looper.getMainLooper()).idle()
         }
-        words(host)
+        host
     }
 
     private fun words(view: View): List<String> =
@@ -109,6 +122,34 @@ class WidgetTest {
         assertTrue("No dates in May" in says(3, 4) { Calendar(sample(), december.plusMonths(5)) })
         val before = says(4, 4) { Calendar(sample(dates = listOf(date("Ravi", 4, 11, 1991))), december.minusMonths(1)) }
         assertTrue(before.toString(), before.containsAll(listOf("Ravi turned 35", "Birthday, 46 days ago")))
+    }
+
+    @Test
+    fun everyMonthHasArrowsAndShowsTheMonthPicked() {
+        val may = december.plusMonths(5)
+        for (wide in 1..4) {
+            for (tall in 2..4) {
+                val said = says(wide, tall) { Calendar(sample(), may) }
+                assertTrue("$wide by $tall: $said", said.containsAll(listOf("April", "June", "May 2027")))
+            }
+            assertFalse("April" in says(wide, 1) { Calendar(sample(), may) })
+        }
+        assertTrue("Dec 2026" in says(2, 2) { Calendar(sample(), december) })
+        assertTrue("December 2026" in says(3, 2) { Calendar(sample(), december) })
+        assertTrue("Mon" in says(4, 4) { Calendar(sample(), december) })
+    }
+
+    @Test
+    fun aDateOpensUpcomingWithItSelected() {
+        val d = sample()
+        val meera = d.coming.first { "Meera" in it.names }
+        for (content in listOf<@Composable () -> Unit>({ ComingUp(d) }, { Calendar(d, december) })) {
+            tap(4, 4, "Meera turns 30", content)
+            val opened = shadowOf(context as Application).nextStartedActivity
+            assertEquals(Reminders.OPEN_UPCOMING, opened.getStringExtra(Reminders.OPEN))
+            assertEquals("2026-12", opened.getStringExtra(Reminders.MONTH))
+            assertEquals(meera.key, opened.getStringExtra(Reminders.DATE))
+        }
     }
 
     @Test

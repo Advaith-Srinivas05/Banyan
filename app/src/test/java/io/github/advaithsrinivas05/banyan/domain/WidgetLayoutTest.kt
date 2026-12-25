@@ -21,9 +21,10 @@ class WidgetLayoutTest {
     }
 
     @Test
-    fun aMonthHasFourToSixWeeks() {
+    fun everyMonthHasSixWeeks() {
         fun weeks(year: Int, month: Int) = monthWeeks(YearMonth.of(year, month), DayOfWeek.MONDAY)
-        assertEquals(listOf(4, 5, 6), listOf(weeks(2027, 2), weeks(2026, 12), weeks(2027, 5)).map { it.size })
+        assertEquals(listOf(6, 6, 6), listOf(weeks(2027, 2), weeks(2026, 12), weeks(2027, 5)).map { it.size })
+        assertEquals(LocalDate.of(2027, 3, 14), weeks(2027, 2).last().last())
         assertEquals(LocalDate.of(2027, 4, 26), weeks(2027, 5).first().first())
         assertEquals(LocalDate.of(2026, 11, 29), monthWeeks(YearMonth.of(2026, 12), DayOfWeek.SUNDAY).first().first())
     }
@@ -36,6 +37,8 @@ class WidgetLayoutTest {
         val ravi = datesIn(dates, YearMonth.of(2026, 12)).single()
         assertEquals("Ravi turned 35", ravi.titleOn(today))
         assertEquals("Turned 35", ravi.occasion(today))
+        val gone = datesIn(dates, YearMonth.of(2026, 12), remembering = true).single { it.remembering }
+        assertEquals("Remembering Gone", gone.titleOn(today))
         assertEquals(LocalDate.of(2027, 2, 28), datesIn(dates, YearMonth.of(2027, 2)).single().date)
         assertEquals(LocalDate.of(2028, 2, 29), datesIn(dates, YearMonth.of(2028, 2)).single().date)
     }

@@ -858,8 +858,9 @@ private fun FloatingPill(content: @Composable () -> Unit) = Surface(
     shadowElevation = 3.dp
 ) { Row(verticalAlignment = Alignment.CenterVertically) { content() } }
 
+/** The filter icon, with how many [filters] are on. */
 @Composable
-private fun FilterButton(filters: Int, onClick: () -> Unit) = IconButton(onClick) {
+internal fun FilterButton(filters: Int, onClick: () -> Unit) = IconButton(onClick) {
     BadgedBox({ if (filters > 0) Badge { Text("$filters") } }) {
         Icon(FilterIcon, if (filters > 0) "Filter, $filters on" else "Filter")
     }
@@ -1060,10 +1061,13 @@ private fun PersonRow(
 // This row's part of its section's card: the card's rounded rect, run past the row's top or bottom where the card goes
 // on, and cut to the row. Rows stacked this way look like one card.
 @Composable
-private fun Modifier.cardSlice(first: Boolean, last: Boolean): Modifier {
-    val fill = MaterialTheme.colorScheme.surfaceContainer
+internal fun Modifier.cardSlice(
+    first: Boolean,
+    last: Boolean,
+    fill: Color = MaterialTheme.colorScheme.surfaceContainer,
+    corner: Dp = 12.dp
+): Modifier {
     val border = LocalContrast.current.cardBorder
-    val corner = 12.dp
     val upper = if (first) corner else 0.dp
     val lower = if (last) corner else 0.dp
     return clip(RoundedCornerShape(upper, upper, lower, lower)).drawBehind {

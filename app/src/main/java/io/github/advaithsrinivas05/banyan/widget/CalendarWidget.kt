@@ -45,6 +45,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.domain.Upcoming
+import io.github.advaithsrinivas05.banyan.domain.WEEKS
 import io.github.advaithsrinivas05.banyan.domain.cellsTall
 import io.github.advaithsrinivas05.banyan.domain.cellsWide
 import io.github.advaithsrinivas05.banyan.domain.monthWeeks
@@ -58,6 +59,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle.NARROW_STANDALONE
+import java.time.format.TextStyle.SHORT_STANDALONE
 import java.time.temporal.WeekFields
 import java.util.Locale
 
@@ -98,27 +100,28 @@ class ChangeMonth : ActionCallback {
 /** How a month is drawn, in dp: its day circles, text, the height of a week, and whether days show faces or just a dot. */
 private class MonthLook(val circle: Float, val text: Double, val week: Float, val dot: Float, val faces: Boolean = false)
 
-/** [picked] is the month to show at sizes with arrows; the others always show this one. */
+/** [picked] is the month to show; a single row has no month, only the days ahead. */
 @Composable
-internal fun Calendar(d: WidgetData, picked: YearMonth, firstDay: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek) =
-    WidgetCard(false, Reminders.OPEN_UPCOMING) {
-        val width = LocalSize.current.width.value
-        val height = LocalSize.current.height.value
-        val wide = cellsWide(width).coerceAtLeast(2)
-        val tall = cellsTall(height)
+internal fun Calendar(d: WidgetData, picked: YearMonth, firstDay: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek) {
+    val width = LocalSize.current.width.value
+    val height = LocalSize.current.height.value
+    val wide = cellsWide(width).coerceAtLeast(2)
+    val tall = cellsTall(height)
+    WidgetCard(false, Reminders.OPEN_UPCOMING, picked.takeIf { tall > 1 && it != YearMonth.from(d.today) }) {
         val small = MonthLook(19f, 11.0, 25f, 4f)
         when {
             tall == 1 -> DaysAhead(d, 2 * wide - 1, height)
-            wide == 2 -> Narrow(d, small, width, height, firstDay)
-            wide == 3 && tall == 2 -> SmallMonth(d, MonthLook(21f, 12.0, 25f, 4f), width - 28, height - 18, firstDay, 14)
+            wide == 2 -> Narrow(d, picked, small, width, height, firstDay)
+            wide == 3 && tall == 2 -> SmallMonth(d, picked, MonthLook(21f, 12.0, 25f, 4f), width - 28, height - 18, firstDay, 14)
             tall == 4 -> Beneath(d, picked, wide, width, height, firstDay)
-            wide == 4 -> Beside(d, if (tall == 2) small else MonthLook(23f, 12.0, 42f, 5f), height, firstDay)
+            wide == 4 -> Beside(d, picked, if (tall == 2) small else MonthLook(23f, 12.0, 42f, 5f), height, firstDay)
             else -> Column(GlanceModifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                MonthHeader(picked)
+                MonthHeader(picked, HEADER, 16.0)
                 Month(d, picked, MonthLook(26f, 13.5, 40f, 5f), width - 28, height - 18 - HEADER, firstDay)
             }
         }
     }
+}
 
 /** [count] days from today, with a face on each that has a date. */
 @Composable
@@ -132,7 +135,7 @@ private fun DaysAhead(d: WidgetData, count: Int, height: Float) = Row(
         val day = d.today.plusDays(i.toLong())
         val dates = d.coming.filter { it.date == day }
         Column(
-            GlanceModifier.defaultWeight().fillMaxHeight().opens(dates.firstOrNull()?.personIds?.firstOrNull()),
+            GlanceModifier.defaultWeight().fillMaxHeight().opens(dates.firstOrNull()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -150,33 +153,31 @@ private fun DaysAhead(d: WidgetData, count: Int, height: Float) = Row(
     }
 }
 
-/** This month under its name, [side] dp from the edges. */
+/** [month] under its name and arrows, [side] dp from the edges. */
 @Composable
-private fun SmallMonth(d: WidgetData, look: MonthLook, width: Float, height: Float, firstDay: DayOfWeek, side: Int = 8) =
+private fun SmallMonth(d: WidgetData, month: YearMonth, look: MonthLook, width: Float, height: Float, firstDay: DayOfWeek, side: Int = 8) =
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = side.dp)) {
-        val month = YearMonth.from(d.today)
-        Box(GlanceModifier.height(nameHeight().dp).padding(start = 6.dp), Alignment.CenterStart) {
-            Line(month.format(DateTimeFormatter.ofPattern("LLLL")), snug(13.0), LocalColors.current.accent, bold = true)
-        }
-        Month(d, month, look, width, height - nameHeight(), firstDay)
+        // The arrows give up some of their height when the weeks need it.
+        val header = (height / 5.5f).coerceIn(22f, SMALL_HEADER)
+        MonthHeader(month, header, 13.0, short = width < 170)
+        Month(d, month, look, width, height - header, firstDay)
     }
 
-@Composable
-private fun nameHeight() = 21 * minOf(textScale(), SNUG)
+private const val SMALL_HEADER = 30f
 
-/** Two cells wide: the month, and under it as many dates as fit. */
+/** Two cells wide: the month, and under it as many dates as fit, at least one once it's three tall. */
 @Composable
-private fun Narrow(d: WidgetData, look: MonthLook, width: Float, height: Float, firstDay: DayOfWeek) {
+private fun Narrow(d: WidgetData, month: YearMonth, look: MonthLook, width: Float, height: Float, firstDay: DayOfWeek) {
     val row = rowHeight(44f, textScale())
-    val month = nameHeight() + heightOf(YearMonth.from(d.today), look, firstDay)
-    val rows = ((height - 22 - month) / row).toInt().coerceIn(0, MOST)
+    val room = height - 22 - SMALL_HEADER - heightOf(look)
+    val rows = (room / row).toInt().coerceIn(if (cellsTall(height) > 2) 1 else 0, MOST)
     Column(GlanceModifier.fillMaxSize().padding(vertical = 8.dp)) {
-        SmallMonth(d, look, width - 16, height - 22 - rows * row, firstDay)
+        SmallMonth(d, month, look, width - 16, height - 22 - rows * row, firstDay)
         if (rows > 0) {
             Column(GlanceModifier.fillMaxWidth().padding(horizontal = 10.dp)) {
                 Spacer(GlanceModifier.height(1.dp).fillMaxWidth().background(LocalColors.current.line.provider))
                 Spacer(GlanceModifier.height(3.dp))
-                SideDates(d, rows, row)
+                SideDates(d, month, rows, row)
             }
         }
     }
@@ -184,26 +185,34 @@ private fun Narrow(d: WidgetData, look: MonthLook, width: Float, height: Float, 
 
 /** The month on the left and the next dates in a panel on the right. */
 @Composable
-private fun Beside(d: WidgetData, look: MonthLook, height: Float, firstDay: DayOfWeek) {
+private fun Beside(d: WidgetData, month: YearMonth, look: MonthLook, height: Float, firstDay: DayOfWeek) {
     val row = rowHeight(49f, textScale())
     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        Box(GlanceModifier.width(176.dp)) { SmallMonth(d, look, 160f, height - 18, firstDay) }
+        Box(GlanceModifier.width(176.dp)) { SmallMonth(d, month, look, 160f, height - 18, firstDay) }
         Box(GlanceModifier.defaultWeight().fillMaxHeight().padding(end = 8.dp, top = 8.dp, bottom = 8.dp)) {
             Column(
                 GlanceModifier.fillMaxSize().fill(LocalColors.current.panel, Corners.PANEL).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
-            ) { SideDates(d, rowsIn(height - 18, row).coerceAtMost(MOST), row) }
+            ) { SideDates(d, month, rowsIn(height - 18, row).coerceAtMost(MOST), row) }
         }
     }
 }
 
-/** The next dates in little width: the day, whose it is and what. */
+/** The next dates, or [month]'s own once it isn't this one. */
+private fun WidgetData.listed(month: YearMonth) = if (month == YearMonth.from(today)) coming else inMonth(month)
+
+/** What to say when [month] has nothing [listed]. */
+private fun WidgetData.none(month: YearMonth) =
+    if (month == YearMonth.from(today)) NONE else "No dates in " + month.format(DateTimeFormatter.ofPattern("LLLL"))
+
+/** What's [listed] for [month] in little width: the day, whose it is and what. */
 @Composable
-private fun SideDates(d: WidgetData, rows: Int, height: Float) = Column(GlanceModifier.fillMaxWidth()) {
-    if (d.coming.isEmpty()) NoDates(NONE)
-    d.coming.take(rows).forEach { u ->
+private fun SideDates(d: WidgetData, month: YearMonth, rows: Int, height: Float) = Column(GlanceModifier.fillMaxWidth()) {
+    val dates = d.listed(month)
+    if (dates.isEmpty()) NoDates(d.none(month))
+    dates.take(rows).forEach { u ->
         Row(
-            GlanceModifier.height(height.dp).fillMaxWidth().opens(u.personIds.firstOrNull()),
+            GlanceModifier.height(height.dp).fillMaxWidth().opens(u),
             verticalAlignment = Alignment.CenterVertically
         ) {
             DateNumber(u.date, (16 + 12 * textScale()).dp)
@@ -224,12 +233,11 @@ private fun Beneath(d: WidgetData, month: YearMonth, wide: Int, width: Float, he
     val side = if (wide == 3) 8 else 14
     val row = rowHeight(46f, textScale())
     val room = height - HEADER - 26
-    val rows = ((room - heightOf(month, look, firstDay)) / row).toInt().coerceIn(1, MOST)
-    val now = month == YearMonth.from(d.today)
-    val dates = (if (now) d.coming else d.inMonth(month)).take(rows)
+    val rows = ((room - heightOf(look)) / row).toInt().coerceIn(1, MOST)
+    val dates = d.listed(month).take(rows)
     Column(GlanceModifier.fillMaxSize()) {
         Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(start = side.dp, end = side.dp, top = 8.dp)) {
-            MonthHeader(month)
+            MonthHeader(month, HEADER, 16.0)
             Month(d, month, look, width - 2 * side, room - rows * row, firstDay)
         }
         Box(GlanceModifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
@@ -240,7 +248,7 @@ private fun Beneath(d: WidgetData, month: YearMonth, wide: Int, width: Float, he
                 dates.forEach { DateRow(it, d.today, row.dp) }
                 if (dates.isEmpty()) {
                     Box(GlanceModifier.fillMaxWidth().height(row.dp), Alignment.Center) {
-                        NoDates(if (now) NONE else "No dates in " + month.format(DateTimeFormatter.ofPattern("LLLL")))
+                        NoDates(d.none(month))
                     }
                 }
             }
@@ -258,23 +266,23 @@ private fun NoDates(text: String) = Text(
     maxLines = 3
 )
 
-private const val HEADER = 40
+private const val HEADER = 40f
 
-/** The month's name with an arrow either way. */
+/** The month's name with an arrow either way, [height] dp tall. [short] is "Dec 2026". */
 @Composable
-private fun MonthHeader(month: YearMonth) =
-    Row(GlanceModifier.fillMaxWidth().height(HEADER.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun MonthHeader(month: YearMonth, height: Float, text: Double, short: Boolean = false) =
+    Row(GlanceModifier.fillMaxWidth().height(height.dp), verticalAlignment = Alignment.CenterVertically) {
         val ink = LocalColors.current.ink
-        val name = month.format(DateTimeFormatter.ofPattern("LLLL yyyy"))
-        Line(name, snug(16.0), ink, GlanceModifier.defaultWeight().padding(start = 6.dp), bold = true)
-        Arrow(R.drawable.ic_widget_left, month.minusMonths(1))
-        Arrow(R.drawable.ic_widget_right, month.plusMonths(1))
+        val name = month.format(DateTimeFormatter.ofPattern(if (short) "LLL yyyy" else "LLLL yyyy"))
+        Line(name, snug(text), ink, GlanceModifier.defaultWeight().padding(start = if (short) 4.dp else 6.dp), bold = true)
+        Arrow(R.drawable.ic_widget_left, month.minusMonths(1), height)
+        Arrow(R.drawable.ic_widget_right, month.plusMonths(1), height)
     }
 
 @Composable
-private fun Arrow(icon: Int, to: YearMonth) {
+private fun Arrow(icon: Int, to: YearMonth, height: Float) {
     val change = actionRunCallback<ChangeMonth>(actionParametersOf(ChangeMonth.TO to to.toString()))
-    Box(GlanceModifier.size(HEADER.dp).clickable(change), Alignment.Center) {
+    Box(GlanceModifier.width(maxOf(height, 28f).dp).height(height.dp).clickable(change), Alignment.Center) {
         Icon(icon, to.format(DateTimeFormatter.ofPattern("LLLL")), 20.dp, LocalColors.current.ink)
     }
 }
@@ -282,24 +290,24 @@ private fun Arrow(icon: Int, to: YearMonth) {
 @Composable
 private fun dayNameHeight() = 16 * minOf(textScale(), SNUG)
 
-/** How tall [month] likes to be, from its day names down. */
+/** How tall a month likes to be, from its day names down. */
 @Composable
-private fun heightOf(month: YearMonth, look: MonthLook, firstDay: DayOfWeek) =
-    dayNameHeight() + monthWeeks(month, firstDay).size * look.week
+private fun heightOf(look: MonthLook) = dayNameHeight() + WEEKS * look.week
 
 /** The days of [month] in [width] by [height] dp. Its weeks move closer together when they would not all fit. */
 @Composable
 private fun Month(d: WidgetData, month: YearMonth, look: MonthLook, width: Float, height: Float, firstDay: DayOfWeek) {
     val weeks = monthWeeks(month, firstDay)
     val row = ((height - dayNameHeight()) / weeks.size).coerceIn(12f, look.week * 1.15f)
-    val marks = d.inMonth(month).groupBy { it.date }
+    val marks = listOf(month.minusMonths(1), month, month.plusMonths(1)).flatMap(d::inMonth).groupBy { it.date }
+    val names = if (width / 7 >= 28 * minOf(textScale(), SNUG)) SHORT_STANDALONE else NARROW_STANDALONE
     val locale = LocalContext.current.resources.configuration.locales[0]
     Column(GlanceModifier.fillMaxWidth()) {
         Row(GlanceModifier.fillMaxWidth().height(dayNameHeight().dp), verticalAlignment = Alignment.CenterVertically) {
             weeks.first().forEach {
                 Box(GlanceModifier.defaultWeight(), Alignment.Center) {
-                    val name = it.dayOfWeek.getDisplayName(NARROW_STANDALONE, locale)
-                    Line(name, snug(maxOf(look.text - 1, 10.0)), LocalColors.current.muted, center = true)
+                    val name = it.dayOfWeek.getDisplayName(names, locale)
+                    Line(name, snug((look.text - 1).coerceIn(10.0, 12.0)), LocalColors.current.ink, bold = true, center = true)
                 }
             }
         }
@@ -324,7 +332,7 @@ private fun RowScope.Day(
     val c = LocalColors.current
     val today = day == d.today
     val cell = GlanceModifier.defaultWeight().fillMaxHeight()
-    val faces = if (look.faces) dates.flatMap { d.faces(it) } else emptyList()
+    val faces = if (look.faces && inMonth) dates.flatMap { d.faces(it) } else emptyList()
     if (faces.isNotEmpty()) {
         val context = LocalContext.current
         val scale = minOf(textScale(), SNUG)
@@ -333,30 +341,32 @@ private fun RowScope.Day(
                 drawDay(context, faces, day, today, width, height, look.circle, scale, c.now(context))
             }
         val label = day.format(DateTimeFormatter.ofPattern("d MMMM")) + ", " + faces.joinToString { it.name }
-        Box(cell.opens(dates.first().personIds.firstOrNull()), Alignment.Center) {
+        Box(cell.opens(dates.first()), Alignment.Center) {
             Image(ImageProvider(picture), label, GlanceModifier.width(width.dp).height(height.dp))
         }
         return
     }
-    Column(cell, verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!inMonth && !look.faces) return@Column
+    val tap = if (inMonth) cell.opens(dates.firstOrNull()) else cell
+    Column(tap, verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
         val circle = GlanceModifier.size(minOf(look.circle, height - look.dot).dp)
-        Box(if (today) circle.fill(c.fill, Corners.PILL) else circle, Alignment.Center) {
+        val now = today && inMonth
+        Box(if (now) circle.fill(c.fill, Corners.PILL) else circle, Alignment.Center) {
             val color = when {
-                today -> c.onFill
-                !inMonth || day < d.today -> c.muted
+                now -> c.onFill
+                !inMonth -> c.muted.faded
+                day < d.today -> c.muted
                 else -> c.ink
             }
-            Line(day.dayOfMonth.toString(), snug(look.text), color, bold = today || dates.isNotEmpty(), center = true)
+            Line(day.dayOfMonth.toString(), snug(look.text), color, bold = inMonth && (today || dates.isNotEmpty()), center = true)
         }
-        Dot(look.dot, dates.isNotEmpty())
+        Dot(look.dot, dates.isNotEmpty(), LocalColors.current.run { if (inMonth) accent else muted.faded })
     }
 }
 
 /** Marks a day with a date. The others keep its room, so the numbers line up. */
 @Composable
-private fun Dot(size: Float, on: Boolean) =
-    Box(GlanceModifier.size(size.dp).let { if (on) it.fill(LocalColors.current.accent, Corners.PILL) else it }) {}
+private fun Dot(size: Float, on: Boolean, color: Shade = LocalColors.current.accent) =
+    Box(GlanceModifier.size(size.dp).let { if (on) it.fill(color, Corners.PILL) else it }) {}
 
 /** A day's faces with its number on a badge, filling a cell [w] by [h] dp. Today has a ring round it. */
 private fun drawDay(

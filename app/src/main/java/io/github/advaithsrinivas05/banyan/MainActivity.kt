@@ -125,7 +125,8 @@ class MainActivity : ComponentActivity() {
 
     private fun Intent.route(): NavKey? = when (getStringExtra(Reminders.OPEN)) {
         Reminders.OPEN_OVERDUE -> OverdueRoute
-        Reminders.OPEN_UPCOMING -> UpcomingRoute
+        Reminders.OPEN_UPCOMING ->
+            UpcomingRoute(getStringExtra(Reminders.MONTH), getStringExtra(Reminders.DATE), at = SystemClock.elapsedRealtime())
         Reminders.OPEN_HOME -> HomeRoute
         Reminders.OPEN_PICK_DATE -> PickDateRoute
         Reminders.OPEN_BACKUP -> SettingsPageRoute(SettingsPage.BACKUP)

@@ -34,17 +34,22 @@ fun Upcoming.withoutNames() = copy(title = kind, personIds = emptyList(), names 
 /** Whose date it is, short: "Meera", or "Priya +1" for a couple. Says what it is when the names are hidden. */
 val Upcoming.shortName get() = names.firstOrNull()?.let { if (names.size > 1) "$it +${names.size - 1}" else it } ?: kind
 
-/** The weeks [month] touches, each seven days from [firstDay], so the first and last can hold days of other months. */
-fun monthWeeks(month: YearMonth, firstDay: DayOfWeek): List<List<LocalDate>> =
-    generateSequence(month.atDay(1).with(TemporalAdjusters.previousOrSame(firstDay))) { it.plusWeeks(1) }
-        .takeWhile { it <= month.atEndOfMonth() }
-        .map { start -> List(7) { start.plusDays(it.toLong()) } }
-        .toList()
+/** How many weeks a calendar shows, whatever the month, so it's always the same size. */
+const val WEEKS = 6
 
-/** The dates in [month], leaving out people who have passed away and any year before someone was born or it began. */
-fun datesIn(dates: List<YearlyDate>, month: YearMonth): List<Upcoming> =
+/** The [WEEKS] from the one [month] starts in, each seven days from [firstDay], filled up with days of the months around it. */
+fun monthWeeks(month: YearMonth, firstDay: DayOfWeek): List<List<LocalDate>> {
+    val start = month.atDay(1).with(TemporalAdjusters.previousOrSame(firstDay))
+    return List(WEEKS) { week -> List(7) { start.plusDays(week * 7L + it) } }
+}
+
+/**
+ * The dates in [month], leaving out any year before someone was born or it began, and people who have passed away unless
+ * [remembering].
+ */
+fun datesIn(dates: List<YearlyDate>, month: YearMonth, remembering: Boolean = false): List<Upcoming> =
     upcoming(dates, month.atDay(1), month.lengthOfMonth() - 1L).filterNot {
-        it.remembering || (it.years ?: 1) < if (it.type == DateType.BIRTHDAY) 1 else 0
+        (it.remembering && !remembering) || (it.years ?: 1) < if (it.type == DateType.BIRTHDAY) 1 else 0
     }
 
 /** The month a calendar shows: the one [picked] with its arrows if that was [on] today, else this month. */
@@ -53,7 +58,7 @@ fun shownMonth(picked: String?, on: Long?, today: LocalDate): YearMonth =
 
 /** The title as it reads on [today], so a birthday gone by says "Meera turned 30". */
 fun Upcoming.titleOn(today: LocalDate) =
-    if (type == DateType.BIRTHDAY && years != null && date < today) "${names.first()} turned $years" else title
+    if (type == DateType.BIRTHDAY && !remembering && years != null && date < today) "${names.first()} turned $years" else title
 
 /** What it is, for a line under the name: "Turns 30", or "Anniversary". */
 fun Upcoming.occasion(today: LocalDate) =

@@ -86,6 +86,7 @@ import io.github.advaithsrinivas05.banyan.ui.start.ThemeScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.touch.OverdueScreen
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeScreen
+import java.time.YearMonth
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
@@ -198,12 +199,12 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
         }
     }
     val current = backStack.last()
-    // Status bar icons follow whatever is under them: the brand colour on a tab's banner and the edit page, else the
+    // Status bar icons follow whatever is under them: the brand colour on a banner and the edit page, else the
     // page. People's search and the Groups map and search have no banner.
     var peopleBanner by remember { mutableStateOf(true) }
     var groupsBanner by remember { mutableStateOf(true) }
     val onBrand = when (current) {
-        is HomeRoute, is SettingsRoute, is EditPersonRoute -> true
+        is HomeRoute, is SettingsRoute, is EditPersonRoute, is UpcomingRoute -> true
         is PeopleRoute -> peopleBanner
         is GroupsRoute -> groupsBanner
         else -> false
@@ -261,11 +262,11 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
             entry<HomeRoute>(metadata = tabFade) {
                 TabFrame {
                     HomeScreen(
-                        onOpenPerson = { open(PersonRoute(it)) },
+                        onOpenDate = { open(UpcomingRoute(YearMonth.from(it.date).toString(), it.key)) },
                         onEditPerson = { open(EditPersonRoute(it)) },
                         onAddPerson = { open(EditPersonRoute()) },
                         onSeeOverdue = { open(OverdueRoute) },
-                        onSeeUpcoming = { open(UpcomingRoute) },
+                        onSeeUpcoming = { open(UpcomingRoute()) },
                         onMatchDates = { open(DatesToMatchRoute) },
                         onCalendars = { open(CalendarsRoute) },
                         pickDate = pickDate,
@@ -336,8 +337,13 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     pick = PeoplePick.Find(findIn)
                 )
             }
-            entry<UpcomingRoute> {
-                UpcomingScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }, onMatchDates = { open(DatesToMatchRoute) })
+            entry<UpcomingRoute> { route ->
+                UpcomingScreen(
+                    onBack = back,
+                    onOpenPerson = { open(PersonRoute(it)) },
+                    month = route.month,
+                    date = route.date
+                )
             }
             entry<OverdueRoute> { OverdueScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<SettingsRoute>(metadata = tabFade) {

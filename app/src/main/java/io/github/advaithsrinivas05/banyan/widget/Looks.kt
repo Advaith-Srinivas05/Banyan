@@ -68,6 +68,9 @@ internal val LocalLook = staticCompositionLocalOf { WidgetLook() }
 data class Shade(val day: Color, val night: Color) {
     val provider get() = ColorProvider(day, night)
 
+    /** Half see-through, for what's there but beside the point. */
+    val faded get() = Shade(day.copy(alpha = day.alpha / 2), night.copy(alpha = night.alpha / 2))
+
     /** The colour for the mode the phone is in now, for pictures, which can't switch by themselves. */
     fun now(context: Context) = if (context.isNight()) night else day
 }
