@@ -15,11 +15,18 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 
 /**
- * The People list over whatever is open, to pick one person ([onPick]) or, unless [pick] is Banyan only, add someone
- * new ([onAdd]). [key] gives it its own list, so the host screen's People list keeps its search and picks.
+ * The People list over whatever is open, to pick one person ([onPick]) or several ([onPickMany]) or, unless [pick] is
+ * Banyan only, add someone new ([onAdd]). [key] gives it its own list, so the host screen's People list keeps its search and picks.
  */
 @Composable
-fun PeoplePicker(pick: PeoplePick.One, key: String, onPick: (Entry) -> Unit, onDismiss: () -> Unit, onAdd: () -> Unit = {}) {
+fun PeoplePicker(
+    pick: PeoplePick,
+    key: String,
+    onDismiss: () -> Unit,
+    onPick: (Entry) -> Unit = {},
+    onPickMany: (List<String>) -> Unit = {},
+    onAdd: () -> Unit = {}
+) {
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val view = LocalView.current
         val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
@@ -29,8 +36,15 @@ fun PeoplePicker(pick: PeoplePick.One, key: String, onPick: (Entry) -> Unit, onD
             }
         }
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            PeopleScreen(onOpen = {
-            }, onAdd = { onAdd() }, onBack = onDismiss, pick = pick, onPick = onPick, viewModel = hiltViewModel(key = key))
+            PeopleScreen(
+                onOpen = {},
+                onAdd = { onAdd() },
+                onBack = onDismiss,
+                pick = pick,
+                onPick = onPick,
+                onPickMany = onPickMany,
+                viewModel = hiltViewModel(key = key)
+            )
         }
     }
 }

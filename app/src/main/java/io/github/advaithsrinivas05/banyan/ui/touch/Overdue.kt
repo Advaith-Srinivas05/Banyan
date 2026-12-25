@@ -123,7 +123,7 @@ fun overdueLabel(d: Due, now: Long = System.currentTimeMillis()) =
 
 private val SnoozeIcon = strokeIcon("Snooze", "M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0M12 7v5l3 2")
 
-private enum class OverdueAction { LOG, SNOOZE, GROUP }
+private enum class OverdueAction { SNOOZE, GROUP }
 
 private fun snoozeChoices(now: Long) = listOf(
     "Snooze for a week" to now + 7 * DAY_MS,
@@ -141,7 +141,7 @@ fun OverdueScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel:
     val s = viewModel.state.collectAsStateWithLifecycle().value
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var logging by remember { mutableStateOf<Person?>(null) }
+    val logging = remember { Logging() }
     // Null outside select mode, which stays on with nobody picked until it's cancelled.
     var picked by remember { mutableStateOf<Set<String>?>(null) }
     var action by remember { mutableStateOf<OverdueAction?>(null) }
@@ -208,7 +208,9 @@ fun OverdueScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel:
                         } else {
                             {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton({ logging = r.person }) { Icon(LogIcon, "Log a catch-up with ${r.person.displayName}") }
+                                    IconButton({
+                                        logging.log(listOf(r.person.id))
+                                    }) { Icon(LogIcon, "Log a catch-up with ${r.person.displayName}") }
                                     Box {
                                         IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Options for ${r.person.displayName}") }
                                         DropdownMenu(menu, { menu = false }) {
@@ -253,7 +255,9 @@ fun OverdueScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel:
             picked?.let { sel ->
                 val any = sel.isNotEmpty()
                 FloatingBar(Modifier.align(Alignment.BottomCenter)) {
-                    BarIcon(rememberVectorPainter(LogIcon), "Log", { action = OverdueAction.LOG }, enabled = any)
+                    BarIcon(rememberVectorPainter(LogIcon), "Log", {
+                        logging.log(rows.map { it.person.id }.filter { it in sel })
+                    }, enabled = any)
                     BarIcon(rememberVectorPainter(SnoozeIcon), "Snooze", { action = OverdueAction.SNOOZE }, enabled = any)
                     BarIcon(painterResource(R.drawable.ic_nav_groups), "Add to group", { action = OverdueAction.GROUP }, enabled = any)
                     BarIcon(rememberVectorPainter(BellOffIcon), "Stop reminders", {
@@ -264,16 +268,9 @@ fun OverdueScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel:
             }
         }
     }
-    logging?.let { LogSheet(it, { logging = null }) }
+    LogFlow(logging, snackbar, onClose = { picked = null })
     val sel = picked.orEmpty()
-    val people = rows.filter { it.person.id in sel }.map { it.person }
     when (action) {
-        OverdueAction.LOG -> people.firstOrNull()?.let { first ->
-            LogSheet(first, {
-                action = null
-                picked = null
-            }, also = people.drop(1))
-        }
         OverdueAction.SNOOZE -> ModalBottomSheet({ action = null }) {
             Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
                 Text(

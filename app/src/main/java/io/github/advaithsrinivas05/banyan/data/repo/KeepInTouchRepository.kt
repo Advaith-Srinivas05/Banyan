@@ -6,6 +6,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Interaction
 import io.github.advaithsrinivas05.banyan.data.db.NudgeRule
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.Tag
+import io.github.advaithsrinivas05.banyan.data.db.newId
 import io.github.advaithsrinivas05.banyan.domain.Due
 import io.github.advaithsrinivas05.banyan.domain.Interval
 import io.github.advaithsrinivas05.banyan.domain.Nudge
@@ -58,6 +59,31 @@ constructor(db: BanyanDatabase) {
     val lastContacts: Flow<Map<String, Long>> = interactions.observeLastContacts().map { l -> l.associate { it.personId to it.at } }
 
     suspend fun log(i: Interaction) = interactions.upsert(i)
+
+    /** Everyone's entries for the catch-ups [personId] shared with others. */
+    fun sharedBy(personId: String) = interactions.observeSharedBy(personId)
+
+    /** [i] with the entries of everyone else in the same catch-up. */
+    suspend fun together(i: Interaction): List<Interaction> = i.sharedId?.let { interactions.shared(it) }?.ifEmpty { null } ?: listOf(i)
+
+    /**
+     * Logs [what] as one catch-up with [people], in place of [old] when editing: whoever was in it keeps their entry and
+     * whoever is no longer in it loses theirs. Returns the entries.
+     */
+    suspend fun logTogether(what: Interaction, people: List<String>, old: List<Interaction> = emptyList()): List<Interaction> {
+        val shared = if (people.size > 1) old.firstNotNullOfOrNull { it.sharedId } ?: newId() else null
+        val entries = people.map { p ->
+            what.copy(id = old.firstOrNull { it.personId == p }?.id ?: newId(), personId = p, sharedId = shared)
+        }
+        interactions.replace(old, entries)
+        return entries
+    }
+
+    /** Takes a whole catch-up off everyone's Activity. */
+    suspend fun deleteTogether(entries: List<Interaction>) = interactions.deleteAll(entries.map { it.id })
+
+    /** Puts back what [deleteTogether] took away. */
+    suspend fun restoreTogether(entries: List<Interaction>) = interactions.upsertAll(entries)
 
     /** Deletes an entry; one read from the phone is remembered, so the next read doesn't bring it back. */
     suspend fun delete(id: String) {

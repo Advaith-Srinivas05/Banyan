@@ -92,8 +92,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
-import io.github.advaithsrinivas05.banyan.data.db.Interaction
-import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
@@ -139,9 +137,9 @@ import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
 import io.github.advaithsrinivas05.banyan.ui.touch.ActivityTab
 import io.github.advaithsrinivas05.banyan.ui.touch.ActivityViewModel
+import io.github.advaithsrinivas05.banyan.ui.touch.LogFlow
 import io.github.advaithsrinivas05.banyan.ui.touch.LogIcon
-import io.github.advaithsrinivas05.banyan.ui.touch.LogSheet
-import io.github.advaithsrinivas05.banyan.ui.touch.PhoneEntrySheet
+import io.github.advaithsrinivas05.banyan.ui.touch.Logging
 import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
@@ -451,14 +449,14 @@ fun PersonScreen(
     var tab by rememberSaveable {
         mutableIntStateOf(if (startActivity || startLogging) 2 else 0)
     }
-    var logging by remember { mutableStateOf(false) }
+    val logging = remember { Logging() }
     var syncSheet by remember { mutableStateOf(false) }
-    var editingLog by remember { mutableStateOf<Interaction?>(null) }
     // Opened from a reminder to log: show the sheet once, not again on coming back.
     var startHandled by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!startHandled) {
-            if (startLogging) logging = true
+    LaunchedEffect(state != null) {
+        val id = state?.details?.person?.id
+        if (id != null && !startHandled) {
+            if (startLogging) logging.log(listOf(id))
             startHandled = true
         }
     }
@@ -513,7 +511,7 @@ fun PersonScreen(
         floatingActionButton = {
             if (tab == 2) {
                 ExtendedFloatingActionButton(
-                    onClick = { logging = true },
+                    onClick = { s?.let { logging.log(listOf(it.details.person.id)) } },
                     icon = { Icon(LogIcon, null) },
                     text = { Text("Log") },
                     containerColor = LocalContrast.current.accentFill,
@@ -610,7 +608,7 @@ fun PersonScreen(
                 ActivityTab(
                     p,
                     hiltViewModel<ActivityViewModel, ActivityViewModel.Factory>(creationCallback = { it.create(p.id) }),
-                    onEdit = { editingLog = it }
+                    onEdit = logging::edit
                 )
                 Spacer(Modifier.height(88.dp))
                 return@Column
@@ -859,26 +857,7 @@ fun PersonScreen(
             AddConnection(s.details.person, s.people, s.links, save, onDismiss = { sheetFor = null })
         }
     }
-    val phoneEntry = editingLog?.takeIf { it.source != InteractionSource.MANUAL }
-    if (phoneEntry != null) {
-        PhoneEntrySheet(phoneEntry, { editingLog = null }, onDeleted = { undo ->
-            scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                val result = snackbar.showSnackbar("Deleted from Activity.", "Undo", withDismissAction = true)
-                if (result == SnackbarResult.ActionPerformed) undo()
-            }
-        })
-    } else if (s != null && (logging || editingLog != null)) {
-        LogSheet(s.details.person, {
-            logging = false
-            editingLog = null
-        }, editingLog, onDeleted = { undo ->
-            scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                if (snackbar.showSnackbar("Log entry deleted.", "Undo", withDismissAction = true) == SnackbarResult.ActionPerformed) undo()
-            }
-        })
-    }
+    LogFlow(logging, snackbar)
     if (addingGroup && s != null) {
         val mine = s.tags.map { it.id }.toSet()
         AddToGroupSheet(1, s.allGroups.filter { it.id !in mine }, viewModel::createGroup, { addingGroup = false }) {

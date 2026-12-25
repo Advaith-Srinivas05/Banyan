@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
+import io.github.advaithsrinivas05.banyan.data.db.Interaction
+import io.github.advaithsrinivas05.banyan.data.db.InteractionType
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -160,6 +162,24 @@ class MigrationTest {
         try {
             val date = db.personDao().observeDetails("a").first()!!.dates.single()
             assertEquals(1994 to null, date.year to date.calendar)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun twelveToThirteenKeepsCatchUpsSharedWithNobody() = runBlocking {
+        create(
+            12,
+            "v12.db",
+            listOf(
+                "INSERT INTO person (id, isMe, isDeceased, createdAt, updatedAt, starred) VALUES ('a', 0, 0, 0, 0, 0)",
+                "INSERT INTO interaction (id, personId, type, timestamp, source) VALUES ('i', 'a', 'NOTE', 5, 'MANUAL')"
+            )
+        )
+        val db = Room.databaseBuilder(context, BanyanDatabase::class.java, "v12.db").build()
+        try {
+            assertEquals(Interaction("i", "a", InteractionType.NOTE, 5), db.interactionDao().observeFor("a").first().single())
         } finally {
             db.close()
         }

@@ -57,7 +57,7 @@ import io.github.advaithsrinivas05.banyan.domain.Upcoming
 import io.github.advaithsrinivas05.banyan.domain.since
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
-import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.person.open
 import io.github.advaithsrinivas05.banyan.ui.settings.CalendarIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.CountBadge
@@ -71,8 +71,6 @@ import java.time.format.DateTimeFormatter
 
 private const val FACES = 4
 private val TileShape = RoundedCornerShape(18.dp)
-
-private val Person.shortName get() = firstName ?: displayName
 
 /**
  * The soonest day's [dates], on Home's banner, opening the first of them. One date has Call and Message on the day

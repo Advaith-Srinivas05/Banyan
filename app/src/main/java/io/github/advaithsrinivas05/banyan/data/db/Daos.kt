@@ -216,11 +216,34 @@ interface InteractionDao {
     )
     fun observeLastContacts(): Flow<List<LastContact>>
 
+    /** Everyone's entries for the catch-ups [personId] shared with others, their own included. */
+    @Query(
+        "SELECT * FROM interaction WHERE sharedId IN " +
+            "(SELECT sharedId FROM interaction WHERE personId = :personId AND sharedId IS NOT NULL)"
+    )
+    fun observeSharedBy(personId: String): Flow<List<Interaction>>
+
+    @Query("SELECT * FROM interaction WHERE sharedId = :sharedId")
+    suspend fun shared(sharedId: String): List<Interaction>
+
     @Upsert
     suspend fun upsert(interaction: Interaction)
 
+    @Upsert
+    suspend fun upsertAll(interactions: List<Interaction>)
+
     @Query("DELETE FROM interaction WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("DELETE FROM interaction WHERE id IN (:ids)")
+    suspend fun deleteAll(ids: List<String>)
+
+    /** Swaps [old] for [new] in one go. */
+    @Transaction
+    suspend fun replace(old: List<Interaction>, new: List<Interaction>) {
+        deleteAll(old.map { it.id } - new.map { it.id }.toSet())
+        upsertAll(new)
+    }
 }
 
 @Dao

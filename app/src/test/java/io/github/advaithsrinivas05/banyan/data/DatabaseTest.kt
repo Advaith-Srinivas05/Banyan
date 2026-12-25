@@ -250,6 +250,33 @@ class DatabaseTest {
     }
 
     @Test
+    fun aSharedCatchUpIsEditedAndDeletedForEveryone() = runBlocking {
+        val keep = KeepInTouchRepository(db)
+        val (a, b, c) = listOf("Asha", "Bala", "Chitra").map { person(it) }
+        val meet = Interaction(personId = a.id, type = InteractionType.MEET, timestamp = 100)
+        val logged = keep.logTogether(meet, listOf(a.id, b.id))
+        assertEquals(mapOf(a.id to 100L, b.id to 100L), keep.lastContacts.first())
+        assertEquals(logged.toSet(), keep.sharedBy(a.id).first().toSet())
+        assertEquals(logged.toSet(), keep.together(logged.last()).toSet())
+
+        // Chitra takes Bala's place, and it was a day later.
+        val changed = keep.logTogether(meet.copy(timestamp = 200), listOf(a.id, c.id), logged)
+        assertEquals(logged.first().let { it.id to it.sharedId }, changed.first().let { it.id to it.sharedId })
+        assertEquals(mapOf(a.id to 200L, c.id to 200L), keep.lastContacts.first())
+
+        keep.deleteTogether(changed)
+        assertEquals(emptyMap<String, Long>(), keep.lastContacts.first())
+        keep.restoreTogether(changed)
+        assertEquals(2, keep.together(changed.first()).size)
+
+        // With one person left it's shared with nobody.
+        val alone = keep.logTogether(meet, listOf(a.id), changed).single()
+        assertEquals(null, alone.sharedId)
+        assertEquals(emptyList<Interaction>(), keep.sharedBy(a.id).first())
+        assertEquals(listOf(alone), keep.together(alone))
+    }
+
+    @Test
     fun notesDontCountAsTalking() = runBlocking {
         val keep = KeepInTouchRepository(db)
         val a = person("Asha")

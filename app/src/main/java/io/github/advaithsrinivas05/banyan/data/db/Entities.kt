@@ -203,13 +203,14 @@ enum class InteractionSource { MANUAL, CALL_LOG, SMS_LOG }
 
 /**
  * [timeKnown] is false for a catch-up logged with a date only; its timestamp is then noon that day. Entries read from
- * the phone carry a [direction], and calls their length in [durationSec] (0 when nobody answered).
+ * the phone carry a [direction], and calls their length in [durationSec] (0 when nobody answered). [way] is what an
+ * OTHER one was, in your words. A catch-up with several people is one entry each, all with the same [sharedId].
  */
 @Serializable
 @Entity(
     tableName = "interaction",
     foreignKeys = [ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE)],
-    indices = [Index(PERSON_FK, "timestamp")]
+    indices = [Index(PERSON_FK, "timestamp"), Index("sharedId")]
 )
 data class Interaction(
     @PrimaryKey val id: String = newId(),
@@ -220,7 +221,9 @@ data class Interaction(
     val note: String? = null,
     @ColumnInfo(defaultValue = "1") val timeKnown: Boolean = true,
     val direction: Direction? = null,
-    val durationSec: Int? = null
+    val durationSec: Int? = null,
+    val way: String? = null,
+    val sharedId: String? = null
 )
 
 /** Whether this counts as having talked: notes don't, nor calls nobody answered. Matches [InteractionDao.observeLastContacts]. */

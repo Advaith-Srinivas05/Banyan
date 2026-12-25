@@ -3,12 +3,14 @@ package io.github.advaithsrinivas05.banyan.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +18,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import io.github.advaithsrinivas05.banyan.data.db.Interaction
+import io.github.advaithsrinivas05.banyan.data.db.InteractionType
+import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.YearlyDate
@@ -25,14 +30,23 @@ import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.groups.togglePicked
 import io.github.advaithsrinivas05.banyan.ui.home.UpcomingContent
 import io.github.advaithsrinivas05.banyan.ui.home.UpcomingState
+import io.github.advaithsrinivas05.banyan.ui.people.Entry
 import io.github.advaithsrinivas05.banyan.ui.people.FilterSheet
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleActions
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleContent
+import io.github.advaithsrinivas05.banyan.ui.people.PeopleList
+import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleState
+import io.github.advaithsrinivas05.banyan.ui.people.PersonRow
+import io.github.advaithsrinivas05.banyan.ui.people.Section
 import io.github.advaithsrinivas05.banyan.ui.settings.PickOption
 import io.github.advaithsrinivas05.banyan.ui.settings.PickSheet
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
+import io.github.advaithsrinivas05.banyan.ui.touch.LogDrawer
+import io.github.advaithsrinivas05.banyan.ui.touch.title
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -80,6 +94,90 @@ class SheetsTest {
         composeRule.onNodeWithText("Add").performClick()
         assertEquals("Goa trip", made.single().name)
         assertEquals(setOf(made.single().id), done)
+    }
+
+    private val people = listOf("Arjun", "Meera", "Priya").associate { it.lowercase() to Person(id = it.lowercase(), firstName = it) }
+    private val friday = LocalDate.of(2026, 12, 25)
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp")
+    fun aCatchUpIsAMeetUpWithSeveralAndACallWithOne() {
+        var saved: Interaction? = null
+        var with by mutableStateOf(listOf("arjun", "meera", "priya"))
+        composeRule.setContent {
+            BanyanTheme { key(with) { LogDrawer(with, people, emptyList(), { what, _ -> saved = what }, {}, friday) } }
+        }
+        composeRule.onNodeWithText("Arjun and 2 more").assertExists()
+        composeRule.onNodeWithText("Log for 3 people").performClick()
+        assertEquals(InteractionType.MEET, saved?.type)
+        with = listOf("meera")
+        composeRule.onNodeWithText("Log for Meera").performClick()
+        assertEquals(InteractionType.CALL, saved?.type)
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp")
+    fun otherTakesYourOwnWordsAndDaysRunOldestFirst() {
+        var saved: Interaction? = null
+        composeRule.setContent {
+            BanyanTheme { LogDrawer(listOf("arjun", "meera"), people, emptyList(), { what, _ -> saved = what }, {}, friday) }
+        }
+        composeRule.onNodeWithText("Arjun and Meera").assertExists()
+        composeRule.onNodeWithText("Other").performClick()
+        composeRule.onNodeWithText("What was it?").performTextInput("Sent flowers ")
+        composeRule.onNodeWithText("When").performClick()
+        val days = listOf("Older", "Mon", "Tue", "Wed", "Thu")
+        val left = days.map { composeRule.onNodeWithText(it).getBoundsInRoot().left }
+        assertEquals(left.sorted(), left)
+        composeRule.onNodeWithText("Thu").performClick()
+        composeRule.onNodeWithText("Yesterday").assertExists()
+        composeRule.onNodeWithText("Log for 2 people").performClick()
+        assertEquals("Sent flowers", saved?.way)
+        assertEquals("Sent flowers", saved?.title())
+        val at = Instant.ofEpochMilli(saved!!.timestamp).atZone(ZoneId.systemDefault())
+        assertEquals(friday.minusDays(1).atTime(12, 0), at.toLocalDateTime())
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp")
+    fun editingShowsWhatWasLoggedAndCanDeleteIt() {
+        val at = friday.minusDays(6).atTime(13, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val one = Interaction(personId = "arjun", type = InteractionType.NOTE, timestamp = at, note = "Old note", sharedId = "s")
+        val shared = listOf(one, one.copy(id = "2", personId = "meera"))
+        var saved: Interaction? = null
+        var deleted = false
+        composeRule.setContent {
+            BanyanTheme {
+                LogDrawer(listOf("arjun", "meera"), people, shared, { what, _ -> saved = what }, { deleted = true }, friday)
+            }
+        }
+        composeRule.onNodeWithText("Changes it for everyone in it").assertExists()
+        listOf("19 Dec", "13:30", "Old note").forEach { composeRule.onNodeWithText(it).assertExists() }
+        composeRule.onNodeWithText("Call").assertDoesNotExist()
+        composeRule.onNodeWithText("Save").performClick()
+        assertEquals(one.copy(id = saved!!.id, sharedId = null), saved)
+        composeRule.onNodeWithContentDescription("Delete").performClick()
+        assertTrue(deleted)
+    }
+
+    @Test
+    fun pickingSeveralHasOneButtonForThemAll() {
+        val rows = people.values.map { Entry.Banyan(PersonRow(it, emptyList())) }
+        var state by mutableStateOf(
+            PeopleState(list = PeopleList(emptyList(), listOf(Section("A", rows))), loaded = true, selectMode = true)
+        )
+        var done = false
+        val pick = PeoplePick.Many("Who was it?", { "Log for $it" })
+        composeRule.setContent {
+            BanyanTheme { PeopleContent(state, PeopleActions({}, {}, {}, {}, {}, {}, onGroupPicked = { done = true }), pick) }
+        }
+        composeRule.onNodeWithText("Who was it?").assertExists()
+        composeRule.onNodeWithText("Log for 0").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Favourite").assertDoesNotExist()
+        state = state.copy(selected = setOf("arjun", "meera"))
+        composeRule.onNodeWithText("2 selected").assertExists()
+        composeRule.onNodeWithText("Log for 2").performClick()
+        assertTrue(done)
     }
 
     @Test

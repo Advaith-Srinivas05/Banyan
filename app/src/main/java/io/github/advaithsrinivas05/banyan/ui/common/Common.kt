@@ -57,6 +57,10 @@ import java.io.File
 val Person.displayName: String
     get() = listOfNotNull(firstName, lastName).joinToString(" ").trim().ifBlank { nicknames.orEmpty().trim() }
 
+/** Their first name, or what [displayName] has without one. */
+val Person.shortName: String
+    get() = firstName ?: displayName
+
 val Person.initials: String
     get() = initialsOf(displayName)
 

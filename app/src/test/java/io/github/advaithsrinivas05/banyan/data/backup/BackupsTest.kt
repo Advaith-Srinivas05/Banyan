@@ -104,7 +104,9 @@ class BackupsTest {
         personTags = listOf(PersonTag("me", "sub", "Batch of 14")),
         groupLinks = listOf(GroupLink("dad", "top")),
         interactions = listOf(
-            Interaction("in", "dad", InteractionType.CALL, 9, InteractionSource.CALL_LOG, "n", false, Direction.entries.first(), 12)
+            Interaction(
+                "in", "dad", InteractionType.CALL, 9, InteractionSource.CALL_LOG, "n", false, Direction.entries.first(), 12, "Flowers", "sh"
+            )
         ),
         nudgeRules = listOf(NudgeRule("nu", "dad", null, 30, false, 4, 5)),
         contactLinks = listOf(ContactLink("me", "k", 8, false)),

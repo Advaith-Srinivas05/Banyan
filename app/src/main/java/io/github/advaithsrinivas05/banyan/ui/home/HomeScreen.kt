@@ -28,6 +28,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,8 +71,9 @@ import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
 import io.github.advaithsrinivas05.banyan.ui.people.PeoplePicker
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
+import io.github.advaithsrinivas05.banyan.ui.touch.LogFlow
 import io.github.advaithsrinivas05.banyan.ui.touch.LogIcon
-import io.github.advaithsrinivas05.banyan.ui.touch.LogSheet
+import io.github.advaithsrinivas05.banyan.ui.touch.Logging
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.TextStyle
@@ -118,9 +121,6 @@ fun dueAndNext(k: KeepInTouch, now: Long): Pair<List<Due>, Due?> {
         .partition { it.dueAt <= now }
     return due to later.firstOrNull()
 }
-
-/** What the person list is open for. */
-private enum class Picking { LOG, DATE }
 
 @HiltViewModel
 class HomeViewModel
@@ -173,12 +173,13 @@ fun HomeScreen(
     val state = viewModel.state.collectAsStateWithLifecycle().value ?: return
     val toMatch by viewModel.toMatch.collectAsStateWithLifecycle()
     val sources by viewModel.dateSources.collectAsStateWithLifecycle()
-    var picking by remember { mutableStateOf<Picking?>(null) }
+    var dating by remember { mutableStateOf(false) }
     var keeping by remember { mutableStateOf(false) }
-    var logging by remember { mutableStateOf<Person?>(null) }
+    val logging = remember { Logging() }
+    val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(pickDate) {
         if (pickDate) {
-            picking = Picking.DATE
+            dating = true
             onPickDate()
         }
     }
@@ -193,27 +194,23 @@ fun HomeScreen(
         onMatchDates = onMatchDates,
         onCalendars = onCalendars,
         onKeepInTouch = { keeping = true },
-        onAddDate = { picking = Picking.DATE },
-        onLog = { picking = Picking.LOG },
+        onAddDate = { dating = true },
+        onLog = logging::pick,
         onAddPerson = onAddPerson
     )
-    picking?.let { what ->
-        val log = what == Picking.LOG
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) }
+    LogFlow(logging, snackbar)
+    if (dating) {
         PeoplePicker(
-            if (log) {
-                PeoplePick.One("Who did you catch up with?", state.people.values.firstOrNull { it.isMe }?.id, banyanOnly = true)
-            } else {
-                PeoplePick.One("Whose date is it?", banyanOnly = true)
-            },
-            what.name,
+            PeoplePick.One("Whose date is it?", banyanOnly = true),
+            "date",
             onPick = { e ->
-                picking = null
-                (e as? Entry.Banyan)?.row?.person?.let { if (log) logging = it else onEditPerson(it.id) }
+                dating = false
+                (e as? Entry.Banyan)?.let { onEditPerson(it.row.person.id) }
             },
-            onDismiss = { picking = null }
+            onDismiss = { dating = false }
         )
     }
-    logging?.let { LogSheet(it, { logging = null }) }
     if (keeping) {
         val groups by viewModel.groups.collectAsStateWithLifecycle()
         KeepInTouchSheet(groups, viewModel::setKeep) { keeping = false }

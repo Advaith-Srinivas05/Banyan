@@ -121,6 +121,7 @@ import io.github.advaithsrinivas05.banyan.domain.peopleNamed
 import io.github.advaithsrinivas05.banyan.domain.upcoming
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.groups.CardDivider
 import io.github.advaithsrinivas05.banyan.ui.groups.CardRow
@@ -171,7 +172,7 @@ data class MatchContext(
     val spouses: Map<String, List<String>> = emptyMap()
 ) {
     /** First names for [c]'s people, or the new person's name. */
-    fun names(c: MatchChoice) = c.who.mapNotNull { people[it]?.shortName() }.ifEmpty { listOfNotNull(c.newName) }
+    fun names(c: MatchChoice) = c.who.mapNotNull { people[it]?.shortName }.ifEmpty { listOfNotNull(c.newName) }
 
     /** [c]'s people as one label: a full name, or "Meena and Ravi" for two. */
     fun label(c: MatchChoice) = if (c.partnerId != null) names(c).joinToString(" and ") else c.personId?.let { people[it]?.displayName }
@@ -340,8 +341,6 @@ private fun shownAs(e: SourceEvent, c: MatchChoice, names: List<String>): String
     }
     return upcoming(dates, LocalDate.now(), 366).firstOrNull()?.title ?: names.joinToString(" and ")
 }
-
-private fun Person.shortName() = firstName ?: displayName
 
 /** A sheet to set who an event's date is for, its kind and year, then [confirm] it. */
 private class Editing(
@@ -773,7 +772,7 @@ private fun RemovedRow(s: DateSuggestion, ctx: MatchContext, onSettle: (DateSugg
     val seen = s.seen!!
     val date = seen.dateId?.let { ctx.dates[it] }
     val person = date?.let { ctx.people[it.personId] }
-    val line = "Deleted from ${ctx.sources[seen.source] ?: "a calendar"}" + (person?.let { ", still on ${it.shortName()}" } ?: "")
+    val line = "Deleted from ${ctx.sources[seen.source] ?: "a calendar"}" + (person?.let { ", still on ${it.shortName}" } ?: "")
     ListRow({ if (date != null) Leaf(date.month, date.day, gone = true) else Spacer(Modifier.width(48.dp)) }, seen.title, line) {
         SkipButton("Keep it", { onSettle(s, false) })
         YesButton("Delete it too", Icons.Default.Delete, { onSettle(s, true) }, danger = true)
@@ -811,7 +810,7 @@ private fun MatchedRow(
                         partner?.let { Avatar(it, 20.dp, Modifier.padding(start = 12.dp)) }
                     }
                 }
-                val who = if (partner != null) "${person?.shortName()} and ${partner.shortName()}" else person?.displayName
+                val who = if (partner != null) "${person?.shortName} and ${partner.shortName}" else person?.displayName
                 Text(
                     "${who ?: "Someone"}, ${kindWord(date.type)}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -929,7 +928,7 @@ private fun ChangeSheet(
                 quick.forEach { p ->
                     val sub = when {
                         p.id in matches -> "Matches the name"
-                        p.id in spouses -> "${person?.shortName()}'s spouse"
+                        p.id in spouses -> "${person?.shortName}'s spouse"
                         else -> "Picked"
                     }
                     if (two) {

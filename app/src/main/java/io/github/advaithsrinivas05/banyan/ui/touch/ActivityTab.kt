@@ -63,6 +63,7 @@ import io.github.advaithsrinivas05.banyan.domain.SNOOZE_FOREVER
 import io.github.advaithsrinivas05.banyan.domain.contactStats
 import io.github.advaithsrinivas05.banyan.domain.everyLabel
 import io.github.advaithsrinivas05.banyan.domain.since
+import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.SyncIcon
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
@@ -90,7 +91,8 @@ private val PRESETS = listOf(7, 14, 30, 90, 180, 365)
 private const val FIRST_ROWS = 10
 private const val MORE_ROWS = 20
 
-data class ActivityState(val entries: List<Interaction>, val keep: KeepInTouch)
+/** [others] is who else was in each shared catch-up, by its shared id. */
+data class ActivityState(val entries: List<Interaction>, val keep: KeepInTouch, val others: Map<String, List<String>> = emptyMap())
 
 @HiltViewModel(assistedFactory = ActivityViewModel.Factory::class)
 class ActivityViewModel
@@ -102,8 +104,10 @@ constructor(@Assisted private val personId: String, private val repo: KeepInTouc
         fun create(personId: String): ActivityViewModel
     }
 
-    val state = combine(repo.forPerson(personId), repo.state) { e, k -> ActivityState(e, k) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val state = combine(repo.forPerson(personId), repo.state, repo.sharedBy(personId)) { e, k, shared ->
+        val others = shared.filter { it.personId != personId }.groupBy({ it.sharedId!! }, { k.people[it.personId]?.shortName.orEmpty() })
+        ActivityState(e, k, others.mapValues { it.value.sorted() })
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun set(often: Often) {
         viewModelScope.launch {
@@ -137,7 +141,7 @@ fun Interaction.title(): String {
             Direction.IN -> "They texted"
             else -> "Texted both ways"
         }
-        else -> type.label()
+        else -> way ?: type.label()
     }
 }
 
@@ -147,6 +151,10 @@ private fun Interaction.icon() = when {
     direction == Direction.OUT -> CallOutIcon
     else -> CallInIcon
 }
+
+/** "Arjun, Meera and Priya". */
+private fun listed(names: List<String>) =
+    if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
 
 /** "Fri 4 Dec, 18:30", or just the day when no time was logged. */
 fun whenLabel(i: Interaction, zone: ZoneId = ZoneId.systemDefault()): String {
@@ -240,6 +248,7 @@ fun ActivityTab(person: Person, viewModel: ActivityViewModel, onEdit: (Interacti
                     supportingContent = {
                         Column {
                             Text(whenLabel(i, zone))
+                            s.others[i.sharedId]?.let { Text("With " + listed(it), color = MaterialTheme.colorScheme.onSurface) }
                             i.note?.let { Text(it, color = MaterialTheme.colorScheme.onSurface) }
                             if (i.source != InteractionSource.MANUAL) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {

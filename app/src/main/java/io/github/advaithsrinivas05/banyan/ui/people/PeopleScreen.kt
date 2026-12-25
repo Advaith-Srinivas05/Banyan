@@ -63,6 +63,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -148,6 +150,9 @@ import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
+import io.github.advaithsrinivas05.banyan.ui.touch.LogFlow
+import io.github.advaithsrinivas05.banyan.ui.touch.LogIcon
+import io.github.advaithsrinivas05.banyan.ui.touch.Logging
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -239,6 +244,10 @@ sealed interface PeoplePick {
      * only and no adding someone new.
      */
     data class One(val title: String, val except: String? = null, val banyanOnly: Boolean = false) : PeoplePick
+
+    /** Several people in Banyan, starting with [ticked] and leaving out [except]; [button] is its label for how many. */
+    data class Many(val title: String, val button: (Int) -> String, val ticked: List<String> = emptyList(), val except: String? = null) :
+        PeoplePick
 
     /** People to add to group [tagId]; its members show ticked and can't be unticked. [withMe] starts with you ticked. */
     data class Group(val tagId: String, val withMe: Boolean = false) : PeoplePick
@@ -375,6 +384,18 @@ constructor(
         picked.value = null
     }
 
+    /** Starts a fresh list of Banyan people for picking several, with [ticked] already picked and [except] left out. */
+    fun pickMany(ticked: List<String>, except: String?) {
+        filters.value = Filters(except = except, banyanOnly = true)
+        picked.value = emptyMap()
+        if (ticked.isEmpty()) return
+        viewModelScope.launch {
+            val rows = rows.first().rows.associateBy { it.person.id }
+            val was = ticked.mapNotNull { rows[it] }.map(Entry::Banyan).associateBy { it.key }
+            picked.update { it?.plus(was) }
+        }
+    }
+
     /** Opens select mode for adding people to group [tagId], with you already ticked when [withMe]. */
     fun pickFor(tagId: String, withMe: Boolean = false) {
         filters.update { it.copy(group = tagId) }
@@ -440,6 +461,19 @@ constructor(
         }
     }
 
+    /** Leaves select mode and gives [onReady] everyone picked; phone contacts are saved into Banyan first. */
+    fun takePicked(onReady: (List<String>) -> Unit) {
+        val ids = mutableListOf<String>()
+        act({ if (ids.isNotEmpty()) onReady(ids) }) { all ->
+            all.mapNotNullTo(ids) { e ->
+                when (e) {
+                    is Entry.Banyan -> e.row.person.id
+                    is Entry.Phone -> sync.importContact(e.contact.key, null, null)
+                }
+            }
+        }
+    }
+
     fun starPicked() = act { all ->
         val on = starsPicked(all)
         all.forEach { e ->
@@ -477,7 +511,10 @@ constructor(
     }
 }
 
-/** The People tab, or the same list opened to [pick] from, which [onBack] closes. [onPick] gets the one picked. */
+/**
+ * The People tab, or the same list opened to [pick] from, which [onBack] closes. [onPick] gets the one
+ * picked, or [onPickMany] everyone's ids.
+ */
 @Composable
 fun PeopleScreen(
     onOpen: (String) -> Unit,
@@ -486,12 +523,14 @@ fun PeopleScreen(
     pick: PeoplePick? = null,
     onPick: (Entry) -> Unit = {},
     onBanner: (Boolean) -> Unit = {},
+    onPickMany: (List<String>) -> Unit = {},
     viewModel: PeopleViewModel = hiltViewModel()
 ) {
     LaunchedEffect(Unit) {
         when (pick) {
             is PeoplePick.Find -> viewModel.pickFrom(pick.onTree)
             is PeoplePick.One -> viewModel.pickOne(pick.except, pick.banyanOnly)
+            is PeoplePick.Many -> viewModel.pickMany(pick.ticked, pick.except)
             is PeoplePick.Group -> viewModel.pickFor(pick.tagId, pick.withMe)
             null -> Unit
         }
@@ -522,6 +561,8 @@ fun PeopleScreen(
         LaunchedEffect(state.selecting) { bar.value = state.selecting }
         DisposableEffect(Unit) { onDispose { bar.value = false } }
     }
+    val logging = remember { Logging() }
+    val snackbar = remember { SnackbarHostState() }
     PeopleContent(
         state,
         PeopleActions(
@@ -533,8 +574,13 @@ fun PeopleScreen(
             onAskContacts = askContacts,
             onSelect = if (pick is PeoplePick.One) onPick else viewModel::toggle,
             onSelectAll = viewModel::toggleAll,
-            onClearSelection = if (pick is PeoplePick.Group) onBack else viewModel::clearSelection,
-            onGroupPicked = if (pick is PeoplePick.Group) ({ viewModel.addPickedTo(setOf(pick.tagId), onBack) }) else ({ grouping = true }),
+            onClearSelection = if (pick is PeoplePick.Group || pick is PeoplePick.Many) onBack else viewModel::clearSelection,
+            onGroupPicked = when (pick) {
+                is PeoplePick.Group -> ({ viewModel.addPickedTo(setOf(pick.tagId), onBack) })
+                is PeoplePick.Many -> ({ onPickMany(state.selected.toList()) })
+                else -> ({ grouping = true })
+            },
+            onLogPicked = { viewModel.takePicked(logging::log) },
             onStarPicked = { onPhone(viewModel::starPicked) },
             onDeletePicked = { deleting = true },
             onBack = onBack,
@@ -545,6 +591,10 @@ fun PeopleScreen(
         pick = pick,
         onBanner = onBanner
     )
+    if (pick == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) }
+        LogFlow(logging, snackbar)
+    }
     if (filtering) FilterSheet(state, viewModel::toggleGroup, viewModel::clearGroups, viewModel::showPhone) { filtering = false }
     if (grouping) {
         AddToGroupSheet(state.selected.size, state.tags.sortedBy { it.name.lowercase() }, viewModel::createGroup, { grouping = false }) {
@@ -581,6 +631,7 @@ class PeopleActions(
     val onSelectAll: () -> Unit = {},
     val onClearSelection: () -> Unit = {},
     val onGroupPicked: () -> Unit = {},
+    val onLogPicked: () -> Unit = {},
     val onStarPicked: () -> Unit = {},
     val onDeletePicked: () -> Unit = {},
     val onBack: () -> Unit = {},
@@ -656,7 +707,8 @@ private fun blocks(state: PeopleState, pick: PeoplePick?) = buildList {
     if (state.loaded && state.count == 0 && state.list.favourites.isEmpty()) {
         add(Block.Empty(if (state.searching || state.filtered) "No matches." else "No one here yet. Tap + to add someone."))
     }
-    if (state.loaded && !state.contactsOn && pick !is PeoplePick.Find && !state.searching) add(Block.ContactsOff)
+    val phone = pick !is PeoplePick.Find && pick !is PeoplePick.Many
+    if (state.loaded && !state.contactsOn && phone && !state.searching) add(Block.ContactsOff)
 }
 
 @Composable
@@ -664,8 +716,8 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
     val list = rememberLazyListState()
     val blocks = blocks(state, pick)
     val scope = rememberCoroutineScope()
-    // Adding to a group is select mode throughout, even for the moment between adding and leaving.
-    val selecting = state.selecting && pick !is PeoplePick.Find || pick is PeoplePick.Group
+    // Adding to a group and picking several are select mode throughout, even for the moment before leaving.
+    val selecting = state.selecting && pick !is PeoplePick.Find || pick is PeoplePick.Group || pick is PeoplePick.Many
     val group = (pick as? PeoplePick.Group)?.let { g -> state.tags.firstOrNull { it.id == g.tagId }?.name.orEmpty() }
     // The tree's search and a Banyan-only pick choose among people who exist, so there's nobody to add.
     val canAdd = pick == null || pick is PeoplePick.One && !pick.banyanOnly
@@ -707,7 +759,10 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
                     when (b) {
                         Block.Header -> when {
                             banner -> Column(Modifier.padding(bottom = BannerGap)) { PeopleBanner(state, actions) }
-                            selecting -> SelectHeader(state, actions, group?.let { "Add to $it" } ?: "Select people")
+                            selecting -> {
+                                val title = (pick as? PeoplePick.Many)?.title ?: group?.let { "Add to $it" }
+                                SelectHeader(state, actions, title ?: "Select people")
+                            }
                             pick is PeoplePick.One -> PickTitle(pick.title, actions) { Icons(state.filters, actions, canAdd) }
                             else -> PickTitle("Find in tree", actions) { Icons(state.filters, actions, canAdd) }
                         }
@@ -766,8 +821,10 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
                 FloatingPill { if (selecting) SelectIcons(state.filters, actions) else Icons(state.filters, actions, canAdd) }
             }
         }
-        if (group != null) {
-            AddBar(state.selected.size, actions.onGroupPicked, Modifier.align(Alignment.BottomCenter))
+        if (group != null || pick is PeoplePick.Many) {
+            val n = state.selected.size
+            val label = (pick as? PeoplePick.Many)?.button?.invoke(n) ?: if (n == 1) "Add 1 person" else "Add $n people"
+            AddBar(label, n > 0, actions.onGroupPicked, Modifier.align(Alignment.BottomCenter))
         } else if (selecting) {
             PickedBar(actions, state.selected.isNotEmpty(), Modifier.align(Alignment.BottomCenter))
         }
@@ -896,15 +953,15 @@ private fun ScopeSwitch(scope: Scope, onInParent: (Boolean) -> Unit) {
     }
 }
 
-/** Adding to a group: one button for everyone picked. */
+/** Picking several people for one thing: one button for everyone picked. */
 @Composable
-private fun AddBar(count: Int, onAdd: () -> Unit, modifier: Modifier) {
+private fun AddBar(label: String, enabled: Boolean, onAdd: () -> Unit, modifier: Modifier) {
     Button(
         onAdd,
         modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(52.dp),
-        enabled = count > 0,
+        enabled = enabled,
         colors = accentButtonColors()
-    ) { Text(if (count == 1) "Add 1 person" else "Add $count people") }
+    ) { Text(label) }
 }
 
 /** The select-mode header: an "All" circle, the count (or [title] before anyone but you is picked), then Cancel, search and filter. */
@@ -983,6 +1040,7 @@ internal fun Pick(on: Boolean, size: Dp, partly: Boolean = false, ring: Color = 
 @Composable
 private fun PickedBar(actions: PeopleActions, any: Boolean, modifier: Modifier) {
     FloatingBar(modifier) {
+        BarIcon(rememberVectorPainter(LogIcon), "Log a catch-up", actions.onLogPicked, on = any, enabled = any)
         BarIcon(painterResource(R.drawable.ic_nav_groups), "Add to group", actions.onGroupPicked, enabled = any)
         BarIcon(rememberVectorPainter(StarIcon), "Favourite", actions.onStarPicked, enabled = any)
         val delete = rememberVectorPainter(Icons.Default.Delete)
