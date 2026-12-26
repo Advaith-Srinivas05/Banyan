@@ -139,7 +139,7 @@ class UndoCall : ActionCallback {
 }
 
 @Composable
-internal fun Keep(d: WidgetData) = WidgetCard(true, if (d.waiting.on) Reminders.OPEN_OVERDUE else Reminders.OPEN_HOME) {
+internal fun Keep(d: WidgetData) = WidgetCard(true, Reminders.OPEN_OVERDUE) {
     val size = LocalSize.current
     val wide = cellsWide(size.width.value)
     val tall = cellsTall(size.height.value)

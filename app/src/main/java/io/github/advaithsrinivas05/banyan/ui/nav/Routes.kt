@@ -27,7 +27,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object SettingsRoute : NavKey
 
-@Serializable data object OverdueRoute : NavKey
+@Serializable data object KeepInTouchRoute : NavKey
 
 @Serializable data class SettingsPageRoute(val page: SettingsPage) : NavKey
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -56,6 +58,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.data.db.Person
@@ -97,11 +100,73 @@ internal fun DateRow(
     showDay: Boolean = true
 ) {
     val scheme = MaterialTheme.colorScheme
+    val turn by animateFloatAsState(if (selected) 90f else 0f, label = "arrow")
+    OpeningRow(
+        selected,
+        ticked,
+        onLongClick,
+        onClick,
+        modifier,
+        inCard,
+        elevation = if (inCard || u.date < today) 0.dp else 2.dp,
+        actions = { Actions(u, people, number, onOpenPerson) }
+    ) { fill ->
+        val muted = if (selected || ticked) LocalContentColor.current else scheme.onSurfaceVariant
+        when {
+            ticked -> Box(Modifier.size(44.dp, 46.dp), Alignment.Center) { Pick(true, 36.dp) }
+            showDay || selected -> DayBlock(u.date, selected)
+            else -> Spacer(Modifier.size(44.dp, 46.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                u.titleOn(today),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (u.remembering) muted else LocalContentColor.current
+            )
+            Row(Modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Text(
+                    "${u.kind}, ${whenLabel(u.date, today)}",
+                    Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted
+                )
+                if (quiet) Icon(BellOffIcon, "No reminder", Modifier.size(14.dp), tint = muted)
+            }
+        }
+        // The faces don't grow with the phone's text size, so neither do their initials.
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-11).dp)) {
+                val ring = Modifier.border(1.dp, fill, CircleShape)
+                u.personIds.take(2).mapNotNull { people[it] }.forEach { Avatar(it, 36.dp, ring) }
+            }
+        }
+        val arrow = Modifier.size(20.dp).graphicsLayer { rotationZ = turn }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, arrow, tint = muted)
+    }
+}
+
+/**
+ * A row that's tinted and opens up its [actions] while [selected], scrolling itself into view, and is only tinted while
+ * [ticked]. [content] gets the row's colour. [inCard] leaves the outline to the card around it.
+ */
+@Composable
+internal fun OpeningRow(
+    selected: Boolean,
+    ticked: Boolean,
+    onLongClick: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    inCard: Boolean = true,
+    elevation: Dp = 0.dp,
+    actions: @Composable () -> Unit,
+    content: @Composable RowScope.(fill: Color) -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
     val accent = LocalContrast.current
     val tinted = selected || ticked
     val fill by animateColorAsState(if (tinted) scheme.secondaryContainer else scheme.surfaceContainerLow, label = "date fill")
     val under = with(LocalDensity.current) { 12.dp.toPx() + WindowInsets.navigationBars.getBottom(this) }
-    val turn by animateFloatAsState(if (selected) 90f else 0f, label = "arrow")
     val view = remember { BringIntoViewRequester() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(selected) {
@@ -117,10 +182,9 @@ internal fun DateRow(
         color = fill,
         contentColor = if (tinted) scheme.onSecondaryContainer else scheme.onSurface,
         border = if (selected) BorderStroke(2.dp, accent.accentFill) else accent.cardBorder.takeIf { !inCard },
-        shadowElevation = if (inCard || u.date < today) 0.dp else 2.dp
+        shadowElevation = elevation
     ) {
         Column {
-            val muted = if (tinted) LocalContentColor.current else scheme.onSurfaceVariant
             Row(
                 Modifier.fillMaxWidth()
                     .combinedClickable(onClickLabel = if (selected) "Close" else "Select", onLongClick = onLongClick, onClick = onClick)
@@ -128,40 +192,8 @@ internal fun DateRow(
                     .padding(9.dp),
                 Arrangement.spacedBy(12.dp),
                 Alignment.CenterVertically
-            ) {
-                when {
-                    ticked -> Box(Modifier.size(44.dp, 46.dp), Alignment.Center) { Pick(true, 36.dp) }
-                    showDay || selected -> DayBlock(u.date, selected)
-                    else -> Spacer(Modifier.size(44.dp, 46.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        u.titleOn(today),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (u.remembering) muted else LocalContentColor.current
-                    )
-                    Row(Modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                        Text(
-                            "${u.kind}, ${whenLabel(u.date, today)}",
-                            Modifier.weight(1f, fill = false),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = muted
-                        )
-                        if (quiet) Icon(BellOffIcon, "No reminder", Modifier.size(14.dp), tint = muted)
-                    }
-                }
-                // The faces don't grow with the phone's text size, so neither do their initials.
-                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy((-11).dp)) {
-                        val ring = Modifier.border(1.dp, fill, CircleShape)
-                        u.personIds.take(2).mapNotNull { people[it] }.forEach { Avatar(it, 36.dp, ring) }
-                    }
-                }
-                val arrow = Modifier.size(20.dp).graphicsLayer { rotationZ = turn }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, arrow, tint = muted)
-            }
-            AnimatedVisibility(selected) { Actions(u, people, number, onOpenPerson) }
+            ) { content(fill) }
+            AnimatedVisibility(selected) { actions() }
         }
     }
 }
@@ -169,7 +201,7 @@ internal fun DateRow(
 private const val OPENING = 300L
 
 @Composable
-private fun DayBlock(date: LocalDate, selected: Boolean) {
+internal fun DayBlock(date: LocalDate, selected: Boolean) {
     val accent = LocalContrast.current
     val scheme = MaterialTheme.colorScheme
     val ink = if (selected) accent.onAccentFill else scheme.onSurface

@@ -82,7 +82,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 /**
  * [anyDates] is false until someone has a birthday, anniversary or custom date. [firstName] is yours, for the greeting;
@@ -114,10 +113,8 @@ fun greeting(hour: Int) = when {
 
 /** Everyone past their interval at [now], most overdue first, and whoever is due next; snoozed people are left out. */
 fun dueAndNext(k: KeepInTouch, now: Long): Pair<List<Due>, Due?> {
-    val (due, later) = k.overdue(Long.MAX_VALUE)
-        .filter { (k.personRules[it.personId]?.snoozedUntil ?: 0) <= now }
-        .partition { it.dueAt <= now }
-    return due to later.firstOrNull()
+    val s = k.schedule(now)
+    return s.due to s.next.firstOrNull()
 }
 
 @HiltViewModel
@@ -126,7 +123,7 @@ class HomeViewModel
 constructor(
     private val people: PersonRepository,
     sync: PhoneSync,
-    private val keep: KeepInTouchRepository,
+    keep: KeepInTouchRepository,
     settings: AppSettings
 ) : ViewModel() {
     val toMatch = sync.dateSuggestions
@@ -144,15 +141,9 @@ constructor(
                 next
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    val groups = combine(keep.state, people.personTags(), ::keepGroups)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** [id]'s main number, for the banner's buttons. */
     fun number(id: String) = people.details(id).map { it?.phones?.firstOrNull()?.number }
-
-    fun setKeep(tagId: String, days: Int?) {
-        viewModelScope.launch { keep.setGroup(tagId, days) }
-    }
 }
 
 @Composable
@@ -160,7 +151,7 @@ fun HomeScreen(
     onOpenDate: (Upcoming) -> Unit,
     onEditPerson: (String) -> Unit,
     onAddPerson: () -> Unit,
-    onSeeOverdue: () -> Unit,
+    onKeepInTouch: () -> Unit,
     onSeeUpcoming: () -> Unit,
     onMatchDates: () -> Unit,
     onCalendars: () -> Unit,
@@ -172,7 +163,6 @@ fun HomeScreen(
     val toMatch by viewModel.toMatch.collectAsStateWithLifecycle()
     val sources by viewModel.dateSources.collectAsStateWithLifecycle()
     var dating by remember { mutableStateOf(false) }
-    var keeping by remember { mutableStateOf(false) }
     val logging = remember { Logging() }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(pickDate) {
@@ -185,13 +175,12 @@ fun HomeScreen(
         state,
         onOpenDate,
         onSeeUpcoming = onSeeUpcoming,
-        onSeeOverdue = onSeeOverdue,
+        onKeepInTouch = onKeepInTouch,
         number = { id -> remember(id) { viewModel.number(id) }.collectAsStateWithLifecycle(null).value },
         toMatch = toMatch,
         calendars = sources.isNotEmpty(),
         onMatchDates = onMatchDates,
         onCalendars = onCalendars,
-        onKeepInTouch = { keeping = true },
         onAddDate = { dating = true },
         onLog = logging::pick,
         onAddPerson = onAddPerson
@@ -208,10 +197,6 @@ fun HomeScreen(
             },
             onDismiss = { dating = false }
         )
-    }
-    if (keeping) {
-        val groups by viewModel.groups.collectAsStateWithLifecycle()
-        KeepInTouchSheet(groups, viewModel::setKeep) { keeping = false }
     }
 }
 
@@ -233,13 +218,12 @@ fun HomeContent(
     today: LocalDate = LocalDate.now(),
     hour: Int = LocalTime.now().hour,
     onSeeUpcoming: () -> Unit = {},
-    onSeeOverdue: () -> Unit = {},
+    onKeepInTouch: () -> Unit = {},
     number: @Composable (String) -> String? = { null },
     toMatch: List<DateSuggestion> = emptyList(),
     calendars: Boolean = false,
     onMatchDates: () -> Unit = {},
     onCalendars: () -> Unit = {},
-    onKeepInTouch: () -> Unit = {},
     onAddDate: () -> Unit = {},
     onLog: () -> Unit = {},
     onAddPerson: () -> Unit = {},
@@ -274,7 +258,7 @@ fun HomeContent(
                     AddDatesCard(toMatch.size, onMatchDates, overlap)
                 }
                 TileRow(Modifier.weight(1f).enters(entrance, 0.42f, 0.9f)) {
-                    DueTile(state, today, Modifier.weight(1f), onSeeOverdue, onKeepInTouch)
+                    DueTile(state, today, Modifier.weight(1f), onKeepInTouch)
                     DatesTile(toMatch, calendars, Modifier.weight(1f), onMatchDates, onCalendars)
                 }
                 TileRow(Modifier.height(IntrinsicSize.Min).enters(entrance, 0.52f, 1f)) {

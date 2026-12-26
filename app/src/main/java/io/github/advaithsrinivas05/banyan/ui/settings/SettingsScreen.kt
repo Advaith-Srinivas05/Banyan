@@ -90,9 +90,9 @@ import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.nav.AddDatesRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.KeepInTouchRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.LicenceRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.NotifyKindRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.SettingsPageRoute
 import io.github.advaithsrinivas05.banyan.ui.start.ThemeScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
@@ -491,7 +491,7 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
                     scope.launch {
                         val see = if (r.people > 0) "See" else null
                         if (snackbar.showSnackbar(readMessage(r), see, withDismissAction = true) == SnackbarResult.ActionPerformed) {
-                            onOpen(OverdueRoute)
+                            onOpen(KeepInTouchRoute)
                         }
                     }
                 }

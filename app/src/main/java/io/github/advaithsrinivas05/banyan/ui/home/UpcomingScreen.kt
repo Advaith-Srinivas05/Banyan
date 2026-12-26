@@ -264,7 +264,7 @@ fun UpcomingScreen(
 }
 
 /** The bar's height under the status bar. */
-private val BAR = 64.dp
+internal val BannerBarHeight = 64.dp
 
 /** How tall the page under the bar must be to keep the calendar on it and still list a few dates. */
 private val ROOM = 540.dp
@@ -334,7 +334,7 @@ fun UpcomingContent(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             // With room for both, the calendar stays put and only the dates under it scroll.
             val fixed = !asList && maxHeight >= ROOM
-            val above = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BAR
+            val above = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BannerBarHeight
             val calendar = @Composable {
                 val day = shown.firstOrNull { it.key == selected }?.date
                 MonthCalendar(months, today, state.people, datesOf, day, above) { d ->
@@ -499,13 +499,13 @@ private val ListIcon = strokeIcon("List", "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h
 
 /** The top of the banner, which stays put while the rest of it scrolls away. */
 @Composable
-private fun BannerBar(content: @Composable RowScope.() -> Unit) {
+internal fun BannerBar(content: @Composable RowScope.() -> Unit) {
     val brand = LocalBrand.current
     val contrast = LocalContrast.current
     Box(Modifier.background(brand.container)) {
         Leaves(brand, Modifier.matchParentSize().alpha(0.35f))
         Row(
-            Modifier.statusBarsPadding().fillMaxWidth().height(BAR).padding(horizontal = 4.dp),
+            Modifier.statusBarsPadding().fillMaxWidth().height(BannerBarHeight).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Ticks are filled in the banner's text colour, as the accent is too close to the banner itself.
@@ -518,7 +518,7 @@ private fun BannerBar(content: @Composable RowScope.() -> Unit) {
 }
 
 @Composable
-private fun RowScope.BarTitle(text: String) = Text(
+internal fun RowScope.BarTitle(text: String) = Text(
     text,
     Modifier.weight(1f).padding(start = 4.dp).semantics { heading() },
     style = MaterialTheme.typography.titleLarge,

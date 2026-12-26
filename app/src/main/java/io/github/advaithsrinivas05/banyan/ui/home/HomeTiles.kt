@@ -260,7 +260,7 @@ private fun AddFace(modifier: Modifier, onClick: () -> Unit) {
 
 /** Who is due a call, or who is next; a way to set it up while nobody has a keep-in-touch reminder. */
 @Composable
-internal fun DueTile(state: HomeState, today: LocalDate, modifier: Modifier, onSeeOverdue: () -> Unit, onSetUp: () -> Unit) {
+internal fun DueTile(state: HomeState, today: LocalDate, modifier: Modifier, onClick: () -> Unit) {
     val container = MaterialTheme.colorScheme.secondaryContainer
     val due = state.due
     val (title, detail) = when {
@@ -282,7 +282,7 @@ internal fun DueTile(state: HomeState, today: LocalDate, modifier: Modifier, onS
         container,
         MaterialTheme.colorScheme.onSecondaryContainer,
         modifier,
-        if (state.keepsInTouch) onSeeOverdue else onSetUp
+        onClick
     ) {
         when {
             !state.keepsInTouch -> Icon(BellIcon, null, Modifier.size(28.dp))

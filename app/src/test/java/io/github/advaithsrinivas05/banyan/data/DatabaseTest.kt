@@ -217,8 +217,12 @@ class DatabaseTest {
         assertNull(keep.state.first().intervals[b.id])
         keep.restore(b.id, old)
         assertEquals(30, keep.state.first().intervals[b.id]?.days)
-        keep.setGroup(friends.id, null)
+        val rule = keep.setGroup(friends.id, null)!!
         assertNull(keep.state.first().intervals[b.id])
+        // Undo puts back when it was set too, even after the group was turned on again in between.
+        keep.setGroup(friends.id, 7)
+        keep.restoreGroup(rule)
+        assertEquals(rule, keep.state.first().tagRules[friends.id])
     }
 
     @Test

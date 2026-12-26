@@ -31,7 +31,7 @@ import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
 import io.github.advaithsrinivas05.banyan.ui.lock.LockedApp
 import io.github.advaithsrinivas05.banyan.ui.nav.AppShell
 import io.github.advaithsrinivas05.banyan.ui.nav.HomeRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.OverdueRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.KeepInTouchRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.PickDateRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.SettingsPageRoute
@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun Intent.route(): NavKey? = when (getStringExtra(Reminders.OPEN)) {
-        Reminders.OPEN_OVERDUE -> OverdueRoute
+        Reminders.OPEN_OVERDUE -> KeepInTouchRoute
         Reminders.OPEN_UPCOMING ->
             UpcomingRoute(getStringExtra(Reminders.MONTH), getStringExtra(Reminders.DATE), at = SystemClock.elapsedRealtime())
         Reminders.OPEN_HOME -> HomeRoute

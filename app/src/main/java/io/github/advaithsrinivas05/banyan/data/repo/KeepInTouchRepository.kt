@@ -37,7 +37,17 @@ data class KeepInTouch(
         personRules.mapNotNull { (id, r) -> r.snoozedUntil?.let { id to it } }.toMap(),
         now
     )
+
+    /** Everyone with an interval as things stand at [now]. */
+    fun schedule(now: Long): Schedule {
+        val (snoozed, rest) = overdue(Long.MAX_VALUE).partition { (personRules[it.personId]?.snoozedUntil ?: 0) > now }
+        val (due, next) = rest.partition { it.dueAt <= now }
+        return Schedule(due, next, snoozed)
+    }
 }
+
+/** Who it's time to catch up with, who comes after them, both soonest first, and who is [snoozed] whether due or not. */
+data class Schedule(val due: List<Due>, val next: List<Due>, val snoozed: List<Due>)
 
 private fun NudgeRule.toNudge() = Nudge(intervalDays, enabled, since)
 
@@ -117,14 +127,21 @@ constructor(db: BanyanDatabase) {
         )
     }
 
-    /** Sets how often to keep in touch with a group, or turns it off with null. */
-    suspend fun setGroup(tagId: String, days: Int?, now: Long = System.currentTimeMillis()) {
+    /** Sets how often to keep in touch with a group, or turns it off with null. Returns the old setting, for undo. */
+    suspend fun setGroup(tagId: String, days: Int?, now: Long = System.currentTimeMillis()): NudgeRule? {
         val old = rules.forTag(tagId)
         when {
             days == null -> old?.let { rules.delete(it.id) }
             old == null -> rules.upsert(NudgeRule(tagId = tagId, intervalDays = days, since = now))
             else -> rules.upsert(old.copy(intervalDays = days))
         }
+        return old
+    }
+
+    /** Puts back a group's setting as it was before [setGroup]. */
+    suspend fun restoreGroup(old: NudgeRule) {
+        rules.forTag(old.tagId!!)?.let { rules.delete(it.id) }
+        rules.upsert(old)
     }
 
     /** Gives someone their own interval, or with null makes them follow their groups again. Either way they're back on. */

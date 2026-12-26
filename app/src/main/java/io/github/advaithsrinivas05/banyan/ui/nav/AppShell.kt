@@ -84,7 +84,7 @@ import io.github.advaithsrinivas05.banyan.ui.settings.rememberBackupPicker
 import io.github.advaithsrinivas05.banyan.ui.start.StartScreen
 import io.github.advaithsrinivas05.banyan.ui.start.ThemeScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
-import io.github.advaithsrinivas05.banyan.ui.touch.OverdueScreen
+import io.github.advaithsrinivas05.banyan.ui.touch.KeepInTouchScreen
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeScreen
 import java.time.YearMonth
 import javax.inject.Inject
@@ -204,7 +204,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     var peopleBanner by remember { mutableStateOf(true) }
     var groupsBanner by remember { mutableStateOf(true) }
     val onBrand = when (current) {
-        is HomeRoute, is SettingsRoute, is EditPersonRoute, is UpcomingRoute -> true
+        is HomeRoute, is SettingsRoute, is EditPersonRoute, is UpcomingRoute, is KeepInTouchRoute -> true
         is PeopleRoute -> peopleBanner
         is GroupsRoute -> groupsBanner
         else -> false
@@ -265,7 +265,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                         onOpenDate = { open(UpcomingRoute(YearMonth.from(it.date).toString(), it.key)) },
                         onEditPerson = { open(EditPersonRoute(it)) },
                         onAddPerson = { open(EditPersonRoute()) },
-                        onSeeOverdue = { open(OverdueRoute) },
+                        onKeepInTouch = { open(KeepInTouchRoute) },
                         onSeeUpcoming = { open(UpcomingRoute()) },
                         onMatchDates = { open(DatesToMatchRoute) },
                         onCalendars = { open(CalendarsRoute) },
@@ -341,7 +341,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     date = route.date
                 )
             }
-            entry<OverdueRoute> { OverdueScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
+            entry<KeepInTouchRoute> { KeepInTouchScreen(onBack = back, onOpenPerson = { open(PersonRoute(it)) }) }
             entry<SettingsRoute>(metadata = tabFade) {
                 TabFrame { SettingsScreen(onOpenPerson = { open(PersonRoute(it)) }, onOpen = open) }
             }

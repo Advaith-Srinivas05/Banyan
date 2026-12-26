@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -294,25 +296,31 @@ fun ActivityTab(person: Person, viewModel: ActivityViewModel, onEdit: (Interacti
         )
     }
 
-    if (picking) {
-        val groups = s.keep.fromGroups[person.id]
-        IntervalSheet(
-            "Keep in touch with ${person.firstName ?: person.nicknames ?: person.lastName.orEmpty()}",
-            when {
-                own?.enabled == false -> Often.Off
-                own?.intervalDays != null -> Often.Every(own.intervalDays)
-                else -> Often.Follow
-            },
-            groups?.let { g -> everyLabel(g.days).replaceFirstChar { it.uppercase() } + ", from " + s.keep.tags[g.group]?.name }
-                ?: "None of their groups has one",
-            "Never remind me",
-            onPick = viewModel::set,
-            onDismiss = { picking = false }
-        )
-    }
+    if (picking) PersonIntervalSheet(person, s.keep, viewModel::set) { picking = false }
 }
 
-private fun dayLabel(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM"))
+/** Picks how often to keep in touch with [person], or to follow their groups. [detail] goes under the title. */
+@Composable
+fun PersonIntervalSheet(person: Person, keep: KeepInTouch, onPick: (Often) -> Unit, detail: String? = null, onDismiss: () -> Unit) {
+    val own = keep.personRules[person.id]
+    IntervalSheet(
+        "Keep in touch with ${person.firstName ?: person.nicknames ?: person.lastName.orEmpty()}",
+        when {
+            own?.enabled == false -> Often.Off
+            own?.intervalDays != null -> Often.Every(own.intervalDays)
+            else -> Often.Follow
+        },
+        keep.fromGroups[person.id]?.let { g ->
+            everyLabel(g.days).replaceFirstChar { it.uppercase() } + ", from " + keep.tags[g.group]?.name
+        } ?: "None of their groups has one",
+        "Never remind me",
+        onPick,
+        onDismiss,
+        detail
+    )
+}
+
+internal fun dayLabel(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM"))
 
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier) {
@@ -330,11 +338,19 @@ private fun Stat(label: String, value: String, modifier: Modifier) {
 
 /**
  * Picks how often to keep in touch: the presets, a custom number of days, [offLabel], and "Follow their groups" when
- * [followLabel] is given (people only).
+ * [followLabel] is given (people only). [detail] goes under the title.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IntervalSheet(title: String, current: Often, followLabel: String?, offLabel: String, onPick: (Often) -> Unit, onDismiss: () -> Unit) {
+fun IntervalSheet(
+    title: String,
+    current: Often,
+    followLabel: String?,
+    offLabel: String,
+    onPick: (Often) -> Unit,
+    onDismiss: () -> Unit,
+    detail: String? = null
+) {
     val customStart = (current as? Often.Every)?.days?.takeIf { it !in PRESETS }
     var custom by remember { mutableStateOf(customStart != null) }
     var days by remember { mutableStateOf(customStart?.toString().orEmpty()) }
@@ -354,7 +370,16 @@ fun IntervalSheet(title: String, current: Often, followLabel: String?, offLabel:
 
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            Text(title, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp), style = MaterialTheme.typography.titleLarge)
+            Text(title, Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleLarge)
+            detail?.let {
+                Text(
+                    it,
+                    Modifier.padding(start = 24.dp, end = 24.dp, top = 2.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             followLabel?.let { Option("Follow their groups", current == Often.Follow && !custom, it) { pick(Often.Follow) } }
             PRESETS.forEach { d ->
                 val label = everyLabel(d).replaceFirstChar { it.uppercase() }
