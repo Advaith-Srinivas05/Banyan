@@ -204,6 +204,8 @@ constructor(
         viewModelScope.launch { onDone(phoneSync.run()) }
     }
 
+    fun showTutorialsAgain() = settings.forgetTutorials()
+
     fun showOfferAgain() = settings.setContactsOffered(false)
 
     fun loadSample() {
@@ -500,7 +502,12 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
             )
             SettingsPage.BACKUP -> BackupPage(snackbar, onOpen)
             SettingsPage.PRIVACY -> PrivacySettings(viewModel, message)
-            SettingsPage.HELP -> HelpPage { onOpen(HelpTopicRoute(it)) }
+            SettingsPage.HELP -> HelpPage(
+                onTutorials = {
+                    viewModel.showTutorialsAgain()
+                    message("Tutorials will show again")
+                }
+            ) { onOpen(HelpTopicRoute(it)) }
             SettingsPage.ABOUT -> AboutPage { onOpen(LicenceRoute(it)) }
             SettingsPage.DEBUG -> if (BuildConfig.DEBUG) DebugSettings(viewModel, message)
         }

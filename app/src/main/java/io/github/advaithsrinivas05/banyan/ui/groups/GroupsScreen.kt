@@ -131,7 +131,7 @@ import kotlin.math.min
 import kotlinx.coroutines.launch
 
 private val CardsIcon = strokeIcon("Cards", "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z")
-private val MapIcon =
+internal val MapIcon =
     strokeIcon("Map", "M14 10a5 5 0 1 1-10 0a5 5 0 1 1 10 0M20 10a5 5 0 1 1-10 0a5 5 0 1 1 10 0M17 15a5 5 0 1 1-10 0a5 5 0 1 1 10 0")
 
 // One layout unit on screen at 100%; a bubble is BUBBLE units across its radius.

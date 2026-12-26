@@ -87,6 +87,9 @@ import io.github.advaithsrinivas05.banyan.ui.start.ThemeScreen
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.touch.KeepInTouchScreen
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeScreen
+import io.github.advaithsrinivas05.banyan.ui.tutorial.PageTutorial
+import io.github.advaithsrinivas05.banyan.ui.tutorial.Tutorial
+import io.github.advaithsrinivas05.banyan.ui.tutorial.tutorialFor
 import java.time.YearMonth
 import javax.inject.Inject
 import kotlinx.coroutines.delay
@@ -107,7 +110,7 @@ private fun NavBackStack<NavKey>.selectTab(tab: NavKey) {
 }
 
 @HiltViewModel
-class ShellViewModel @Inject constructor(people: PersonRepository, settings: AppSettings, sync: PhoneSync) : ViewModel() {
+class ShellViewModel @Inject constructor(people: PersonRepository, private val settings: AppSettings, sync: PhoneSync) : ViewModel() {
     /** Writes to Contacts that failed, to tell the user about. */
     val problems = sync.problems
 
@@ -116,6 +119,10 @@ class ShellViewModel @Inject constructor(people: PersonRepository, settings: App
 
     /** Whether the permissions step after setup has been done. */
     val contactsOffered = settings.contactsOffered
+
+    val tutorialsSeen = settings.tutorialsSeen
+
+    fun tutorialSeen(tutorial: Tutorial) = settings.setTutorialSeen(tutorial.name)
 }
 
 /** [openRoute] is a screen a notification or widget asked for, opened over Home; [onRouteOpened] clears it. */
@@ -157,7 +164,7 @@ fun AppShell(
             if (offered) {
                 // Set when a backup was restored from the start page.
                 val restored by backup.restored.collectAsStateWithLifecycle()
-                Tabs(openRoute ?: restored) {
+                Tabs(openRoute ?: restored, shell) {
                     onRouteOpened()
                     backup.restoredShown()
                 }
@@ -185,15 +192,20 @@ private fun StatusBarOver(under: Color) {
 }
 
 @Composable
-private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
+private fun Tabs(openRoute: NavKey?, shell: ShellViewModel, onRouteOpened: () -> Unit) {
     val backStack = rememberNavBackStack(HomeRoute)
     var pickDate by remember { mutableStateOf(false) }
+    // Home was opened for its date picker, which its tutorial would cover; that waits for the next time.
+    var forPicker by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openRoute) {
         if (openRoute != null) {
             backStack.selectTab(HomeRoute)
             when (openRoute) {
                 HomeRoute -> Unit
-                PickDateRoute -> pickDate = true
+                PickDateRoute -> {
+                    pickDate = true
+                    forPicker = true
+                }
                 else -> backStack.add(openRoute)
             }
             onRouteOpened()
@@ -383,6 +395,9 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
             }
         }
     )
+    val seen by shell.tutorialsSeen.collectAsStateWithLifecycle()
+    // Waits while a page asked for from outside is on its way.
+    if (openRoute == null && !(forPicker && current == HomeRoute)) PageTutorial(tutorialFor(current), seen, shell::tutorialSeen)
 }
 
 private val TABS = listOf(HomeRoute, TreeRoute, GroupsRoute, PeopleRoute, SettingsRoute)
