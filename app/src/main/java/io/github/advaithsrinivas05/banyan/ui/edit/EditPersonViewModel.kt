@@ -102,6 +102,13 @@ constructor(
     /** Decodes a picked or captured image, or null if it can't be read. */
     suspend fun loadPhoto(uri: Uri): Bitmap? = withContext(Dispatchers.IO) { runCatching { photos.load(uri) }.getOrNull() }
 
+    /** What the camera took, or null if it was cancelled. The full-size file is deleted either way. */
+    suspend fun loadCapture(taken: Boolean): Bitmap? = try {
+        if (taken) loadPhoto(Uri.fromFile(cameraFile)) else null
+    } finally {
+        cameraFile.delete()
+    }
+
     fun setPhoto(square: Bitmap?) {
         newPhoto = square
         photoRemoved = square == null

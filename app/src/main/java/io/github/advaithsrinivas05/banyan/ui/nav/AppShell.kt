@@ -65,7 +65,6 @@ import io.github.advaithsrinivas05.banyan.ui.groups.GroupViewModel
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupsScreen
 import io.github.advaithsrinivas05.banyan.ui.home.HomeScreen
 import io.github.advaithsrinivas05.banyan.ui.home.UpcomingScreen
-import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
 import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonScreen
@@ -173,14 +172,13 @@ fun AppShell(
     }
 }
 
-/** Makes the status bar icons light or dark to suit [under], the colour behind them, once the app is unlocked. */
+/** Makes the status bar icons light or dark to suit [under], the colour behind them. */
 @Composable
 private fun StatusBarOver(under: Color) {
     val lightUnder = under.luminance() > 0.5f
     val activity = LocalActivity.current
     val view = LocalView.current
-    LaunchedEffect(lightUnder, AppLock.showing) {
-        if (AppLock.showing) return@LaunchedEffect
+    LaunchedEffect(lightUnder) {
         activity?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = lightUnder }
     }
 }

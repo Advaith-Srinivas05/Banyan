@@ -76,6 +76,16 @@ class EditPersonViewModelTest {
     }
 
     @Test
+    fun theCamerasFullSizePhotoIsNeverKept() = runBlocking {
+        val vm = viewModel()
+        listOf(true, false).forEach { taken ->
+            vm.cameraFile.writeBytes(byteArrayOf(1))
+            vm.loadCapture(taken)
+            assertFalse(vm.cameraFile.exists())
+        }
+    }
+
+    @Test
     fun aDatesCalendarFollowsSettingsUntilPicked() = runBlocking {
         FakeCalendars.install().apply {
             calendar(1, "Family")

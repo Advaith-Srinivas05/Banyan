@@ -764,10 +764,11 @@ private fun PhotoField(form: PersonDetails, viewModel: EditPersonViewModel) {
     val scope = rememberCoroutineScope()
     var source by remember { mutableStateOf<Bitmap?>(null) }
     var menu by remember { mutableStateOf(false) }
-    val load: (Uri) -> Unit = { uri -> scope.launch { source = viewModel.loadPhoto(uri) } }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(load) }
-    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) load(Uri.fromFile(viewModel.cameraFile))
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let { scope.launch { source = viewModel.loadPhoto(it) } }
+    }
+    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        scope.launch { source = viewModel.loadCapture(taken) }
     }
     val hasPhoto = viewModel.newPhoto != null || (form.person.photoPath != null && !viewModel.photoRemoved)
 

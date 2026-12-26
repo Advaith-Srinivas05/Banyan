@@ -2,7 +2,7 @@
 
 # Banyan
 
-Your family tree, friend groups and birthdays in one Android app. Everything stays on your phone, encrypted.
+Your family tree, friend groups and birthdays in one Android app. Everything stays on your phone.
 
 ## What it does
 
@@ -23,7 +23,8 @@ There are no automatic updates. A newer `.apk` installs over the old one and kee
 ## Privacy
 
 - Banyan has no account, ads, analytics or tracking. Its developer never receives your data.
-- What you enter is stored in an encrypted database on your phone. The key is held by Android's Keystore and can't be copied off the phone.
+- Names, dates, notes and history are kept in an encrypted database on your phone. The key is held by Android's Keystore and can't be copied off the phone.
+- Photos are kept in Banyan's private storage, which other apps can't open. Banyan doesn't encrypt them itself.
 - Contacts, calendars, the call log and texts are each off until you turn them on, and Banyan asks for a permission only then. It never reads what a text says, only who it was with and when.
 - With contacts on, Banyan can also change linked contacts. With "Add dates to a calendar" on, it writes birthdays and other dates there. Your phone may sync both to the account they belong to.
 - Banyan doesn't have the internet permission, so it can't go online.

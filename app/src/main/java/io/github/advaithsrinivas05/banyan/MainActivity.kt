@@ -54,6 +54,9 @@ class MainActivity : ComponentActivity() {
     // Set when a notification or widget opens the app; the shell opens that screen once.
     private var openRoute by mutableStateOf<NavKey?>(null)
 
+    // Whether the camera, a picker or a settings page was opened to bring something back, which isn't leaving Banyan.
+    private var fetching = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         enableEdgeToEdge()
@@ -88,23 +91,38 @@ class MainActivity : ComponentActivity() {
                 // The window colour shows before the first frame and comes from the phone's dark mode; match the theme.
                 val page = MaterialTheme.colorScheme.background
                 LaunchedEffect(page) { window.setBackgroundDrawable(ColorDrawable(page.toArgb())) }
-                LockedApp(lockOn) { AppShell(openRoute = openRoute, onRouteOpened = { openRoute = null }) }
+                // A screen asked for while locked waits for the unlock, as a sheet it opens would show above the lock.
+                val route = openRoute.takeUnless { AppLock.locked(lockOn) }
+                LockedApp(lockOn) { AppShell(openRoute = route, onRouteOpened = { openRoute = null }) }
             }
         }
     }
 
     override fun onStart() {
         super.onStart()
-        AppLock.returned(SystemClock.elapsedRealtime())
+        AppLock.returned(this, SystemClock.elapsedRealtime())
         lifecycleScope.launch {
             phoneSync.run()
             calendarSender.run()
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        fetching = false
+    }
+
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) AppLock.leftAt = SystemClock.elapsedRealtime()
+        if (!isChangingConfigurations && !fetching) AppLock.left(this, SystemClock.elapsedRealtime())
+    }
+
+    @Deprecated("Still how the activity result launchers start things")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        @Suppress("DEPRECATION")
+        super.startActivityForResult(intent, requestCode, options)
+        // Android sends every startActivity through here too, with a negative code.
+        if (requestCode >= 0) fetching = true
     }
 
     override fun onNewIntent(intent: Intent) {
