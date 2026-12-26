@@ -7,6 +7,7 @@ import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.RelationStatus
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
+import io.github.advaithsrinivas05.banyan.ui.settings.HelpTopic
 import io.github.advaithsrinivas05.banyan.ui.settings.Licence
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPage
 import kotlinx.serialization.Serializable
@@ -33,6 +34,8 @@ import kotlinx.serialization.Serializable
 
 /** One kind of notification's page, under Notifications. */
 @Serializable data class NotifyKindRoute(val kind: NotifyKind) : NavKey
+
+@Serializable data class HelpTopicRoute(val topic: HelpTopic) : NavKey
 
 @Serializable data class LicenceRoute(val licence: Licence) : NavKey
 

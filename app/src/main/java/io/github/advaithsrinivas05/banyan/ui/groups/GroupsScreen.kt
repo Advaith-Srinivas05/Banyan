@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -110,6 +109,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.CanvasPeople
 import io.github.advaithsrinivas05.banyan.ui.common.StatusBarStrip
 import io.github.advaithsrinivas05.banyan.ui.common.Tile
 import io.github.advaithsrinivas05.banyan.ui.common.TileButton
+import io.github.advaithsrinivas05.banyan.ui.common.TipCard
 import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
 import io.github.advaithsrinivas05.banyan.ui.common.centred
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
@@ -124,7 +124,6 @@ import io.github.advaithsrinivas05.banyan.ui.people.FilterButton
 import io.github.advaithsrinivas05.banyan.ui.person.PeekAction
 import io.github.advaithsrinivas05.banyan.ui.person.PersonPeek
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
-import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.readableOn
 import io.github.advaithsrinivas05.banyan.ui.tree.FitIcon
 import io.github.advaithsrinivas05.banyan.ui.tree.treeLabel
@@ -510,21 +509,13 @@ private fun GroupsMapView(
             }
         }
         if (!hintSeen && state.layout.seats.size > 2 && linkingFrom == null) {
-            Card(
-                Modifier.align(Alignment.Center).padding(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                border = LocalContrast.current.cardBorder
-            ) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Show who knows who", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Tap someone to see only their groups. Hold someone and drag them onto another person to link them, " +
-                            "or onto a group's name if they know everyone in it.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Button(viewModel::dismissLinkHint, Modifier.align(Alignment.End), colors = accentButtonColors()) { Text("Got it") }
-                }
-            }
+            TipCard(
+                "Show who knows who",
+                "Tap someone to see only their groups. Hold someone and drag them onto another person to link them, " +
+                    "or onto a group's name if they know everyone in it.",
+                viewModel::dismissLinkHint,
+                Modifier.align(Alignment.Center)
+            )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
     }

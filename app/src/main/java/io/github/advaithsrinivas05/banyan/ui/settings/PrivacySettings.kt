@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -151,7 +152,7 @@ internal fun PrivacySettings(viewModel: SettingsViewModel, message: (String) -> 
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     SettingsGroup(null) {
-        ClickRow("Open Android settings", "Allow or remove any of these") { openAppSettings(context) }
+        ClickRow("Open Android settings", "Allow or remove any of these", Icons.Default.Settings) { openAppSettings(context) }
     }
     confirm?.let { g ->
         val later = Build.VERSION.SDK_INT >= 33

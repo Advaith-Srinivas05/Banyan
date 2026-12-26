@@ -103,6 +103,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.PeopleSearchField
 import io.github.advaithsrinivas05.banyan.ui.common.StatusBarStrip
 import io.github.advaithsrinivas05.banyan.ui.common.Tile
 import io.github.advaithsrinivas05.banyan.ui.common.TileButton
+import io.github.advaithsrinivas05.banyan.ui.common.TipCard
 import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
@@ -475,6 +476,16 @@ fun TreeScreen(
                 onTap = ::open,
                 onPickUp = { id, pointer, at -> pickUp(id, pointer, at, at, fromDrawer = true) },
                 modifier = Modifier.fillMaxSize()
+            )
+        }
+        val hintSeen by viewModel.hintSeen.collectAsStateWithLifecycle()
+        if (!hintSeen && state.nodes.size > 1 && session == null) {
+            TipCard(
+                "Get around your tree",
+                "Tap someone to see their details or add a relative. Drag someone onto another person to link them. " +
+                    "Drag the background to move around, and pinch to zoom.",
+                viewModel::dismissHint,
+                Modifier.align(Alignment.Center)
             )
         }
         // Above the toolbar.

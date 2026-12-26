@@ -90,6 +90,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.nav.AddDatesRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
+import io.github.advaithsrinivas05.banyan.ui.nav.HelpTopicRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.KeepInTouchRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.LicenceRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.NotifyKindRoute
@@ -397,6 +398,7 @@ private fun Pages(viewModel: SettingsViewModel, onOpen: (SettingsPage) -> Unit) 
             warn = auto.on && auto.failed
         )
         PageRow(SettingsPage.PRIVACY, "App lock ${if (lock) "on" else "off"}, $allowed of ${viewModel.grants.size} allowed", onOpen)
+        PageRow(SettingsPage.HELP, "Tree, groups, dates and more", onOpen)
         PageRow(SettingsPage.ABOUT, "Version ${BuildConfig.VERSION_NAME}", onOpen)
     }
     if (BuildConfig.DEBUG) {
@@ -498,18 +500,20 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
             )
             SettingsPage.BACKUP -> BackupPage(snackbar, onOpen)
             SettingsPage.PRIVACY -> PrivacySettings(viewModel, message)
+            SettingsPage.HELP -> HelpPage { onOpen(HelpTopicRoute(it)) }
             SettingsPage.ABOUT -> AboutPage { onOpen(LicenceRoute(it)) }
             SettingsPage.DEBUG -> if (BuildConfig.DEBUG) DebugSettings(viewModel, message)
         }
     }
 }
 
-/** A settings page's bar and scrolling column, with [snackbar] for its messages. */
+/** A settings page's bar and column, with [snackbar] for its messages. Without [scrolls] the page's own parts fit the screen. */
 @Composable
 internal fun SettingsFrame(
     title: String,
     onBack: () -> Unit,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    scrolls: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) = Scaffold(
     topBar = {
@@ -527,7 +531,7 @@ internal fun SettingsFrame(
     Column(
         Modifier.fillMaxSize()
             .padding(padding)
-            .verticalScroll(rememberScrollState())
+            .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         content = content
     )
@@ -539,12 +543,16 @@ private val BugIcon = strokeIcon(
 )
 private val InfoIcon = strokeIcon("About", "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 11v5M12 8h.01")
 
+private val HelpIcon =
+    strokeIcon("How to use Banyan", "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.5h.01")
+
 private val SettingsPage.icon get() = when (this) {
     SettingsPage.LOOK -> PaletteIcon
     SettingsPage.NOTIFICATIONS -> BellIcon
     SettingsPage.PHONE -> ContactIcon
     SettingsPage.BACKUP -> SaveIcon
     SettingsPage.PRIVACY -> ShieldIcon
+    SettingsPage.HELP -> HelpIcon
     SettingsPage.ABOUT -> InfoIcon
     SettingsPage.DEBUG -> BugIcon
 }

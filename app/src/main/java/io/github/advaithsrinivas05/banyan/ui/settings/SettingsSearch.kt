@@ -7,6 +7,7 @@ enum class SettingsPage(val title: String) {
     PHONE("Contacts and Calendars"),
     BACKUP("Backup"),
     PRIVACY("Privacy and Lock"),
+    HELP("How to use Banyan"),
     ABOUT("About"),
     DEBUG("Debug")
 }
@@ -60,7 +61,9 @@ private val ENTRIES = listOf(
         "Permissions",
         "android allow access remove contacts calendar call log texts notifications alarms"
     ),
+    SettingEntry(SettingsPage.HELP, "How to use Banyan", "help tutorial guide tips gestures drag link zoom widgets new phone"),
     SettingEntry(SettingsPage.ABOUT, "Source code on GitHub", "github about version open"),
+    SettingEntry(SettingsPage.ABOUT, "Privacy policy", "data about collect share"),
     SettingEntry(SettingsPage.ABOUT, "Licences", "licenses open source libraries about version")
 )
 

@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -61,6 +64,7 @@ import io.github.advaithsrinivas05.banyan.domain.YearlyDate
 import io.github.advaithsrinivas05.banyan.domain.reminderOffsets
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalBrand
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
+import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -262,3 +266,17 @@ fun SexPicker(sex: Sex?, onChange: (Sex?) -> Unit, modifier: Modifier = Modifier
 
 /** Set by a tab that needs the whole screen, such as People in select mode, to hide the bottom bar. */
 val LocalBarHidden = compositionLocalOf { mutableStateOf(false) }
+
+/** A tip shown over a page until it's dismissed, for what can't be seen on it. */
+@Composable
+fun TipCard(title: String, text: String, onDone: () -> Unit, modifier: Modifier = Modifier) = Card(
+    modifier.padding(24.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    border = LocalContrast.current.cardBorder
+) {
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onDone, Modifier.align(Alignment.End), colors = accentButtonColors()) { Text("Got it") }
+    }
+}

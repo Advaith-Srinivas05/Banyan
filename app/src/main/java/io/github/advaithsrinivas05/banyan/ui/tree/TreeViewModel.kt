@@ -112,6 +112,9 @@ constructor(
     private val connections: ConnectionSaver
 ) : ViewModel() {
     val lines = settings.treeLines
+    val hintSeen = settings.treeHintSeen
+
+    fun dismissHint() = settings.setTreeHintSeen()
 
     fun setLines(lines: TreeLines) = settings.setTreeLines(lines)
 

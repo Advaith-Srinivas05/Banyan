@@ -177,6 +177,13 @@ class TreeViewModelTest {
     }
 
     @Test
+    fun theTipStaysAwayOnceDismissed() {
+        assertEquals(false, treeViewModel().hintSeen.value)
+        treeViewModel().dismissHint()
+        assertEquals(true, treeViewModel().hintSeen.value)
+    }
+
+    @Test
     fun theLastOfManyQuickMovesIsTheOneSaved() = runBlocking {
         add(Person(firstName = "Arjun", isMe = true))
         val x = add(Person(firstName = "Xavier"), family = true)

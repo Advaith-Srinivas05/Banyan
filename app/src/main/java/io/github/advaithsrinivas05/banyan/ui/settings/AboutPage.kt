@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -15,6 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -55,6 +59,9 @@ internal fun AboutPage(onLicence: (Licence) -> Unit) {
     val context = LocalContext.current
     SettingsGroup(null) {
         ClickRow("Source code on GitHub", REPO, CodeIcon) { context.open(Intent(Intent.ACTION_VIEW, "https://$SOURCE".toUri())) }
+        ClickRow("Privacy policy", "What Banyan uses and where it stays", ShieldIcon) {
+            context.open(Intent(Intent.ACTION_VIEW, "https://$SOURCE/blob/release/PRIVACY.md".toUri()))
+        }
     }
     SettingsGroup("Licences") {
         Licence.entries.forEach { l ->
@@ -106,20 +113,31 @@ internal fun licenceParts(text: String): List<LicencePart> = text.trim('\n', '\r
     }
 }
 
-/** A licence's full text, laid out on a card under what it covers. */
+/** A licence's full text under what it covers, on a card that fits the page and scrolls inside. */
 @Composable
 fun LicenceScreen(licence: Licence, onBack: () -> Unit) {
     val context = LocalContext.current
     val parts = remember(licence) { licenceParts(context.resources.openRawResource(licence.text).bufferedReader().use { it.readText() }) }
-    SettingsFrame(licence.title, onBack) {
+    val scroll = rememberScrollState()
+    val card = MaterialTheme.colorScheme.surfaceContainerLow
+    SettingsFrame(licence.title, onBack, scrolls = false) {
         Text(
             licence.intro,
             Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        SettingsGroup(null) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsGroup(null, modifier = Modifier.weight(1f, fill = false)) {
+            // The last lines fade while there's more under them.
+            val fade = Modifier.drawWithContent {
+                drawContent()
+                if (scroll.canScrollForward) {
+                    drawRect(
+                        Brush.verticalGradient(listOf(card.copy(alpha = 0f), card), size.height - 44.dp.toPx())
+                    )
+                }
+            }
+            Column(fade.verticalScroll(scroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val body = MaterialTheme.typography.bodyMedium
                 parts.forEach { p ->
                     when (p) {

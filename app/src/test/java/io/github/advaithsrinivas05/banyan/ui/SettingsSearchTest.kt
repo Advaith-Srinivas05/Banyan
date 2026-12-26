@@ -4,16 +4,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import io.github.advaithsrinivas05.banyan.ui.settings.HelpPage
+import io.github.advaithsrinivas05.banyan.ui.settings.HelpTopic
+import io.github.advaithsrinivas05.banyan.ui.settings.HelpTopicScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.Licence
 import io.github.advaithsrinivas05.banyan.ui.settings.LicencePart
 import io.github.advaithsrinivas05.banyan.ui.settings.LicenceScreen
 import io.github.advaithsrinivas05.banyan.ui.settings.PhoneStatus
 import io.github.advaithsrinivas05.banyan.ui.settings.SearchResults
+import io.github.advaithsrinivas05.banyan.ui.settings.SettingsFrame
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPage
 import io.github.advaithsrinivas05.banyan.ui.settings.licenceParts
 import io.github.advaithsrinivas05.banyan.ui.settings.line
@@ -37,6 +45,7 @@ class SettingsSearchTest {
     fun findsSettingsByTheStartOfAnyWord() {
         assertEquals(listOf("App lock"), titles(" FINGER "))
         assertEquals(listOf("Read texts"), titles("read sms"))
+        assertEquals(listOf("How to use Banyan"), titles("tutorial"))
         assertEquals(emptyList<String>(), titles("ark"))
         assertEquals(emptyList<String>(), titles("  "))
         assertEquals(emptyList<String>(), titles("("))
@@ -67,6 +76,26 @@ class SettingsSearchTest {
         ).forEach { (l, text) ->
             licence = l
             composeRule.onAllNodesWithText(text, substring = true).onFirst().assertExists()
+        }
+    }
+
+    @Test
+    fun aLicenceScrollsInsideItsCard() {
+        composeRule.setContent { BanyanTheme { LicenceScreen(Licence.APACHE) {} } }
+        composeRule.onNodeWithText("END OF TERMS AND CONDITIONS").assertIsNotDisplayed().performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(Licence.APACHE.intro).assertIsDisplayed()
+    }
+
+    @Test
+    fun aHelpTileOpensItsPictures() {
+        var opened by mutableStateOf<HelpTopic?>(null)
+        composeRule.setContent {
+            BanyanTheme { opened?.let { HelpTopicScreen(it) { opened = null } } ?: SettingsFrame("Help", {}) { HelpPage { opened = it } } }
+        }
+        HelpTopic.entries.forEach { t ->
+            composeRule.onNodeWithText(t.title).performScrollTo().performClick()
+            t.scenes.forEach { composeRule.onNodeWithText(it.caption).performScrollTo().assertIsDisplayed() }
+            composeRule.onNodeWithContentDescription("Back").performClick()
         }
     }
 

@@ -70,11 +70,12 @@ fun SettingsHeading(text: String, first: Boolean = false) = Text(
     fontWeight = FontWeight.SemiBold
 )
 
-/** One topic's rows on a card, under an optional [title]. */
+/** One topic's rows on a card, under an optional [title]; [modifier] is the card's. */
 @Composable
-fun SettingsGroup(title: String?, first: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun SettingsGroup(title: String?, first: Boolean = false, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     title?.let { SettingsHeading(it, first) }
     Card(
+        modifier,
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = LocalContrast.current.cardBorder

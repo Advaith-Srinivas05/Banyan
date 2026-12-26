@@ -287,6 +287,16 @@ constructor(@ApplicationContext context: Context) {
         linkHint.value = true
     }
 
+    private val treeHint = MutableStateFlow(prefs.getBoolean(TREE_HINT_SEEN, false))
+
+    /** Whether the tree's card about its gestures has been dismissed. */
+    val treeHintSeen: StateFlow<Boolean> = treeHint
+
+    fun setTreeHintSeen() {
+        prefs.edit { putBoolean(TREE_HINT_SEEN, true) }
+        treeHint.value = true
+    }
+
     private val contactsFlow = MutableStateFlow(prefs.getBoolean(CONTACTS, false))
 
     /** Whether linked contacts are synced and contacts can be imported. Off until turned on. */
@@ -407,6 +417,7 @@ constructor(@ApplicationContext context: Context) {
         private const val GROUPS_MAP = "groups_map"
         private const val HIDDEN_GROUPS = "hidden_groups"
         private const val LINK_HINT_SEEN = "link_hint_seen"
+        private const val TREE_HINT_SEEN = "tree_hint_seen"
         private const val NOTIFICATIONS_ON = "notifications_on"
         private const val KINDS = "notify_kinds"
         private const val REMEMBER_DECEASED = "remember_deceased"
