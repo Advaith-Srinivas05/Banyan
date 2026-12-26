@@ -1,5 +1,6 @@
 package io.github.advaithsrinivas05.banyan.data.db
 
+import androidx.room3.AutoMigration
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
 import androidx.sqlite.SQLiteConnection
@@ -10,9 +11,11 @@ import androidx.sqlite.execSQL
         Person::class, Phone::class, Email::class, Address::class, SocialHandle::class,
         ImportantDate::class, CustomField::class, Relationship::class, Tag::class, PersonTag::class,
         Interaction::class, NudgeRule::class, ContactLink::class, LayoutPosition::class, GroupLink::class,
-        ImportSkip::class, SeenEventRow::class
+        ImportSkip::class, SeenEventRow::class, OrgUnit::class, OrgRole::class, OrgMember::class
     ],
-    version = 13
+    version = 14,
+    // 14 adds organisations.
+    autoMigrations = [AutoMigration(13, 14)]
 )
 abstract class BanyanDatabase : RoomDatabase() {
     abstract fun personDao(): PersonDao
@@ -32,6 +35,8 @@ abstract class BanyanDatabase : RoomDatabase() {
     abstract fun phoneSyncDao(): PhoneSyncDao
 
     abstract fun backupDao(): BackupDao
+
+    abstract fun orgDao(): OrgDao
 }
 
 /** Creates the built-in Family tag when the database is first created. */

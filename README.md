@@ -8,6 +8,7 @@ https://github.com/user-attachments/assets/a13a1c57-fc02-4bb8-92aa-856b826711e6
 
 - **Tree.** Your family on one page you can pan, zoom and fold. Drag two people together to link them.
 - **Groups.** School, work, the climbing lot: each is a circle, and people in two of them sit where the circles overlap.
+- **Organisations.** A company with its departments, teams and roles, as deep as you like, and who reports to whom.
 - **Dates.** Birthdays, anniversaries and your own dates, with reminders. They can also go into your phone's calendar.
 - **Keep in touch.** Log a call or a visit, set how often you want to talk, and Banyan tells you when it's been too long.
 - **Widgets.** A calendar, what's coming up, and who is due a call.

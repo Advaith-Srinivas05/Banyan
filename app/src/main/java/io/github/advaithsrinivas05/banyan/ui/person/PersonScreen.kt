@@ -98,6 +98,7 @@ import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
 import io.github.advaithsrinivas05.banyan.data.reminderDefaults
 import io.github.advaithsrinivas05.banyan.data.repo.CONTACT_PREFIX
 import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
+import io.github.advaithsrinivas05.banyan.data.repo.OrgRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
@@ -129,6 +130,8 @@ import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
+import io.github.advaithsrinivas05.banyan.ui.orgs.bossNames
+import io.github.advaithsrinivas05.banyan.ui.orgs.orgPage
 import io.github.advaithsrinivas05.banyan.ui.people.PhoneContactsViewModel
 import io.github.advaithsrinivas05.banyan.ui.settings.ContactIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.SyncIcon
@@ -168,6 +171,9 @@ data class ProfileState(
     val allGroups: List<Tag> = emptyList()
 )
 
+/** Where someone is in an organisation: "Line manager, Senior engineer", in "Platform, Acme". */
+data class Job(val unit: String, val what: String, val where: String, val reportsTo: String?)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = PersonViewModel.Factory::class)
 class PersonViewModel
@@ -179,6 +185,7 @@ constructor(
     private val tagDao: TagDao,
     private val sync: PhoneSync,
     private val connections: ConnectionSaver,
+    orgs: OrgRepository,
     settings: AppSettings
 ) : ViewModel() {
     // Opened from a phone contact nobody is linked to: the profile shows the contact until something saves it, then
@@ -249,6 +256,15 @@ constructor(
     fun unlink(key: String) {
         viewModelScope.launch { sync.unlink(id, key) }
     }
+
+    /** Every place this person has in an organisation. */
+    val jobs = combine(pid, orgs.all(), people.people()) { id, o, all ->
+        o.members.filter { it.personId == id }.mapNotNull { m ->
+            val page = orgPage(m.unitId, o, all) ?: return@mapNotNull null
+            val row = page.members.firstOrNull { it.person.id == id } ?: return@mapNotNull null
+            Job(m.unitId, page.describe(m) ?: "In ${page.unit.name}", page.path.reversed().joinToString(", ") { it.name }, bossNames(row))
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Null while every date kind is off in Settings, so the About tab shows no bells. */
     val reminders = combine(settings.kinds, settings.notificationsOn, settings.rememberDeceased) { kinds, on, remember ->
@@ -420,6 +436,7 @@ fun PersonScreen(
     onOpenPerson: (String) -> Unit,
     onAddPerson: (NewLink) -> Unit,
     onOpenGroup: (String) -> Unit,
+    onOpenOrg: (String) -> Unit,
     startActivity: Boolean = false,
     startLogging: Boolean = false,
     phone: PhoneContactsViewModel = hiltViewModel()
@@ -696,7 +713,17 @@ fun PersonScreen(
             val syncing = remember(card) { viewModel.contactsOn() }
             val hasDetails =
                 listOf(d.phones, d.emails, d.addresses, d.handles, d.dates, d.customFields).any { it.isNotEmpty() } || p.notes != null
-            if (!hasDetails) Empty("Nothing added yet. Tap the pencil to add phone numbers, dates and more.")
+            val jobs by viewModel.jobs.collectAsStateWithLifecycle()
+            if (jobs.isNotEmpty()) {
+                Section("Organisations") {
+                    jobs.forEach { j ->
+                        Column(Modifier.fillMaxWidth().clickable { onOpenOrg(j.unit) }.padding(vertical = 4.dp)) {
+                            Line(j.what, listOfNotNull(j.where, j.reportsTo?.let { "Reports to $it" }).joinToString("\n")) {}
+                        }
+                    }
+                }
+            }
+            if (!hasDetails && jobs.isEmpty()) Empty("Nothing added yet. Tap the pencil to add phone numbers, dates and more.")
             if (d.phones.isNotEmpty()) {
                 Section("Phone") {
                     d.phones.forEach { ph ->

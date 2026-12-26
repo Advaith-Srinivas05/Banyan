@@ -24,6 +24,9 @@ import io.github.advaithsrinivas05.banyan.data.db.InteractionSource
 import io.github.advaithsrinivas05.banyan.data.db.InteractionType
 import io.github.advaithsrinivas05.banyan.data.db.LayoutPosition
 import io.github.advaithsrinivas05.banyan.data.db.NudgeRule
+import io.github.advaithsrinivas05.banyan.data.db.OrgMember
+import io.github.advaithsrinivas05.banyan.data.db.OrgRole
+import io.github.advaithsrinivas05.banyan.data.db.OrgUnit
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Phone
@@ -111,7 +114,10 @@ class BackupsTest {
         contactLinks = listOf(ContactLink("me", "k", 8, false)),
         positions = listOf(LayoutPosition("me", "tree", 1.5f, -2f)),
         importSkips = listOf(ImportSkip("skip")),
-        seenEvents = listOf(SeenEventRow("ev", "cal:1", "T", "f", "da", "dx"))
+        seenEvents = listOf(SeenEventRow("ev", "cal:1", "T", "f", "da", "dx")),
+        orgUnits = listOf(OrgUnit("dep", "Sales", "Department", 3, "org"), OrgUnit("org", "Acme", "Company", 2)),
+        orgRoles = listOf(OrgRole("ro", "org", "Head", 0)),
+        orgMembers = listOf(OrgMember("dep", "me", "ro", "Seller", "dad"))
     )
 
     private fun write(key: BackupKey? = null) =
@@ -123,7 +129,7 @@ class BackupsTest {
 
     /** Photo paths differ between phones, so they are compared by what is in them. */
     private fun Tables.comparable() = copy(people = people.map { p -> p.copy(photoPath = p.photoPath?.let { File(it).readText() }) }).run {
-        copy(people = people.sortedBy { it.id }, tags = tags.sortedBy { it.id })
+        copy(people = people.sortedBy { it.id }, tags = tags.sortedBy { it.id }, orgUnits = orgUnits.sortedBy { it.id })
     }
 
     /** Puts [t] in as if it had been typed in, photos and all. */
@@ -331,6 +337,7 @@ class BackupsTest {
             small.copy(people = emptyList()),
             small.copy(tags = emptyList()),
             small.copy(tags = small.tags + Tag("a", "A", 1, "b") + Tag("b", "B", 1, "a")),
+            small.copy(orgUnits = listOf(OrgUnit("a", "A", "Team", 1, "b"), OrgUnit("b", "B", "Team", 1, "a"))),
             small.copy(dates = listOf(ImportantDate("d", "me", DateType.BIRTHDAY, day = 31, month = 2)))
         )
         bad.forEach { refuses(BackupProblem.Damaged::class.java, zip("backup.json" to json(it))) }

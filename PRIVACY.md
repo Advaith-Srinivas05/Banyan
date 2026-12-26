@@ -6,7 +6,7 @@ Banyan is an Android app for your family tree, friend groups and birthdays, made
 
 ## What Banyan keeps
 
-What you enter: names, photos, dates, phone numbers, emails, addresses, notes, how people are related, groups, and the calls and visits you log.
+What you enter: names, photos, dates, phone numbers, emails, addresses, notes, how people are related, groups, organisations and the jobs people have in them, and the calls and visits you log.
 
 Names, dates, notes and history are in an encrypted database on your phone. Photos are in Banyan's private storage, which other apps can't open; Banyan doesn't encrypt them itself. If you add dates to a calendar, Banyan also keeps a copy of what it added in its private storage, unencrypted.
 

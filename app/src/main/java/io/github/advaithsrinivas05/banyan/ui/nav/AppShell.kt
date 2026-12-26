@@ -54,6 +54,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
+import io.github.advaithsrinivas05.banyan.data.repo.OrgRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.ui.common.LocalBarHidden
@@ -65,6 +66,8 @@ import io.github.advaithsrinivas05.banyan.ui.groups.GroupViewModel
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupsScreen
 import io.github.advaithsrinivas05.banyan.ui.home.HomeScreen
 import io.github.advaithsrinivas05.banyan.ui.home.UpcomingScreen
+import io.github.advaithsrinivas05.banyan.ui.orgs.OrgScreen
+import io.github.advaithsrinivas05.banyan.ui.orgs.OrgViewModel
 import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleScreen
 import io.github.advaithsrinivas05.banyan.ui.person.PersonScreen
@@ -93,6 +96,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 // Every page sits on the theme's page colour; without it a page shows the window colour, which follows the phone's
 // dark mode rather than the app's theme setting.
@@ -107,7 +111,12 @@ private fun NavBackStack<NavKey>.selectTab(tab: NavKey) {
 }
 
 @HiltViewModel
-class ShellViewModel @Inject constructor(people: PersonRepository, settings: AppSettings, sync: PhoneSync) : ViewModel() {
+class ShellViewModel @Inject constructor(
+    people: PersonRepository,
+    settings: AppSettings,
+    sync: PhoneSync,
+    private val orgs: OrgRepository
+) : ViewModel() {
     /** Writes to Contacts that failed, to tell the user about. */
     val problems = sync.problems
 
@@ -116,6 +125,10 @@ class ShellViewModel @Inject constructor(people: PersonRepository, settings: App
 
     /** Whether the permissions step after setup has been done. */
     val contactsOffered = settings.contactsOffered
+
+    fun join(unit: String, person: String) {
+        viewModelScope.launch { orgs.addMembers(unit, listOf(person)) }
+    }
 }
 
 /** [openRoute] is a screen a notification or widget asked for, opened over Home; [onRouteOpened] clears it. */
@@ -157,7 +170,7 @@ fun AppShell(
             if (offered) {
                 // Set when a backup was restored from the start page.
                 val restored by backup.restored.collectAsStateWithLifecycle()
-                Tabs(openRoute ?: restored) {
+                Tabs(openRoute ?: restored, shell) {
                     onRouteOpened()
                     backup.restoredShown()
                 }
@@ -185,7 +198,7 @@ private fun StatusBarOver(under: Color) {
 }
 
 @Composable
-private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
+private fun Tabs(openRoute: NavKey?, shell: ShellViewModel, onRouteOpened: () -> Unit) {
     val backStack = rememberNavBackStack(HomeRoute)
     var pickDate by remember { mutableStateOf(false) }
     LaunchedEffect(openRoute) {
@@ -218,6 +231,11 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
     var findIn by remember { mutableStateOf<Set<String>?>(null) }
     // Someone just added from the tree, for it to glide to and name.
     var added by rememberSaveable { mutableStateOf<String?>(null) }
+    // Going back up an organisation closes the pages under it, so back never goes down again.
+    val openUnit: (String) -> Unit = { id ->
+        val at = backStack.indexOfLast { it == OrgRoute(id) }
+        if (at < 0) backStack.add(OrgRoute(id)) else while (backStack.lastIndex > at) backStack.removeAt(backStack.lastIndex)
+    }
     val back: () -> Unit = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
     // On a tab the first back only warns, so an edge swipe while panning the tree can't close the app. A second back
     // within two seconds goes to the system, which leaves with its usual animation.
@@ -299,6 +317,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                         onOpenPerson = { open(PersonRoute(it)) },
                         onOpenActivity = { open(PersonRoute(it, activity = true)) },
                         onAddPeople = { open(AddMembersRoute(it, new = true)) },
+                        onOpenOrg = openUnit,
                         onBanner = { groupsBanner = it }
                     )
                 }
@@ -309,6 +328,15 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     onBack = back,
                     onOpenPerson = { open(PersonRoute(it)) },
                     onAddPeople = { id, new -> open(AddMembersRoute(id, new)) }
+                )
+            }
+            entry<OrgRoute> { key ->
+                OrgScreen(
+                    hiltViewModel<OrgViewModel, OrgViewModel.Factory>(creationCallback = { it.create(key) }),
+                    onBack = back,
+                    onOpenUnit = openUnit,
+                    onOpenPerson = { open(PersonRoute(it)) },
+                    onNewPerson = { open(EditPersonRoute(unitId = it)) }
                 )
             }
             entry<AddMembersRoute> { key ->
@@ -362,6 +390,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     onOpenPerson = { open(PersonRoute(it)) },
                     onAddPerson = { open(EditPersonRoute(tagId = if (it.type.isFamily) FAMILY_TAG_ID else null, link = it)) },
                     onOpenGroup = { open(GroupRoute(it)) },
+                    onOpenOrg = openUnit,
                     startActivity = key.activity,
                     startLogging = key.log
                 )
@@ -375,6 +404,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                         // A relative added from the tree goes back to the tree, which shows them.
                         when {
                             key.id != null -> Unit
+                            key.unitId != null -> shell.join(key.unitId, id)
                             backStack.last() == TreeRoute -> added = id
                             else -> open(PersonRoute(id))
                         }

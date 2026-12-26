@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -24,10 +25,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -120,6 +123,8 @@ import io.github.advaithsrinivas05.banyan.ui.common.rememberCirclePhotos
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.common.union
 import io.github.advaithsrinivas05.banyan.ui.edit.NewTagDialog
+import io.github.advaithsrinivas05.banyan.ui.orgs.OrgIcon
+import io.github.advaithsrinivas05.banyan.ui.orgs.UnitDialog
 import io.github.advaithsrinivas05.banyan.ui.people.FilterButton
 import io.github.advaithsrinivas05.banyan.ui.person.PeekAction
 import io.github.advaithsrinivas05.banyan.ui.person.PersonPeek
@@ -147,6 +152,7 @@ fun GroupsScreen(
     onOpenPerson: (String) -> Unit,
     onOpenActivity: (String) -> Unit,
     onAddPeople: (String) -> Unit,
+    onOpenOrg: (String) -> Unit,
     onBanner: (Boolean) -> Unit = {},
     viewModel: GroupsViewModel = hiltViewModel()
 ) {
@@ -156,7 +162,10 @@ fun GroupsScreen(
     val scope = rememberCoroutineScope()
     // Set by the map so the toolbar's Fit all can reach it.
     var fit by remember { mutableStateOf<(suspend () -> Unit)?>(null) }
+    // The + asks which of the two to make.
+    var choosing by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
+    var creatingOrg by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
     val grid = rememberLazyGridState()
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -168,7 +177,7 @@ fun GroupsScreen(
     val cardsVisible by remember { derivedStateOf { move.value < 0.625f } }
     LaunchedEffect(showMap, searching) { onBanner(!showMap && !searching) }
     if (searching) {
-        GroupsSearch(viewModel.index.collectAsStateWithLifecycle().value, { searching = false }, onOpenGroup) { id ->
+        GroupsSearch(viewModel.index.collectAsStateWithLifecycle().value, { searching = false }, onOpenGroup, onOpenOrg) { id ->
             val map = viewModel.map.value?.takeIf { showMap && id in it.groupsOf }
             if (map == null) {
                 onOpenPerson(id)
@@ -186,7 +195,7 @@ fun GroupsScreen(
         }.orEmpty()
         Scaffold(
             contentWindowInsets = WindowInsets(0),
-            topBar = { GroupsHeader({ move.value }, line, { searching = true }, { creating = true }) }
+            topBar = { GroupsHeader({ move.value }, line, { searching = true }, { choosing = true }) }
         ) { padding ->
             Box(Modifier.fillMaxSize()) {
                 if (showMap || mapVisible) {
@@ -206,7 +215,8 @@ fun GroupsScreen(
                 }
                 if (cards != null && (!showMap || cardsVisible)) {
                     Box(Modifier.graphicsLayer { alpha = (1 - move.value * 1.6f).coerceIn(0f, 1f) }) {
-                        GroupCards(cards, grid, padding.calculateTopPadding(), onOpenGroup)
+                        val orgs by viewModel.orgs.collectAsStateWithLifecycle()
+                        GroupCards(cards, orgs, grid, padding.calculateTopPadding(), onOpenGroup, onOpenOrg)
                     }
                 }
                 Surface(
@@ -241,6 +251,15 @@ fun GroupsScreen(
         }
     }
     if (filtering) MapFilterSheet(viewModel) { filtering = false }
+    if (choosing) {
+        NewSheet({ choosing = false }, { creating = true }) { creatingOrg = true }
+    }
+    if (creatingOrg) {
+        UnitDialog(inside = false, { creatingOrg = false }) { name, kind, color ->
+            creatingOrg = false
+            viewModel.createOrg(name, kind, color, onOpenOrg)
+        }
+    }
     if (creating) {
         val tags = viewModel.cards.collectAsStateWithLifecycle().value.orEmpty().map { it.tag }
         NewTagDialog(tags, onDismiss = { creating = false }, noun = "group") { name, color, parent ->
@@ -250,8 +269,47 @@ fun GroupsScreen(
     }
 }
 
+/** Asks whether the + makes a group or an organisation. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GroupCards(cards: List<GroupCard>, state: LazyGridState, top: Dp, onOpen: (String) -> Unit) {
+private fun NewSheet(onDismiss: () -> Unit, onGroup: () -> Unit, onOrg: () -> Unit) = ModalBottomSheet(
+    onDismiss,
+    containerColor = MaterialTheme.colorScheme.surface
+) {
+    Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+        SheetCard("Make a new") {
+            CardRow(
+                { Tile(MapIcon) },
+                "Group",
+                Modifier.clickable {
+                    onDismiss()
+                    onGroup()
+                },
+                sub = "Friends, a club, anyone you like"
+            )
+            CardDivider()
+            CardRow(
+                { Tile(OrgIcon) },
+                "Organisation",
+                Modifier.clickable {
+                    onDismiss()
+                    onOrg()
+                },
+                sub = "A company with departments, teams and managers"
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupCards(
+    cards: List<GroupCard>,
+    orgs: List<OrgCard>,
+    state: LazyGridState,
+    top: Dp,
+    onOpen: (String) -> Unit,
+    onOpenOrg: (String) -> Unit
+) {
     LazyVerticalGrid(
         GridCells.Fixed(2),
         state = state,
@@ -259,13 +317,21 @@ private fun GroupCards(cards: List<GroupCard>, state: LazyGridState, top: Dp, on
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        items(cards, key = { it.tag.id }) { GroupCardView(it) { onOpen(it.tag.id) } }
+        items(cards, key = { it.tag.id }) { c -> CardView(c.tag.name, c.tag.color, c.members, c.subs.map { it.name }) { onOpen(c.tag.id) } }
+        if (orgs.isNotEmpty()) {
+            item(key = "organisations", span = { GridItemSpan(maxLineSpan) }) {
+                Text("Organisations", Modifier.padding(start = 4.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium)
+            }
+            items(orgs, key = { "org " + it.org.id }) { o ->
+                CardView(o.org.name, o.org.color, o.members, o.units.map { it.name }) { onOpenOrg(o.org.id) }
+            }
+        }
     }
 }
 
 @Composable
-private fun GroupCardView(card: GroupCard, onClick: () -> Unit) {
-    val color = Color(card.tag.color)
+private fun CardView(name: String, tint: Int, members: List<Person>, inside: List<String>, onClick: () -> Unit) {
+    val color = Color(tint)
     Card(
         onClick,
         Modifier.heightIn(min = 156.dp),
@@ -275,21 +341,21 @@ private fun GroupCardView(card: GroupCard, onClick: () -> Unit) {
     ) {
         Box(Modifier.fillMaxWidth().height(6.dp).background(color))
         Column(Modifier.padding(14.dp)) {
-            Text(card.tag.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                peopleCount(card.members.size),
+                peopleCount(members.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
             )
-            AvatarStack(card.members, color)
-            if (card.subs.isNotEmpty()) {
+            AvatarStack(members, color)
+            if (inside.isNotEmpty()) {
                 FlowRow(
                     Modifier.padding(top = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    card.subs.forEach { SubPill(it.name) }
+                    inside.forEach { SubPill(it) }
                 }
             }
         }

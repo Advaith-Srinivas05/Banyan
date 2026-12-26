@@ -731,15 +731,17 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
                         is Block.You -> {
                             val you = Entry.Banyan(PersonRow(b.me, state.myTags))
                             val locked = you.key in state.locked
-                            val on = group != null && (you.key in state.selected || locked)
+                            // In a list to pick several from, you are picked like anyone else.
+                            val many = group != null || pick is PeoplePick.Many
+                            val on = many && (you.key in state.selected || locked)
                             val note = when {
-                                group == null -> "Your profile"
+                                !many -> "Your profile"
                                 locked -> "Already in $group"
                                 on && state.scope?.outside(you) == true -> "Joins ${state.scope.parent.name} too"
                                 else -> "You"
                             }
-                            YouCard(b.me, note, on, enabled = if (group != null) !locked else !selecting) {
-                                if (pick is PeoplePick.One || group != null) actions.onSelect(you) else actions.onOpen(b.me.id)
+                            YouCard(b.me, note, on, enabled = if (many) !locked else !selecting) {
+                                if (pick is PeoplePick.One || many) actions.onSelect(you) else actions.onOpen(b.me.id)
                             }
                         }
                         is Block.Letter -> LetterLabel(b.letter)

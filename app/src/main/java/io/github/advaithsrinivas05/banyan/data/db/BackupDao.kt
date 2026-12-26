@@ -25,12 +25,15 @@ data class Tables(
     val contactLinks: List<ContactLink> = emptyList(),
     val positions: List<LayoutPosition> = emptyList(),
     val importSkips: List<ImportSkip> = emptyList(),
-    val seenEvents: List<SeenEventRow> = emptyList()
+    val seenEvents: List<SeenEventRow> = emptyList(),
+    val orgUnits: List<OrgUnit> = emptyList(),
+    val orgRoles: List<OrgRole> = emptyList(),
+    val orgMembers: List<OrgMember> = emptyList()
 )
 
 /** Replaces every row with [t], or changes nothing if some of it belongs to nobody. */
 suspend fun BanyanDatabase.replaceAll(t: Tables) = withWriteTransaction<Unit> {
-    // Sub-groups can come before their parents.
+    // Sub-groups and units can come before their parents.
     usePrepared("PRAGMA defer_foreign_keys = TRUE") { it.step() }
     backupDao().replaceAll(t)
     // Looked for before the commit: one that fails there leaves the transaction open.
@@ -60,13 +63,17 @@ abstract class BackupDao {
         contactLinks(),
         positions(),
         importSkips(),
-        seenEvents()
+        seenEvents(),
+        orgUnits(),
+        orgRoles(),
+        orgMembers()
     )
 
     suspend fun replaceAll(t: Tables) {
         // The rest goes with the people and groups it belongs to.
         clearPeople()
         clearTags()
+        clearOrgUnits()
         clearImportSkips()
         clearSeenEvents()
         add(t)
@@ -90,6 +97,9 @@ abstract class BackupDao {
         addPositions(t.positions)
         addImportSkips(t.importSkips)
         addSeenEvents(t.seenEvents)
+        addOrgUnits(t.orgUnits)
+        addOrgRoles(t.orgRoles)
+        addOrgMembers(t.orgMembers)
     }
 
     @Query("DELETE FROM person")
@@ -97,6 +107,9 @@ abstract class BackupDao {
 
     @Query("DELETE FROM tag")
     protected abstract suspend fun clearTags()
+
+    @Query("DELETE FROM org_unit")
+    protected abstract suspend fun clearOrgUnits()
 
     @Query("DELETE FROM import_skip")
     protected abstract suspend fun clearImportSkips()
@@ -205,4 +218,22 @@ abstract class BackupDao {
 
     @Insert
     protected abstract suspend fun addSeenEvents(rows: List<SeenEventRow>)
+
+    @Query("SELECT * FROM org_unit")
+    protected abstract suspend fun orgUnits(): List<OrgUnit>
+
+    @Insert
+    protected abstract suspend fun addOrgUnits(rows: List<OrgUnit>)
+
+    @Query("SELECT * FROM org_role")
+    protected abstract suspend fun orgRoles(): List<OrgRole>
+
+    @Insert
+    protected abstract suspend fun addOrgRoles(rows: List<OrgRole>)
+
+    @Query("SELECT * FROM org_member")
+    protected abstract suspend fun orgMembers(): List<OrgMember>
+
+    @Insert
+    protected abstract suspend fun addOrgMembers(rows: List<OrgMember>)
 }

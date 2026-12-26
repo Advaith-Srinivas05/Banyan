@@ -56,6 +56,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class GroupRoute(val id: String) : NavKey
 
+/** An organisation or any unit in one, by its id. */
+@Serializable data class OrgRoute(val id: String) : NavKey
+
 @Serializable data class AddMembersRoute(val tagId: String, val new: Boolean = false) : NavKey
 
 /** [activity] opens the Activity tab; [log] also opens its log sheet. */
@@ -64,10 +67,17 @@ data class PersonRoute(val id: String, val activity: Boolean = false, val log: B
 
 /**
  * Adds a person when [id] is null. [tagId] pre-selects a tag on a new person; [asMe] is the first-run "about you" form.
- * [link] connects a new person to someone on save, with the new person as the link's `personA`.
+ * [link] connects a new person to someone on save, with the new person as the link's `personA`. [unitId] is the unit of an
+ * organisation to put a new person in.
  */
 @Serializable
-data class EditPersonRoute(val id: String? = null, val tagId: String? = null, val asMe: Boolean = false, val link: NewLink? = null) : NavKey
+data class EditPersonRoute(
+    val id: String? = null,
+    val tagId: String? = null,
+    val asMe: Boolean = false,
+    val link: NewLink? = null,
+    val unitId: String? = null
+) : NavKey
 
 /**
  * "The new person is [type] of [to]", plus their [sex] and the follow-on links ticked in the add sheet,
