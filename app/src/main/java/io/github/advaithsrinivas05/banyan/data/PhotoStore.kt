@@ -56,10 +56,6 @@ constructor(@ApplicationContext private val context: Context) {
         dir.listFiles()?.forEach { if (it.absolutePath !in paths) it.delete() }
     }
 
-    fun deleteAll() {
-        dir.listFiles()?.forEach { it.delete() }
-    }
-
     private companion object {
         const val SIZE = 512
         const val MAX_SOURCE = 2048

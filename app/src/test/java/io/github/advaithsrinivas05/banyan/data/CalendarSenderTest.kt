@@ -1,17 +1,15 @@
 package io.github.advaithsrinivas05.banyan.data
 
 import android.content.Context
-import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
-import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
-import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.system.CalendarReader
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.NO_CALENDAR
+import io.github.advaithsrinivas05.banyan.testDb
 import io.github.advaithsrinivas05.banyan.testSender
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -28,7 +26,7 @@ private const val TRIPS = "asha@example.com/Trips@group"
 @RunWith(RobolectricTestRunner::class)
 class CalendarSenderTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val db = Room.inMemoryDatabaseBuilder(context, BanyanDatabase::class.java).addCallback(SeedFamilyTag).build()
+    private val db = testDb()
     private val people = PersonRepository(db.personDao())
     private val settings = AppSettings(context)
     private val phone = FakeCalendars.install().apply {

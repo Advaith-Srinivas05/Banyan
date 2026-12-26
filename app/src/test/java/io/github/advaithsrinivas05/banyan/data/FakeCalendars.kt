@@ -42,8 +42,10 @@ class FakeCalendars : ContentProvider() {
 
     override fun getType(uri: Uri) = null
 
-    fun calendar(id: Long, name: String, account: String = "asha@example.com", type: String = "com.google", access: Int = 700) =
-        db.execSQL("INSERT INTO calendars VALUES (?, ?, ?, ?, ?, 0, ?)", arrayOf<Any?>(id, name, account, type, "$name@group", access))
+    fun calendar(id: Long, name: String, access: Int = 700) = db.execSQL(
+        "INSERT INTO calendars VALUES (?, ?, ?, ?, ?, 0, ?)",
+        arrayOf<Any?>(id, name, "asha@example.com", "com.google", "$name@group", access)
+    )
 
     /** An event the person made: yearly, with no notes unless given. */
     fun event(id: Long, calendar: Long, title: String, notes: String? = null) = db.execSQL(
@@ -57,12 +59,10 @@ class FakeCalendars : ContentProvider() {
         }
 
     companion object {
-        /** Puts one on the phone, with or without Android's leave to use it. */
-        fun install(allowed: Boolean = true): FakeCalendars {
-            if (allowed) {
-                shadowOf(ApplicationProvider.getApplicationContext<Application>())
-                    .grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-            }
+        /** Puts one on the phone, with Android's leave to use it. */
+        fun install(): FakeCalendars {
+            shadowOf(ApplicationProvider.getApplicationContext<Application>())
+                .grantPermissions(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
             return Robolectric.setupContentProvider(FakeCalendars::class.java, CalendarContract.AUTHORITY)
         }
     }

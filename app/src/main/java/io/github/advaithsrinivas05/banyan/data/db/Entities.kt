@@ -288,7 +288,7 @@ data class ContactLink(
     @ColumnInfo(defaultValue = "1") val sync: Boolean = true
 )
 
-/** A manually dragged position of a person in one view (tree mode or groups canvas). */
+/** Where a person was dragged to in one view; so far only the tree's small trees. */
 @Serializable
 @Entity(
     tableName = "layout_position",

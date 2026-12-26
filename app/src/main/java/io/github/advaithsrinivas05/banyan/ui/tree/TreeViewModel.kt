@@ -23,11 +23,11 @@ import io.github.advaithsrinivas05.banyan.domain.Fold
 import io.github.advaithsrinivas05.banyan.domain.FoldCutter
 import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.RelationChoice
-import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.descendantsOf
 import io.github.advaithsrinivas05.banyan.domain.familyMembers
 import io.github.advaithsrinivas05.banyan.domain.layoutFamily
+import io.github.advaithsrinivas05.banyan.domain.parentTypes
 import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
 import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
 import io.github.advaithsrinivas05.banyan.ui.person.roleLabel
@@ -49,8 +49,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** A bubble: [color] is the person's first tag colour (ARGB), or null for the theme default. */
-/** [lifeSpan] is "1938 to 2016" or "Passed away" for someone who has died, else null. */
+/**
+ * A bubble: [color] is the person's first tag colour (ARGB), or null for the theme default. [lifeSpan] is "1938 to 2016" or
+ * "Passed away" for someone who has died, else null.
+ */
 data class TreeNode(val person: Person, val label: String, val color: Int?, val lifeSpan: String? = null)
 
 enum class TreeMode { ME, OLDEST, DESCENDANTS }
@@ -94,8 +96,6 @@ data class TreeState(
 fun treeLabel(p: Person): String = p.nicknames?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
     ?: p.firstName?.takeIf { it.isNotBlank() }
     ?: p.lastName.orEmpty()
-
-private val parentTypes = setOf(RelationType.PARENT, RelationType.ADOPTIVE_PARENT, RelationType.STEP_PARENT)
 
 /** The view id of small trees' saved spots. */
 private const val SMALL_TREES = "island"
@@ -285,7 +285,7 @@ constructor(
 
     fun unfoldAll() = view.update { it.copy(folds = emptyMap()) }
 
-    /** Makes [id] visible if they're in the family: back to the whole family, nothing folded. */
+    /** Shows everyone in the family: back to the whole family, nothing folded. */
     fun reveal() = view.update { TreeView(if (it.mode == TreeMode.OLDEST) TreeMode.OLDEST else TreeMode.ME) }
 
     /** Writes spots one at a time in the order they were made, so the last move is the one that stays. */

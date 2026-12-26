@@ -6,22 +6,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,11 +38,10 @@ import io.github.advaithsrinivas05.banyan.data.repo.CalendarSender
 import io.github.advaithsrinivas05.banyan.data.system.PhoneCalendar
 import io.github.advaithsrinivas05.banyan.domain.SendKind
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.settings.SettingsFrame
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsGroup
 import io.github.advaithsrinivas05.banyan.ui.settings.SwitchRow
 import io.github.advaithsrinivas05.banyan.ui.settings.openAppSettings
-import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
-import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -84,7 +76,6 @@ class AddDatesViewModel @Inject constructor(private val settings: AppSettings, p
 }
 
 /** Whether Banyan's dates go to a calendar, which one, and what is added. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddDatesScreen(onBack: () -> Unit, viewModel: AddDatesViewModel = hiltViewModel()) {
     val activity = LocalActivity.current
@@ -108,27 +99,10 @@ fun AddDatesScreen(onBack: () -> Unit, viewModel: AddDatesViewModel = hiltViewMo
                 } -> openAppSettings(activity)
         }
     }
-    Scaffold(
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text("Add dates to") },
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                    colors = pageTopAppBarColors()
-                )
-                BarEdge()
-            }
-        }
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(
-                padding
-            ).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)
-        ) {
-            AddDates(sending, calendars, counts, allowed, {
-                if (allowed) viewModel.change { it.copy(on = true) } else ask.launch(PERMISSIONS)
-            }, viewModel::change)
-        }
+    SettingsFrame("Add dates to", onBack) {
+        AddDates(sending, calendars, counts, allowed, {
+            if (allowed) viewModel.change { it.copy(on = true) } else ask.launch(PERMISSIONS)
+        }, viewModel::change)
     }
 }
 

@@ -11,7 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -112,7 +111,7 @@ internal fun licenceParts(text: String): List<LicencePart> = text.trim('\n', '\r
 fun LicenceScreen(licence: Licence, onBack: () -> Unit) {
     val context = LocalContext.current
     val parts = remember(licence) { licenceParts(context.resources.openRawResource(licence.text).bufferedReader().use { it.readText() }) }
-    SettingsFrame(licence.title, onBack, remember { SnackbarHostState() }) {
+    SettingsFrame(licence.title, onBack) {
         Text(
             licence.intro,
             Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),

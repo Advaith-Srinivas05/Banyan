@@ -19,19 +19,9 @@ object DatabaseModule {
 
     @Provides fun personDao(db: BanyanDatabase) = db.personDao()
 
-    @Provides fun relationshipDao(db: BanyanDatabase) = db.relationshipDao()
-
     @Provides fun tagDao(db: BanyanDatabase) = db.tagDao()
 
-    @Provides fun interactionDao(db: BanyanDatabase) = db.interactionDao()
-
-    @Provides fun nudgeRuleDao(db: BanyanDatabase) = db.nudgeRuleDao()
-
-    @Provides fun contactLinkDao(db: BanyanDatabase) = db.contactLinkDao()
-
     @Provides fun layoutPositionDao(db: BanyanDatabase) = db.layoutPositionDao()
-
-    @Provides fun phoneSyncDao(db: BanyanDatabase) = db.phoneSyncDao()
 }
 
 /** Opens the encrypted app database. */

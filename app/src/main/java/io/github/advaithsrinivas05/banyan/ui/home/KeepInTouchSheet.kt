@@ -27,12 +27,12 @@ import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouch
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.groups.CardDivider
 import io.github.advaithsrinivas05.banyan.ui.groups.CardRow
 import io.github.advaithsrinivas05.banyan.ui.groups.SheetCard
 import io.github.advaithsrinivas05.banyan.ui.groups.Value
 import io.github.advaithsrinivas05.banyan.ui.groups.keepLabel
-import io.github.advaithsrinivas05.banyan.ui.groups.peopleLabel
 import io.github.advaithsrinivas05.banyan.ui.touch.IntervalSheet
 import io.github.advaithsrinivas05.banyan.ui.touch.Often
 
@@ -73,7 +73,7 @@ fun KeepInTouchSheet(groups: List<KeepGroup>, onSet: (tagId: String, days: Int?)
                         { Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(g.tag.color))) },
                         g.tag.name,
                         Modifier.clickable { picked = g },
-                        sub = peopleLabel(g.people)
+                        sub = peopleCount(g.people)
                     ) { Value(keepLabel(g.days)) }
                 }
             }

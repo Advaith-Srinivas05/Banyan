@@ -17,20 +17,19 @@ import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
-import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.db.TagDao
 import io.github.advaithsrinivas05.banyan.data.db.newId
 import io.github.advaithsrinivas05.banyan.data.repo.CONTACT_PREFIX
 import io.github.advaithsrinivas05.banyan.data.repo.CalendarSender
+import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
-import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.data.repo.toSend
 import io.github.advaithsrinivas05.banyan.data.system.ContactAccount
 import io.github.advaithsrinivas05.banyan.data.system.PhoneCalendar
 import io.github.advaithsrinivas05.banyan.domain.DateType
-import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
+import io.github.advaithsrinivas05.banyan.domain.RelationChoice
 import io.github.advaithsrinivas05.banyan.domain.isValidDate
 import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +45,7 @@ class EditPersonViewModel
 constructor(
     @Assisted private val route: EditPersonRoute,
     private val people: PersonRepository,
-    private val relationships: RelationshipRepository,
+    private val connections: ConnectionSaver,
     private val tagDao: TagDao,
     private val photos: PhotoStore,
     private val sync: PhoneSync,
@@ -218,14 +217,7 @@ constructor(
         // its mark, so the removal reaches the contact.
         val contactPhoto = cleaned.person.contactPhoto.takeIf { photoPath == oldPhoto || photoPath == null }
         people.save(cleaned.copy(person = cleaned.person.copy(photoPath = photoPath, contactPhoto = contactPhoto)))
-        // A brand-new person has no other links, so this can't clash.
-        route.link?.let { link ->
-            relationships.save(Relationship(personA = p.id, personB = link.to, type = link.type, status = link.status))
-            // Follow-on links were checked against existing ones when offered; a clash now just skips that link.
-            link.also.forEach { l ->
-                relationships.save(Relationship(personA = l.from.orNew(p.id), personB = l.to.orNew(p.id), type = l.type))
-            }
-        }
+        route.link?.let { connections.linkNew(p.id, it.to, RelationChoice(it.type, it.status), it.also) }
         if (photoPath != oldPhoto) photos.delete(oldPhoto)
         if (isNew && writes && !route.asMe) {
             settings.setSaveNewToContacts(saveToPhone)
@@ -237,8 +229,6 @@ constructor(
         }
         return p.id
     }
-
-    private fun String.orNew(id: String) = if (this == NEW_PERSON) id else this
 
     private fun PersonDetails.asNew(): PersonDetails {
         val id = newId()

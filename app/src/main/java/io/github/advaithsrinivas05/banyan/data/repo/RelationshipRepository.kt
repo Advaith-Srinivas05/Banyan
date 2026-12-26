@@ -16,11 +16,12 @@ constructor(private val db: BanyanDatabase) {
 
     fun all() = dao.observeAll()
 
-    fun forPerson(id: String) = dao.observeFor(id)
-
     suspend fun delete(id: String) = dao.delete(id)
 
-    suspend fun unlink(a: String, b: String, type: RelationType) = dao.deleteBetween(a, b, type)
+    /** Links [a] and [b] as [type], or with [on] false takes that link away. */
+    suspend fun set(a: String, b: String, type: RelationType, on: Boolean) {
+        if (on) save(Relationship(personA = a, personB = b, type = type)) else dao.deleteBetween(a, b, type)
+    }
 
     /**
      * Adds or edits a relationship, accepting either direction ("A CHILD B" is stored as

@@ -22,6 +22,7 @@ import io.github.advaithsrinivas05.banyan.data.backup.writeCsv
 import io.github.advaithsrinivas05.banyan.data.backup.writeGedcom
 import io.github.advaithsrinivas05.banyan.data.backup.writeVCards
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.nav.RestoredRoute
 import io.github.advaithsrinivas05.banyan.work.AutoBackupJob
 import io.github.advaithsrinivas05.banyan.work.Reminders
@@ -201,7 +202,7 @@ constructor(
         step.value = null
         work("Adding the family tree", "Couldn't add the family tree. Nothing was changed.") {
             backups.add(found.add)
-            val added = if (found.add.people.isEmpty()) "Missing links and dates added" else "Added ${people(found.add.people.size)}"
+            val added = if (found.add.people.isEmpty()) "Missing links and dates added" else "Added ${peopleCount(found.add.people.size)}"
             // The tree only draws people it can reach from you.
             said.send(BackupMessage(if (found.matched.isEmpty()) "$added. Link one of them to you to see them in your tree." else added))
         }

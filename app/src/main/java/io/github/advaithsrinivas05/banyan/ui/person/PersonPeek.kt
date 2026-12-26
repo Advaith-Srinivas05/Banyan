@@ -102,7 +102,7 @@ fun PersonPeek(
     phone: String?,
     onProfile: () -> Unit,
     onActivity: () -> Unit,
-    action: PeekAction? = null,
+    action: PeekAction,
     color: Color = MaterialTheme.colorScheme.secondary,
     more: @Composable ColumnScope.() -> Unit = {}
 ) {
@@ -131,11 +131,9 @@ fun PersonPeek(
                     Icon(Icons.Default.Person, null, Modifier.size(18.dp))
                     Text("Profile", Modifier.padding(start = 6.dp))
                 }
-                action?.let { a ->
-                    OutlinedButton(a.run, shape, contentPadding = pad) {
-                        Icon(a.icon, null, Modifier.size(18.dp))
-                        Text(a.label, Modifier.padding(start = 6.dp))
-                    }
+                OutlinedButton(action.run, shape, contentPadding = pad) {
+                    Icon(action.icon, null, Modifier.size(18.dp))
+                    Text(action.label, Modifier.padding(start = 6.dp))
                 }
             }
         }

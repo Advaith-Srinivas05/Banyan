@@ -42,6 +42,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.BannerButton
 import io.github.advaithsrinivas05.banyan.ui.common.BannerSearch
 import io.github.advaithsrinivas05.banyan.ui.common.PeopleSearchField
 import io.github.advaithsrinivas05.banyan.ui.common.TabBanner
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.people.PersonListItem
 
 /**
@@ -114,5 +115,3 @@ private fun GroupHitRow(hit: GroupHit, onClick: () -> Unit) {
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = muted)
     }
 }
-
-internal fun peopleCount(n: Int) = if (n == 1) "1 person" else "$n people"

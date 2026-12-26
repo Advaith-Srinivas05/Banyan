@@ -1,8 +1,5 @@
 package io.github.advaithsrinivas05.banyan.data
 
-import androidx.room3.Room
-import androidx.test.core.app.ApplicationProvider
-import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Interaction
@@ -12,7 +9,6 @@ import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Phone
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
-import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.GroupRepository
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
@@ -23,6 +19,7 @@ import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.LinkProblem
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.SNOOZE_FOREVER
+import io.github.advaithsrinivas05.banyan.testDb
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -36,11 +33,7 @@ import org.robolectric.RobolectricTestRunner
 // Unencrypted: SQLCipher's native library can't load on the JVM. Encryption is covered by an instrumented test.
 @RunWith(RobolectricTestRunner::class)
 class DatabaseTest {
-    private val db =
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), BanyanDatabase::class.java)
-            .addCallback(SeedFamilyTag)
-            .build()
+    private val db = testDb()
     private val people = PersonRepository(db.personDao())
     private val relationships = RelationshipRepository(db)
     private val groups = GroupRepository(db)
@@ -141,11 +134,10 @@ class DatabaseTest {
         groups.linkToGroup(a.id, friends.id)
         groups.linkToGroup(a.id, friends.id)
         assertEquals(1, groups.groupLinks().first().size)
-        relationships.unlink(a.id, b.id, RelationType.KNOWS)
+        relationships.set(a.id, b.id, RelationType.KNOWS, on = false)
         groups.unlinkFromGroup(a.id, friends.id)
         assertTrue(relationships.all().first().isEmpty())
         assertTrue(groups.groupLinks().first().isEmpty())
-        assertTrue(Tag(name = "Gym", color = 1).everyoneKnows)
     }
 
     @Test
@@ -159,7 +151,7 @@ class DatabaseTest {
 
     @Test
     fun familyTagIsSeededAndCannotBeDeleted() = runBlocking {
-        db.tagDao().delete(FAMILY_TAG_ID)
+        groups.delete(FAMILY_TAG_ID, keepSubGroups = false)
         assertEquals(listOf("Family"), db.tagDao().observeAll().first().map { it.name })
     }
 
@@ -204,12 +196,6 @@ class DatabaseTest {
         val left = groups.all().first()
         assertEquals(setOf("Family", "College"), left.map { it.name }.toSet())
         assertNull(left.first { it.name == "College" }.parentTagId)
-    }
-
-    @Test
-    fun familyCantBeDeleted() = runBlocking {
-        groups.delete(FAMILY_TAG_ID, keepSubGroups = false)
-        assertTrue(groups.all().first().any { it.id == FAMILY_TAG_ID })
     }
 
     @Test

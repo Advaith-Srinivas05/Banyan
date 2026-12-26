@@ -154,9 +154,6 @@ interface RelationshipDao {
     @Query("SELECT * FROM relationship")
     fun observeAll(): Flow<List<Relationship>>
 
-    @Query("SELECT * FROM relationship WHERE personA = :id OR personB = :id")
-    fun observeFor(id: String): Flow<List<Relationship>>
-
     @Query("SELECT * FROM relationship WHERE (personA = :a AND personB = :b) OR (personA = :b AND personB = :a)")
     suspend fun between(a: String, b: String): List<Relationship>
 
@@ -307,11 +304,11 @@ abstract class LayoutPositionDao {
 /** A phone-read entry as stored, to tell new and changed ones apart. */
 data class ImportedRow(val id: String, val timestamp: Long, val direction: String?)
 
-/** Storage for what is read from the phone: synced contact copies, call and text entries, calendar matches. */
 // One person's two numbers are the same number when [numberKey] says so; short ones, which it leaves out, when all
 // their digits match.
 private fun sameNumber(n: String) = numberKey(n) ?: n.filter(Char::isDigit).ifEmpty { null }
 
+/** Storage for what is read from the phone: synced contact copies, call and text entries, calendar matches. */
 @Dao
 abstract class PhoneSyncDao {
     /**

@@ -1,18 +1,16 @@
 package io.github.advaithsrinivas05.banyan.ui
 
 import androidx.lifecycle.viewModelScope
-import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.FakeCalendars
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
-import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Phone
-import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
+import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.DateType
@@ -20,6 +18,7 @@ import io.github.advaithsrinivas05.banyan.domain.Link
 import io.github.advaithsrinivas05.banyan.domain.NEW_PERSON
 import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
+import io.github.advaithsrinivas05.banyan.testDb
 import io.github.advaithsrinivas05.banyan.testSender
 import io.github.advaithsrinivas05.banyan.testSync
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonViewModel
@@ -49,11 +48,7 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class EditPersonViewModelTest {
-    private val db =
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), BanyanDatabase::class.java)
-            .addCallback(SeedFamilyTag)
-            .build()
+    private val db = testDb()
     private val people = PersonRepository(db.personDao())
     private val settings = AppSettings(ApplicationProvider.getApplicationContext())
 
@@ -62,7 +57,7 @@ class EditPersonViewModelTest {
     private fun viewModel(route: EditPersonRoute = EditPersonRoute()) = EditPersonViewModel(
         route,
         people,
-        RelationshipRepository(db),
+        ConnectionSaver(RelationshipRepository(db), db.personDao()),
         db.tagDao(),
         PhotoStore(ApplicationProvider.getApplicationContext()),
         testSync(db),
@@ -113,7 +108,7 @@ class EditPersonViewModelTest {
         val vm = viewModel(EditPersonRoute(link = NewLink(mom.id, RelationType.CHILD)))
         vm.updatePerson { it.copy(firstName = "Kid") }
         val id = vm.save()!!
-        val r = RelationshipRepository(db).forPerson(id).first().single()
+        val r = RelationshipRepository(db).all().first().single()
         // Stored canonically: Mom PARENT Kid.
         assertEquals(Triple(mom.id, id, RelationType.PARENT), Triple(r.personA, r.personB, r.type))
     }
@@ -129,7 +124,7 @@ class EditPersonViewModelTest {
         vm.updatePerson { it.copy(firstName = "Sis") }
         val id = vm.save()!!
         assertEquals(Sex.FEMALE, people.details(id).first()!!.person.sex)
-        assertTrue(links.forPerson(id).first().any { it.personA == mom.id && it.type == RelationType.PARENT })
+        assertTrue(links.all().first().any { it.personA == mom.id && it.type == RelationType.PARENT })
     }
 
     @Test

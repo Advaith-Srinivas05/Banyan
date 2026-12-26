@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,7 +75,7 @@ import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.ThemeColors
 import io.github.advaithsrinivas05.banyan.data.ThemeMode
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
-import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.settings.ModePicker
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
@@ -100,7 +99,7 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class ThemeViewModel @Inject constructor(people: PersonRepository, private val settings: AppSettings) : ViewModel() {
-    val name = people.me().map { me -> me?.let { it.firstName ?: it.displayName } }
+    val name = people.me().map { me -> me?.shortName }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val mode = settings.themeMode
     val colors = settings.themeColors
@@ -129,7 +128,6 @@ private const val REST = 500L
  * A swipe recomposes nothing but the theme's name: the previews are pictures, and the colours around them are blended
  * while drawing. The rest of the app, which is slow to recolour, follows once the pager has rested.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ThemeContent(
     name: String?,
@@ -332,7 +330,7 @@ private fun Pictures(
                 drawn.trySend(shot)
             }
         ) {
-            BanyanTheme(shot.mode != ThemeMode.LIGHT, shot.theme, shot.mode == ThemeMode.BLACK) {
+            BanyanTheme(shot.mode, shot.theme) {
                 MiniScreen(Modifier.fillMaxSize()) { SampleHome(shot.name) }
             }
         }

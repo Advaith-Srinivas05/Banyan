@@ -1,9 +1,6 @@
 package io.github.advaithsrinivas05.banyan.data
 
-import androidx.room3.Room
-import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.db.Address
-import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.ContactLink
 import io.github.advaithsrinivas05.banyan.data.db.Email
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
@@ -13,7 +10,6 @@ import io.github.advaithsrinivas05.banyan.data.db.InteractionType
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Phone
-import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.domain.DateType
@@ -22,6 +18,7 @@ import io.github.advaithsrinivas05.banyan.domain.PhoneEvent
 import io.github.advaithsrinivas05.banyan.domain.SeenEvent
 import io.github.advaithsrinivas05.banyan.domain.SourceEvent
 import io.github.advaithsrinivas05.banyan.domain.YearlyDay
+import io.github.advaithsrinivas05.banyan.testDb
 import io.github.advaithsrinivas05.banyan.testSync
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -34,11 +31,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PhoneSyncDaoTest {
-    private val db =
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), BanyanDatabase::class.java)
-            .addCallback(SeedFamilyTag)
-            .build()
+    private val db = testDb()
     private val dao = db.phoneSyncDao()
     private val people = PersonRepository(db.personDao())
     private val keep = KeepInTouchRepository(db)

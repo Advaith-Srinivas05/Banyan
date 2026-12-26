@@ -182,7 +182,7 @@ fun barTopAppBarColors(): TopAppBarColors {
 @Immutable
 data class PaletteMode(val scheme: ColorScheme, val contrast: Contrast, val brand: BrandColors)
 
-/** A theme: one [Mode] for light and one for dark. Adding a theme means adding one of these. */
+/** A theme: one [PaletteMode] for light and one for dark. Adding a theme means adding one of these. */
 @Immutable
 data class BanyanPalette(val light: PaletteMode, val dark: PaletteMode) {
     /** The mode [look] shows. */
@@ -220,8 +220,7 @@ private fun lightMode(
     border: Long,
     brand: Long,
     brandMuted: Long,
-    brandAccent: Long,
-    error: Long = 0xFFB4472F
+    brandAccent: Long
 ): PaletteMode {
     val white = Color.White
     val scheme = lightColorScheme(
@@ -238,7 +237,7 @@ private fun lightMode(
         // Set apart from the page, which the soft shade alone nearly matches.
         tertiaryContainer = lerp(Color(positiveSoft), Color(positive), 0.2f),
         onTertiaryContainer = Color(onPositiveSoft),
-        error = Color(error),
+        error = Color(0xFFB4472F),
         background = Color(page),
         onBackground = Color(ink),
         surface = Color(page),
@@ -282,8 +281,7 @@ private fun darkMode(
     border: Long,
     barEdge: Long,
     brand: Long,
-    lightAccent: Long,
-    error: Long = 0xFFFFB8A6
+    lightAccent: Long
 ): PaletteMode {
     val scheme = darkColorScheme(
         primary = Color.White,
@@ -298,7 +296,7 @@ private fun darkMode(
         onTertiary = Color(onFill),
         tertiaryContainer = Color(positiveSoft),
         onTertiaryContainer = Color(onPositiveSoft),
-        error = Color(error),
+        error = Color(0xFFFFB8A6),
         background = Color(page),
         onBackground = Color(ink),
         surface = Color(page),
@@ -528,20 +526,10 @@ fun Color.readableOn(background: Color): Color {
     } ?: end
 }
 
-/** App theme: [colors] picks the palette, [pureBlack] turns its dark mode black (the Black look). */
+/** App theme: [look]'s mode of the [colors] palette. */
 @Composable
-fun BanyanTheme(
-    darkTheme: Boolean = false,
-    colors: ThemeColors = ThemeColors.ESPRESSO,
-    pureBlack: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    val palette = paletteFor(colors)
-    val mode = when {
-        !darkTheme -> palette.light
-        pureBlack -> palette.dark.pureBlack()
-        else -> palette.dark
-    }
+fun BanyanTheme(look: ThemeMode = ThemeMode.LIGHT, colors: ThemeColors = ThemeColors.ESPRESSO, content: @Composable () -> Unit) {
+    val mode = paletteFor(colors).look(look)
     CompositionLocalProvider(LocalBrand provides mode.brand, LocalContrast provides mode.contrast) {
         MaterialTheme(colorScheme = mode.scheme, content = content)
     }

@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -43,7 +42,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -104,6 +102,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.BarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.FloatingBar
 import io.github.advaithsrinivas05.banyan.ui.common.PeopleSearchField
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.edit.NewTagDialog
 import io.github.advaithsrinivas05.banyan.ui.nav.GroupRoute
@@ -115,6 +114,7 @@ import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
 import io.github.advaithsrinivas05.banyan.ui.touch.IntervalSheet
 import io.github.advaithsrinivas05.banyan.ui.touch.Often
+import io.github.advaithsrinivas05.banyan.ui.touch.set
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -243,15 +243,7 @@ constructor(
 
     /** Sets how often to keep in touch with each of [people], as on their Activity tab. */
     fun setKeepFor(people: Set<String>, often: Often) {
-        viewModelScope.launch {
-            people.forEach { id ->
-                when (often) {
-                    Often.Follow -> keepInTouch.setPerson(id, null)
-                    Often.Off -> keepInTouch.turnOff(id)
-                    is Often.Every -> keepInTouch.setPerson(id, often.days)
-                }
-            }
-        }
+        viewModelScope.launch { people.forEach { keepInTouch.set(it, often) } }
     }
 
     /** Deletes the group, or sub-group [tag], whose people stay in the group. */
@@ -287,7 +279,6 @@ private sealed interface NewSub {
     data class With(val people: Set<String>) : NewSub
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupScreen(
     viewModel: GroupViewModel,
@@ -422,7 +413,7 @@ fun GroupScreen(
                 PickedBar(sel.isNotEmpty(), Modifier.align(Alignment.BottomCenter)) { a ->
                     if (a == PickAction.REMOVE) {
                         picked = null
-                        viewModel.remove(sel) { removed(peopleLabel(sel.size), it) }
+                        viewModel.remove(sel) { removed(peopleCount(sel.size), it) }
                     } else {
                         pickAction = a
                     }
@@ -497,7 +488,7 @@ fun GroupScreen(
             picked = null
         }
         PickAction.KEEP -> IntervalSheet(
-            "Keep in touch with ${peopleLabel(sel.size)}",
+            "Keep in touch with ${peopleCount(sel.size)}",
             Often.Follow,
             followLabel = "Use their groups' setting",
             offLabel = "Never remind me",
@@ -532,7 +523,6 @@ internal fun matches(p: Person, q: String) =
     p.displayName.contains(q, ignoreCase = true) || p.nicknames?.contains(q, ignoreCase = true) == true
 
 /** The group's own bar, the same on every tab: colour, name and counts, search past 8 people, settings. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GroupBar(
     page: GroupPage,
@@ -561,7 +551,7 @@ private fun GroupBar(
                     Column {
                         Text(g.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                         Text(
-                            peopleLabel(page.members.size) + if (page.overdue > 0) " · ${page.overdue} to catch up" else "",
+                            peopleCount(page.members.size) + if (page.overdue > 0) " · ${page.overdue} to catch up" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -581,7 +571,6 @@ private fun GroupBar(
 }
 
 /** Everyone, each sub-group with its colour dot and count, then + for a new one. The open tab's line is in its colour. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SubTabs(page: GroupPage, onPick: (String?) -> Unit, onNew: () -> Unit) {
     val back = LocalContrast.current.bar ?: MaterialTheme.colorScheme.surface
@@ -613,7 +602,6 @@ internal fun SubTabs(page: GroupPage, onPick: (String?) -> Unit, onNew: () -> Un
 }
 
 /** A tab whose underline runs under its words only, in its sub-group's colour (accent for Everyone). */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SubTab(name: String, count: Int, color: Int?, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val tint = color?.let { Color(it) } ?: LocalContrast.current.accentFill
@@ -668,7 +656,6 @@ private fun BoxScope.Fade(to: Color, side: Alignment) {
 }
 
 /** A member's row; [picked] is null outside select mode. Its menu ticks the sub-groups they're in, makes a new one with them, or takes them out of the group. */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MemberItem(
     row: MemberRow,
@@ -784,9 +771,7 @@ private fun DeleteDialog(t: Tag, page: GroupPage, onDismiss: () -> Unit, onDelet
                     t.id != page.group.id -> "People in it stay in ${page.group.name}."
                     subCount == 0 -> "People stay in Banyan. Only the group goes."
                     else -> {
-                        val which = if (subCount ==
-                            1
-                        ) {
+                        val which = if (subCount == 1) {
                             "1 sub-group. Keep it as a group of its own"
                         } else {
                             "$subCount sub-groups. Keep them as groups of their own"

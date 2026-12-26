@@ -6,13 +6,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +23,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
+import io.github.advaithsrinivas05.banyan.ui.common.Confirm
 
 /** The one switch for whether [name] stays in step with their phone contact; turning it back on asks first. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,19 +59,11 @@ fun SyncSheet(name: String, on: Boolean, onDismiss: () -> Unit, onChange: (Boole
         }
     }
     if (asking) {
-        AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text("Sync again?") },
-            text = {
-                Text("Numbers, emails and addresses from both sides are kept. For the name, birthday and notes, the phone's version wins.")
-            },
-            confirmButton = {
-                TextButton({
-                    asking = false
-                    onChange(true)
-                }) { Text("Sync") }
-            },
-            dismissButton = { TextButton({ asking = false }) { Text("Cancel") } }
-        )
+        Confirm(
+            "Sync again?",
+            "Numbers, emails and addresses from both sides are kept. For the name, birthday and notes, the phone's version wins.",
+            "Sync",
+            { asking = false }
+        ) { onChange(true) }
     }
 }

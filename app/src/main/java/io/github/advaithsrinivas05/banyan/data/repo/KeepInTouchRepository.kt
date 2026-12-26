@@ -37,12 +37,9 @@ data class KeepInTouch(
         personRules.mapNotNull { (id, r) -> r.snoozedUntil?.let { id to it } }.toMap(),
         now
     )
-
-    /** Whether any reminder is set up at all, on a person or a group. */
-    val anySet get() = tagRules.isNotEmpty() || personRules.values.any { it.enabled && it.intervalDays != null }
 }
 
-private fun NudgeRule.toNudge() = Nudge(intervalDays, enabled, since, snoozedUntil)
+private fun NudgeRule.toNudge() = Nudge(intervalDays, enabled, since)
 
 class KeepInTouchRepository
 @Inject

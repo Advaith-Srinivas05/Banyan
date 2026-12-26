@@ -40,7 +40,7 @@ class FirstRunTest {
     private var mode by mutableStateOf(ThemeMode.LIGHT)
 
     private fun showThemes(inSettings: Boolean = false) = composeRule.setContent {
-        BanyanTheme(mode != ThemeMode.LIGHT, colors) { ThemeContent("Asha", mode, colors, { mode = it }, { colors = it }, {}, inSettings) }
+        BanyanTheme(mode, colors) { ThemeContent("Asha", mode, colors, { mode = it }, { colors = it }, {}, inSettings) }
     }
 
     /** Long enough for the app to take on the theme the pager stopped at. */

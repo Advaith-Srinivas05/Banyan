@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -87,6 +86,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.BarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.FloatingBar
 import io.github.advaithsrinivas05.banyan.ui.common.Leaves
 import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
@@ -138,7 +138,7 @@ enum class UpcomingFilter(val label: String, val type: DateType) {
 fun Upcoming.matches(f: UpcomingFilter) = when (f) {
     UpcomingFilter.BIRTHDAYS -> type == DateType.BIRTHDAY && !remembering
     UpcomingFilter.ANNIVERSARIES -> type == DateType.ANNIVERSARY
-    UpcomingFilter.OTHER -> type == DateType.CUSTOM || type == DateType.DEATH || remembering
+    UpcomingFilter.OTHER -> type == DateType.CUSTOM || remembering
 }
 
 /** An upcoming row's dates: one, or both partners' for a shared anniversary. */
@@ -314,14 +314,14 @@ fun UpcomingContent(
                 val dates = if (picked.size == 1) "1 date" else "${picked.size} dates"
                 val all = shown.isNotEmpty() && shown.all { it.key in picked }
                 AllCircle(all, "All", { toggle(shown.map { it.key }) })
-                BarTitle(if (picked.isEmpty()) "Select dates" else "$dates · ${if (people == 1) "1 person" else "$people people"}")
+                BarTitle(if (picked.isEmpty()) "Select dates" else "$dates · ${peopleCount(people)}")
                 TextButton({ onPicked(null) }, colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)) {
                     Text("Cancel")
                 }
             } else {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 BarTitle("Upcoming")
-                FilterButton(filters.size) { filtering = true }
+                FilterButton(filters.size, { filtering = true })
                 IconButton({
                     asList = !asList
                     // Back on the calendar, a date selected in the list is still in sight.
@@ -458,7 +458,7 @@ fun UpcomingContent(
             }
             if (picked != null) {
                 val any = picked.isNotEmpty()
-                FloatingBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) {
+                FloatingBar(Modifier.align(Alignment.BottomCenter)) {
                     BarIcon(painterResource(R.drawable.ic_nav_groups), "Add to group", { onAction(UpcomingAction.GROUP) }, enabled = any)
                     BarIcon(rememberVectorPainter(Icons.Default.Notifications), "Reminder", {
                         onAction(UpcomingAction.REMINDER)

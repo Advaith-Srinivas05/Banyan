@@ -23,7 +23,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object PeopleRoute : NavKey
 
 /** [pick] returns the chosen person to the tree instead of opening their profile. */
-@Serializable data class SearchRoute(val pick: Boolean = false) : NavKey
+@Serializable data object SearchRoute : NavKey
 
 @Serializable data object SettingsRoute : NavKey
 

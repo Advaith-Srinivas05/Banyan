@@ -61,8 +61,11 @@ import androidx.navigation3.runtime.NavKey
 import io.github.advaithsrinivas05.banyan.data.AutoBackup
 import io.github.advaithsrinivas05.banyan.data.BackupOften
 import io.github.advaithsrinivas05.banyan.data.backup.FamilyImport
+import io.github.advaithsrinivas05.banyan.domain.listed
 import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
+import io.github.advaithsrinivas05.banyan.ui.common.Confirm
 import io.github.advaithsrinivas05.banyan.ui.common.clockTime
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.lock.AppLock
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -219,20 +222,6 @@ internal fun BackupPage(snackbar: SnackbarHostState, onOpen: (NavKey) -> Unit, v
     RestoreDialogs(viewModel)
 }
 
-@Composable
-private fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(title) },
-    text = { Text(text) },
-    confirmButton = {
-        TextButton({
-            onDismiss()
-            onConfirm()
-        }) { Text(action) }
-    },
-    dismissButton = { TextButton(onDismiss) { Text("Cancel") } }
-)
-
 /** Opens Android's file picker for a backup. Any type is shown, since phones don't know what a .banyan file is. */
 @Composable
 fun rememberBackupPicker(viewModel: BackupViewModel): () -> Unit {
@@ -249,7 +238,7 @@ fun RestoreDialogs(viewModel: BackupViewModel) {
         is RestoreStep.Password -> OpenPasswordDialog(s.wrong, viewModel::cancelRestore) { viewModel.open(s.uri, it) }
         is RestoreStep.Confirm -> RestoreDialog(
             madeAt = s.opened.backup.madeAt,
-            holds = "${people(s.opened.people)}, ${count(s.opened.groups, "group")}, ${count(s.opened.photoCount, "photo")}",
+            holds = "${peopleCount(s.opened.people)}, ${count(s.opened.groups, "group")}, ${count(s.opened.photoCount, "photo")}",
             peopleNow = s.peopleNow,
             onCancel = viewModel::cancelRestore
         ) { viewModel.restore(s.opened) }
@@ -270,8 +259,6 @@ fun RestoreDialogs(viewModel: BackupViewModel) {
         )
     }
 }
-
-internal fun people(n: Int) = count(n, "person", "people")
 
 @Composable
 internal fun OpenPasswordDialog(wrong: Boolean, onCancel: () -> Unit, onOpen: (String) -> Unit) {
@@ -342,13 +329,12 @@ internal fun FamilyDialog(found: FamilyImport, onCancel: () -> Unit, onAdd: () -
     title = { Text("Add this family tree?") },
     text = {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("It adds ${people(found.add.people.size)} and ${count(found.add.relationships.size, "family link")}.")
+            Text("It adds ${peopleCount(found.add.people.size)} and ${count(found.add.relationships.size, "family link")}.")
             if (found.matched.isNotEmpty()) {
                 val names = found.matched.take(5).map { listOfNotNull(it.firstName, it.lastName).joinToString(" ") }
                 val more = found.matched.size - names.size
                 val all = if (more > 0) names + "$more more" else names
-                val list = if (all.size == 1) all[0] else all.dropLast(1).joinToString(", ") + " and " + all.last()
-                Text("Already in Banyan, so their details stay as they are: $list.")
+                Text("Already in Banyan, so their details stay as they are: ${listed(all)}.")
             }
             Text("You can undo it for 7 days.")
         }

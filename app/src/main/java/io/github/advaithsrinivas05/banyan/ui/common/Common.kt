@@ -10,17 +10,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +46,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,14 +127,10 @@ fun Avatar(person: Person, size: Dp, modifier: Modifier = Modifier, color: Color
     // A contact not yet saved in Banyan carries the phone's photo as a content URI rather than a file.
     Face(person.photoPath?.let { if (it.startsWith("content:")) it else File(it) }, person.initials, size, modifier, color)
 
-/** A phone contact's thumbnail, or its initials, in tertiary by default so it reads apart from Banyan people. */
+/** A phone contact's thumbnail, or its initials, in tertiary so it reads apart from Banyan people. */
 @Composable
-fun ContactAvatar(
-    contact: ContactRow,
-    size: Dp,
-    color: Color = MaterialTheme.colorScheme.tertiary,
-    content: Color = MaterialTheme.colorScheme.onTertiary
-) = Face(contact.photo, initialsOf(contact.name), size, Modifier, color, content)
+fun ContactAvatar(contact: ContactRow, size: Dp) =
+    Face(contact.photo, initialsOf(contact.name), size, Modifier, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onTertiary)
 
 val StarIcon = strokeIcon("Star", "M12 3l2.8 5.7l6.2.9l-4.5 4.4l1.1 6.2L12 17.3l-5.6 2.9l1.1-6.2L3 9.6l6.2-.9z")
 
@@ -146,17 +146,30 @@ private fun Face(photo: Any?, initials: String, size: Dp, modifier: Modifier, co
     }
 }
 
+/** Asks before [onConfirm], whose button says [action]. */
 @Composable
-fun ComingLater(text: String) {
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
+fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = { Text(text) },
+    confirmButton = {
+        TextButton({
+            onDismiss()
+            onConfirm()
+        }) { Text(action) }
+    },
+    dismissButton = { TextButton(onDismiss) { Text("Cancel") } }
+)
+
+/** "5 people". */
+fun peopleCount(n: Int) = if (n == 1) "1 person" else "$n people"
+
+/** The page colour behind the status bar, so the clock reads over whatever runs under it. */
+@Composable
+fun StatusBarStrip() = Box(
+    Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
+)
 
 /** [time] on the phone's 12 or 24-hour clock. */
 fun clockTime(context: Context, time: LocalTime): String =

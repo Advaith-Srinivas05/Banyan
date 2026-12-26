@@ -26,7 +26,6 @@ import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
 import io.github.advaithsrinivas05.banyan.domain.ContactKind
 import io.github.advaithsrinivas05.banyan.domain.DateSuggestion
 import io.github.advaithsrinivas05.banyan.domain.DateType
-import io.github.advaithsrinivas05.banyan.domain.Matchable
 import io.github.advaithsrinivas05.banyan.domain.SeenEvent
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.SourceEvent
@@ -112,13 +111,13 @@ fun photoRemoved(p: Person) = p.photoPath == null && p.contactPhoto != null
 /** What one read added: new [calls], new days of [texts], and how many [people] they were with. */
 data class ReadResult(val calls: Int = 0, val texts: Int = 0, val people: Int = 0)
 
+/** Prefix of a phone contact's key where a person id is expected, for a contact not yet saved in Banyan. */
+const val CONTACT_PREFIX = "c:"
+
 /**
  * Everything read from the phone: synced copies of linked contacts, calls and texts as Activity entries, and yearly
  * dates from calendars and contacts to match. Each part does nothing unless its setting is on and Android allows it.
  */
-/** Prefix of a phone contact's key where a person id is expected, for a contact not yet saved in Banyan. */
-const val CONTACT_PREFIX = "c:"
-
 @Singleton
 class PhoneSync
 @Inject
@@ -257,10 +256,12 @@ constructor(
         !writer.allowed() &&
         (ids.any { it.startsWith(CONTACT_PREFIX) } || links.all().any { it.personId in ids })
 
-    /** Before [personId] is deleted: deletes their linked contact too. */
-    suspend fun deleting(personId: String) = mutex.withLock {
+    /** Deletes [person] from Banyan, and their linked contact from the phone. */
+    suspend fun delete(person: Person) = mutex.withLock {
         withContext(Dispatchers.IO) {
-            if (canChangeContacts()) links.all().filter { it.personId == personId }.forEach { written { writer.delete(it.lookupKey) } }
+            if (canChangeContacts()) links.all().filter { it.personId == person.id }.forEach { written { writer.delete(it.lookupKey) } }
+            people.delete(person.id)
+            photos.delete(person.photoPath)
         }
     }
 
@@ -281,9 +282,6 @@ constructor(
 
     /** Whether contact [key] has a copy Banyan can change. */
     suspend fun canWrite(key: String) = withContext(Dispatchers.IO) { contactsOn() && writer.canWrite(key) }
-
-    /** Who contact [key] is linked to, if anyone. */
-    suspend fun personFor(key: String): String? = links.all().firstOrNull { it.lookupKey == key }?.personId
 
     /**
      * Contact [key] shown as a person before anything saves it: what importing it would make, under the id
@@ -361,16 +359,19 @@ constructor(
         val linked = links.all()
         val people = linked.map { it.personId }.toSet() + settings.unlinked.value
         val keys = linked.map { it.lookupKey }.toSet()
-        val owners = dao.allPhones().filter { it.personId !in people }
-            .mapNotNull { p -> numberKey(p.number)?.let { it to p.personId } }
-            .groupBy({ it.first }, { it.second })
-            .mapValues { it.value.toSet() }
+        val owners = numberOwners { it !in people }
         if (owners.isEmpty()) return
         val unlinked = contacts.all().filter { it.key !in keys }.associate { c -> c.key to c.phones.map { it.first } }
         numberLinks(unlinked, owners).forEach { (key, personId) ->
             sync(ContactLink(personId, key, System.currentTimeMillis()))?.let { links.upsert(it) }
         }
     }
+
+    /** Whose each phone number is, counting only the people [of] lets through. */
+    private suspend fun numberOwners(of: (personId: String) -> Boolean = { true }) = dao.allPhones().filter { of(it.personId) }
+        .mapNotNull { p -> numberKey(p.number)?.let { it to p.personId } }
+        .groupBy({ it.first }, { it.second })
+        .mapValues { it.value.toSet() }
 
     /**
      * Brings [link]'s person and contact into step: the newer edit wins (see [syncWay]). Returns the link stamped with
@@ -466,11 +467,6 @@ constructor(
         settings.setUnlinked(settings.unlinked.value + personId)
     }
 
-    /** Creates a person for each contact in [keys], linked to it, and adds them to group [tagId] if given. */
-    suspend fun importContacts(keys: Set<String>, tagId: String?) = mutex.withLock {
-        withContext(Dispatchers.IO) { contacts.all().filter { it.key in keys }.forEach { create(it, tagId) } }
-    }
-
     /** Creates a person from contact [key], linked to it; null if the contact is gone. */
     suspend fun importContact(key: String, tagId: String?, sex: Sex?): String? = mutex.withLock {
         withContext(Dispatchers.IO) { contacts.byKey(key)?.let { create(it, tagId, sex) } }
@@ -487,20 +483,11 @@ constructor(
         return p.id
     }
 
-    /** Everyone, with their numbers, for name and number matching. */
-    suspend fun matchables(): List<Matchable> {
-        val numbers = dao.allPhones().groupBy({ it.personId }, { it.number })
-        return people.people().first().map { Matchable(it.id, it.firstName, it.lastName, it.nicknames, numbers[it.id].orEmpty()) }
-    }
-
     private suspend fun syncLogs(): ReadResult {
         val calls = if (settings.callLog.value) logs.calls() else emptyList()
         val texts = if (settings.texts.value) logs.texts() else emptyList()
         if (calls.isEmpty() && texts.isEmpty()) return ReadResult()
-        val owners = dao.allPhones()
-            .mapNotNull { p -> numberKey(p.number)?.let { it to p.personId } }
-            .groupBy({ it.first }, { it.second })
-            .mapValues { it.value.toSet() }
+        val owners = numberOwners()
         val have = dao.imported().associateBy { it.id }
         val skipped = dao.skips().toSet()
         val rows = logEntries(calls, texts, owners)

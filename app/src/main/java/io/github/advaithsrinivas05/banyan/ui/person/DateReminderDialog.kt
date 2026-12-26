@@ -36,20 +36,9 @@ fun ImportantDate.offsets(r: ReminderDefaults, deceased: Boolean) =
 
 private enum class BellChoice { DEFAULT, OFF, CHOOSE }
 
-/** Default, off, or a chosen set of days before, for one date. */
-@Composable
-fun DateReminderDialog(
-    title: String,
-    date: ImportantDate,
-    deceased: Boolean,
-    defaults: ReminderDefaults,
-    onDismiss: () -> Unit,
-    onDone: (ImportantDate) -> Unit
-) = RemindersDialog("$title reminders", date, deceased, defaults, onDismiss) { apply -> onDone(apply(date, deceased)) }
-
 /**
- * The same choice for several dates, starting from [date]'s. [onDone] gets what the choice does to a date, given whether
- * its person has passed away.
+ * Default, off, or a chosen set of days before, starting from [date]'s. [onDone] gets what the choice does to a date, given
+ * whether its person has passed away.
  */
 @Composable
 fun RemindersDialog(

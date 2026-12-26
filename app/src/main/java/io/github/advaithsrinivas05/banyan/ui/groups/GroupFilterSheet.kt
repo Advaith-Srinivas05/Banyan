@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.advaithsrinivas05.banyan.data.db.Tag
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.people.Pick
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 

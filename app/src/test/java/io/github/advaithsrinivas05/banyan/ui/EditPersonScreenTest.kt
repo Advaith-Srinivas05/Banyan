@@ -9,14 +9,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.PhotoStore
-import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
-import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
+import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
+import io.github.advaithsrinivas05.banyan.testDb
 import io.github.advaithsrinivas05.banyan.testSender
 import io.github.advaithsrinivas05.banyan.testSync
 import io.github.advaithsrinivas05.banyan.ui.edit.EditPersonScreen
@@ -35,18 +34,14 @@ class EditPersonScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val db =
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), BanyanDatabase::class.java)
-            .addCallback(SeedFamilyTag)
-            .build()
+    private val db = testDb()
 
     @After fun close() = db.close()
 
     private fun newPersonForm() = EditPersonViewModel(
         EditPersonRoute(),
         PersonRepository(db.personDao()),
-        RelationshipRepository(db),
+        ConnectionSaver(RelationshipRepository(db), db.personDao()),
         db.tagDao(),
         PhotoStore(ApplicationProvider.getApplicationContext()),
         testSync(db),

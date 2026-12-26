@@ -11,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,14 +34,12 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,7 +87,6 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.AppSettings
-import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
@@ -120,11 +117,14 @@ import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellRingIcon
+import io.github.advaithsrinivas05.banyan.ui.common.Confirm
 import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
 import io.github.advaithsrinivas05.banyan.ui.common.dial
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.message
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.edit.formatDate
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
 import io.github.advaithsrinivas05.banyan.ui.nav.NewLink
@@ -141,9 +141,6 @@ import io.github.advaithsrinivas05.banyan.ui.touch.ActivityViewModel
 import io.github.advaithsrinivas05.banyan.ui.touch.LogFlow
 import io.github.advaithsrinivas05.banyan.ui.touch.LogIcon
 import io.github.advaithsrinivas05.banyan.ui.touch.Logging
-import java.time.Month
-import java.time.format.TextStyle
-import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -157,7 +154,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Another person linked to this one, with their role from this person's side ("Mom · Parent"). */
+/** Another person linked to this one, with their role from this person's side ("Mother"). */
 data class Connection(val other: Person, val role: String, val choice: RelationChoice, val link: Relationship?)
 
 /** [people] is everyone and [links] every stored link, for the add-connection picker and its follow-on suggestions. */
@@ -180,7 +177,6 @@ constructor(
     private val people: PersonRepository,
     private val relationships: RelationshipRepository,
     private val tagDao: TagDao,
-    private val photos: PhotoStore,
     private val sync: PhoneSync,
     private val connections: ConnectionSaver,
     settings: AppSettings
@@ -350,13 +346,7 @@ constructor(
     /** Marks [other] and this person as not knowing each other, or undoes that. */
     fun setApart(other: String, apart: Boolean) {
         val id = state.value?.details?.person?.id ?: return
-        viewModelScope.launch {
-            if (apart) {
-                relationships.save(Relationship(personA = id, personB = other, type = RelationType.NOT_KNOWS))
-            } else {
-                relationships.unlink(id, other, RelationType.NOT_KNOWS)
-            }
-        }
+        viewModelScope.launch { relationships.set(id, other, RelationType.NOT_KNOWS, apart) }
     }
 
     fun createGroup(tag: Tag) {
@@ -381,11 +371,7 @@ constructor(
             val p = state.value?.details?.person
             when {
                 unsaved.value -> contactKey?.let { sync.deleteContact(it) }
-                p != null -> {
-                    sync.deleting(p.id)
-                    people.delete(p.id)
-                    photos.delete(p.photoPath)
-                }
+                p != null -> sync.delete(p)
             }
             onDone()
         }
@@ -426,7 +412,6 @@ internal fun roleLabel(type: RelationType, status: RelationStatus?, sex: Sex? = 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PersonScreen(
     viewModel: PersonViewModel,
@@ -646,7 +631,7 @@ fun PersonScreen(
                     Section(null) {
                         knows.forEach { key(it.link?.id ?: it.other.id) { ConnectionRow(it) } }
                         g.linked.forEach { (t, n) ->
-                            GroupRow(t, "Everyone in ${t.name}", people(n), { onOpenGroup(t.id) }) {
+                            GroupRow(t, "Everyone in ${t.name}", peopleCount(n), { onOpenGroup(t.id) }) {
                                 IconButton({ removingGroup = t }) { Icon(Icons.Default.Close, "Remove link to ${t.name}") }
                             }
                         }
@@ -766,6 +751,7 @@ fun PersonScreen(
             if (d.dates.isNotEmpty()) {
                 val reminders by viewModel.reminders.collectAsStateWithLifecycle()
                 var belling by remember { mutableStateOf<ImportantDate?>(null) }
+                val locale = LocalConfiguration.current.locales[0]
                 Section("Dates") {
                     d.dates.sortedBy { it.month * 100 + it.day }.forEach { date ->
                         val r = reminders.takeUnless { unsaved }
@@ -775,7 +761,7 @@ fun PersonScreen(
                             offsets.isEmpty() -> "${dateLabel(date)}, no reminder"
                             else -> "${dateLabel(date)}, reminds ${offsetsLabel(offsets).replaceFirstChar { it.lowercase() }}"
                         }
-                        Line(formatDate(date), label, syncing && date.contactKey != null) {
+                        Line(formatDate(date.day, date.month, date.year, locale), label, syncing && date.contactKey != null) {
                             if (offsets != null) {
                                 IconButton({ belling = date }) {
                                     Icon(
@@ -795,8 +781,8 @@ fun PersonScreen(
                 val b = belling
                 val r = reminders
                 if (b != null && r != null) {
-                    DateReminderDialog(dateLabel(b), b, p.isDeceased, r, onDismiss = { belling = null }) {
-                        viewModel.saveDate(it)
+                    RemindersDialog("${dateLabel(b)} reminders", b, p.isDeceased, r, { belling = null }) { apply ->
+                        viewModel.saveDate(apply(b, p.isDeceased))
                         belling = null
                     }
                 }
@@ -854,57 +840,29 @@ fun PersonScreen(
         }
     }
     removingGroup?.let { t ->
-        AlertDialog(
-            onDismissRequest = { removingGroup = null },
-            title = { Text("Remove link to ${t.name}?") },
-            text = { Text("They'll no longer count as knowing everyone in ${t.name}. Nobody leaves the group.") },
-            confirmButton = {
-                TextButton({
-                    viewModel.removeGroupLink(t.id)
-                    removingGroup = null
-                }) { Text("Remove") }
-            },
-            dismissButton = { TextButton({ removingGroup = null }) { Text("Cancel") } }
-        )
+        Confirm(
+            "Remove link to ${t.name}?",
+            "They'll no longer count as knowing everyone in ${t.name}. Nobody leaves the group.",
+            "Remove",
+            { removingGroup = null }
+        ) { viewModel.removeGroupLink(t.id) }
     }
     removing?.let { c ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text("Remove link to ${c.other.displayName}?") },
-            text = { Text("Only the link goes. ${c.other.displayName} stays in People.") },
-            confirmButton = {
-                TextButton({
-                    c.link?.let { viewModel.removeLink(it.id) }
-                    removing = null
-                }) { Text("Remove") }
-            },
-            dismissButton = { TextButton({ removing = null }) { Text("Cancel") } }
-        )
+        val name = c.other.displayName
+        Confirm("Remove link to $name?", "Only the link goes. $name stays in People.", "Remove", { removing = null }) {
+            c.link?.let { viewModel.removeLink(it.id) }
+        }
     }
     if (confirmDelete && s != null) {
         val name = s.details.person.displayName
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete $name?") },
-            text = {
-                Text(
-                    when {
-                        unsaved -> "$name will be deleted from your phone's Contacts. You can't undo it."
-                        linked ->
-                            "This removes their details and every link to other people, and deletes them from your phone's Contacts. " +
-                                "You can't undo it."
-                        else -> "This removes their details and every link to other people. You can't undo it."
-                    }
-                )
-            },
-            confirmButton = {
-                TextButton({
-                    confirmDelete = false
-                    onPhone { viewModel.delete(onBack) }
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } }
-        )
+        val text = when {
+            unsaved -> "$name will be deleted from your phone's Contacts. You can't undo it."
+            linked ->
+                "This removes their details and every link to other people, and deletes them from your phone's Contacts. " +
+                    "You can't undo it."
+            else -> "This removes their details and every link to other people. You can't undo it."
+        }
+        Confirm("Delete $name?", text, "Delete", { confirmDelete = false }) { onPhone { viewModel.delete(onBack) } }
     }
 }
 
@@ -922,14 +880,6 @@ private fun dateLabel(d: ImportantDate) = when (d.type) {
     DateType.DEATH -> "Passed away"
     DateType.CUSTOM -> d.label ?: "Date"
 }
-
-private fun formatDate(d: ImportantDate) = listOfNotNull(
-    d.day.toString(),
-    Month.of(d.month).getDisplayName(TextStyle.FULL, Locale.getDefault()),
-    d.year?.toString()
-).joinToString(" ")
-
-private fun people(n: Int) = if (n == 1) "1 person" else "$n people"
 
 @Composable
 private fun Heading(text: String) = Text(

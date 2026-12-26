@@ -14,7 +14,7 @@ const val SNOOZE_FOREVER = Long.MAX_VALUE
  * them, and [on] false means never (they leave the list). [since] is when it was set, which counts as the last catch-up
  * for someone with none logged.
  */
-data class Nudge(val days: Int?, val on: Boolean = true, val since: Long = 0, val snoozedUntil: Long? = null)
+data class Nudge(val days: Int?, val on: Boolean = true, val since: Long = 0)
 
 /** What applies to one person: how often, and where it comes from ([group] null for the person's own setting). */
 data class Interval(val days: Int, val since: Long, val group: String?)
@@ -80,6 +80,9 @@ fun since(then: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String 
         else -> "${days / 365} years"
     }
 }
+
+/** [since] as said in a sentence: "today", "yesterday", "5 days ago". */
+fun ago(then: Long, now: Long): String = since(then, now).let { if (it == "today" || it == "yesterday") it else "$it ago" }
 
 /** "every week", "every 2 weeks", "every month", "every 3 months", "every year", "every 10 days". */
 fun everyLabel(days: Int): String = when {

@@ -2,7 +2,6 @@ package io.github.advaithsrinivas05.banyan.ui.settings
 
 import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,9 +64,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.advaithsrinivas05.banyan.R
 import io.github.advaithsrinivas05.banyan.data.AppSettings
@@ -92,7 +89,7 @@ import java.time.LocalTime
 import kotlinx.coroutines.launch
 
 internal fun notificationsAllowed(context: Context) = Build.VERSION.SDK_INT < 33 ||
-    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)
 
 /** Turns reminders on and off with [set]. [askAlarms] opens Android's page for exact alarms, which [canAlarm] needs. */
 internal class ReminderSwitch(
@@ -111,16 +108,12 @@ internal fun rememberReminderSwitch(viewModel: SettingsViewModel, message: (Stri
     var explain by remember { mutableStateOf(false) }
     // The switch being turned on while permissions are asked for.
     var pending by remember { mutableStateOf<(AppSettings.() -> Unit)?>(null) }
-    var canAlarm by remember { mutableStateOf(Reminders.canSchedule(context)) }
-    LifecycleResumeEffect(Unit) {
-        canAlarm = Reminders.canSchedule(context)
-        onPauseOrDispose {}
-    }
+    val canAlarm = rememberOnResume { Reminders.canSchedule(context) }
     val finish = {
         val p = pending
         pending = null
-        canAlarm = Reminders.canSchedule(context)
-        if (canAlarm) {
+        // Asked again: the answer can come back before the page resumes.
+        if (Reminders.canSchedule(context)) {
             viewModel.change(p ?: {})
         } else if (p != null) {
             message("Notifications need the Alarms & reminders permission.")
@@ -487,7 +480,6 @@ private fun <T> MenuRow(
 }
 
 /** The time picker, with "Usual time" when [onUsual] is given. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeDialog(minutes: Int, onUsual: (() -> Unit)?, onClose: () -> Unit, onSave: (Int) -> Unit) {
     val context = LocalContext.current

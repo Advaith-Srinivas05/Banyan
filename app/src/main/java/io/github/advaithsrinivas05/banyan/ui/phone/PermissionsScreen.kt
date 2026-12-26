@@ -2,9 +2,7 @@ package io.github.advaithsrinivas05.banyan.ui.phone
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +34,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -54,6 +51,7 @@ import io.github.advaithsrinivas05.banyan.ui.settings.LockIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingRow
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsGroup
 import io.github.advaithsrinivas05.banyan.ui.settings.TextIcon
+import io.github.advaithsrinivas05.banyan.ui.settings.alarmSettings
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.work.Reminders
 import javax.inject.Inject
@@ -119,10 +117,10 @@ constructor(
 
 /**
  * The last setup step: everything Banyan can read, all off. Android only asks for what was turned on, and a refusal
- * just turns the row back off, so nothing is asked twice. [onDone] gets whether contacts were allowed.
+ * just turns the row back off, so nothing is asked twice.
  */
 @Composable
-fun PermissionsScreen(onDone: (contacts: Boolean) -> Unit, viewModel: PermissionsViewModel = hiltViewModel()) {
+fun PermissionsScreen(viewModel: PermissionsViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val rows = remember {
         ACCESS.filter {
@@ -132,10 +130,6 @@ fun PermissionsScreen(onDone: (contacts: Boolean) -> Unit, viewModel: Permission
     }
     val state = remember { mutableStateMapOf<String, Ask>() }
     fun stateOf(p: String) = state[p] ?: Ask.OFF
-    fun done() {
-        viewModel.finish()
-        onDone(stateOf(Manifest.permission.READ_CONTACTS) == Ask.GRANTED)
-    }
     // Reminders also need exact alarms (Android 12 and later), which is a settings page, not a prompt.
     val alarms = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (viewModel.canAlarm()) {
@@ -143,7 +137,7 @@ fun PermissionsScreen(onDone: (contacts: Boolean) -> Unit, viewModel: Permission
         } else {
             state[Manifest.permission.POST_NOTIFICATIONS] = Ask.REFUSED
         }
-        if (state.values.none { it == Ask.REFUSED }) done()
+        if (state.values.none { it == Ask.REFUSED }) viewModel.finish()
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         result.forEach { (p, ok) ->
@@ -152,10 +146,10 @@ fun PermissionsScreen(onDone: (contacts: Boolean) -> Unit, viewModel: Permission
         }
         val notify = result[Manifest.permission.POST_NOTIFICATIONS] == true
         when {
-            notify && !viewModel.canAlarm() -> alarms.launch(alarmIntent(context))
+            notify && !viewModel.canAlarm() -> alarms.launch(alarmSettings(context))
             notify -> viewModel.granted(Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (!(notify && !viewModel.canAlarm()) && state.values.none { it == Ask.REFUSED }) done()
+        if (!(notify && !viewModel.canAlarm()) && state.values.none { it == Ask.REFUSED }) viewModel.finish()
     }
     val pending = rows.filter { stateOf(it.permission) == Ask.ON }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -199,12 +193,10 @@ fun PermissionsScreen(onDone: (contacts: Boolean) -> Unit, viewModel: Permission
                 }
             }
             Button(
-                { if (pending.isEmpty()) done() else ask.launch(pending.map { it.permission }.toTypedArray()) },
+                { if (pending.isEmpty()) viewModel.finish() else ask.launch(pending.map { it.permission }.toTypedArray()) },
                 Modifier.fillMaxWidth().padding(top = 8.dp),
                 colors = accentButtonColors()
             ) { Text(if (pending.isEmpty()) "Continue" else "Allow ${pending.size} and continue") }
         }
     }
 }
-
-private fun alarmIntent(context: Context) = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri())

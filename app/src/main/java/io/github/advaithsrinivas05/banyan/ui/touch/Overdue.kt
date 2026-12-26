@@ -1,7 +1,6 @@
 package io.github.advaithsrinivas05.banyan.ui.touch
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -79,8 +78,8 @@ import kotlinx.coroutines.launch
 
 data class OverdueRow(val person: Person, val due: Due, val snoozedUntil: Long?)
 
-/** Everyone it's time to catch up with, whether any keep-in-touch setting exists at all, and the groups to add to. */
-data class OverdueList(val rows: List<OverdueRow>, val anySet: Boolean, val tags: List<Tag> = emptyList())
+/** Everyone it's time to catch up with, and the groups to add to. */
+data class OverdueList(val rows: List<OverdueRow>, val tags: List<Tag> = emptyList())
 
 @HiltViewModel
 class OverdueViewModel
@@ -90,7 +89,6 @@ constructor(private val repo: KeepInTouchRepository, private val groups: GroupRe
         val now = System.currentTimeMillis()
         OverdueList(
             k.overdue(now).mapNotNull { d -> k.people[d.personId]?.let { OverdueRow(it, d, k.personRules[d.personId]?.snoozedUntil) } },
-            k.anySet,
             tags.sortedBy { it.name.lowercase() }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -135,7 +133,7 @@ private fun snoozeChoices(now: Long) = listOf(
  * Everyone it's time to catch up with. Snoozed people stay listed, last; stopping reminders takes someone off. Long
  * press picks several to log, snooze, add to a group or stop together.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OverdueScreen(onBack: () -> Unit, onOpenPerson: (String) -> Unit, viewModel: OverdueViewModel = hiltViewModel()) {
     val s = viewModel.state.collectAsStateWithLifecycle().value

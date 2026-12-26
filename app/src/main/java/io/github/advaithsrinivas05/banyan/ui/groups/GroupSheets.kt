@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -83,19 +82,17 @@ import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.domain.everyLabel
 import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.edit.tagPalette
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import kotlinx.coroutines.launch
 
-fun peopleLabel(n: Int) = if (n == 1) "1 person" else "$n people"
-
 /** "Every 2 weeks", or "Off" when [days] is null. */
 fun keepLabel(days: Int?) = days?.let { everyLabel(it).replaceFirstChar(Char::uppercase) } ?: "Off"
 
 /** The palette as a grid of circles, [selected] ringed. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Swatches(selected: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -380,7 +377,7 @@ fun SubStrip(sub: Tag, count: Int, keepDays: Int?, onRecolour: (Int) -> Unit, on
         Column(Modifier.weight(1f)) {
             Text(sub.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                peopleLabel(count) + " · " + if (keepDays == null) "Keep in touch off" else keepLabel(keepDays),
+                peopleCount(count) + " · " + if (keepDays == null) "Keep in touch off" else keepLabel(keepDays),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -409,14 +406,12 @@ fun PickSubGroupsSheet(
         else -> ToggleableState.Indeterminate
     }
     var boxes by remember { mutableStateOf(subs.associate { it.id to start(it.id) }) }
-    val changes = boxes.filter { (id, b) -> b != start(id) && b != ToggleableState.Indeterminate }.mapValues {
-        it.value ==
-            ToggleableState.On
-    }
+    val changes = boxes.filter { (id, b) -> b != start(id) && b != ToggleableState.Indeterminate }
+        .mapValues { it.value == ToggleableState.On }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
             Text(
-                "Sub-groups for ${peopleLabel(count)}",
+                "Sub-groups for ${peopleCount(count)}",
                 Modifier.padding(bottom = 4.dp),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold

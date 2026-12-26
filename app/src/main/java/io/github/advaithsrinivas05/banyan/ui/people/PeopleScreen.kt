@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,14 +43,12 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -103,6 +98,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -114,7 +110,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.R
-import io.github.advaithsrinivas05.banyan.data.PhotoStore
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Tag
@@ -123,6 +118,7 @@ import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.MatchIndex
+import io.github.advaithsrinivas05.banyan.domain.Matchable
 import io.github.advaithsrinivas05.banyan.domain.upcoming
 import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
@@ -131,21 +127,22 @@ import io.github.advaithsrinivas05.banyan.ui.common.BannerHeight
 import io.github.advaithsrinivas05.banyan.ui.common.BannerOverhang
 import io.github.advaithsrinivas05.banyan.ui.common.BannerSearch
 import io.github.advaithsrinivas05.banyan.ui.common.BarIcon
-import io.github.advaithsrinivas05.banyan.ui.common.ComingLater
+import io.github.advaithsrinivas05.banyan.ui.common.Confirm
 import io.github.advaithsrinivas05.banyan.ui.common.ContactAvatar
 import io.github.advaithsrinivas05.banyan.ui.common.FloatingBar
 import io.github.advaithsrinivas05.banyan.ui.common.LocalBarHidden
 import io.github.advaithsrinivas05.banyan.ui.common.PeopleSearchField
 import io.github.advaithsrinivas05.banyan.ui.common.StarIcon
+import io.github.advaithsrinivas05.banyan.ui.common.StatusBarStrip
 import io.github.advaithsrinivas05.banyan.ui.common.TabBanner
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.lifeSpan
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 import io.github.advaithsrinivas05.banyan.ui.common.yearlyDates
 import io.github.advaithsrinivas05.banyan.ui.groups.AddToGroupSheet
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupFilterSheet
 import io.github.advaithsrinivas05.banyan.ui.groups.groupOrder
-import io.github.advaithsrinivas05.banyan.ui.groups.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.groups.togglePicked
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberContactsWrite
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
@@ -259,12 +256,8 @@ sealed interface PeoplePick {
 @HiltViewModel
 class PeopleViewModel
 @Inject
-constructor(
-    private val people: PersonRepository,
-    private val tagDao: TagDao,
-    private val sync: PhoneSync,
-    private val photos: PhotoStore
-) : ViewModel() {
+constructor(private val people: PersonRepository, private val tagDao: TagDao, private val sync: PhoneSync) :
+    ViewModel() {
     // Picked rows, kept as they were when picked so a filter or search that hides them doesn't drop them. Null outside
     // select mode, which stays on with nobody picked until it's cancelled.
     private val picked = MutableStateFlow<Map<String, Entry>?>(null)
@@ -275,7 +268,7 @@ constructor(
 
     private val phonebook = combine(sync.phoneContacts, sync.contactLinks, people.people()) { contacts, links, all ->
         val linked = links.associate { it.lookupKey to it.personId }
-        val index = MatchIndex(sync.matchables())
+        val index = MatchIndex(all.map { Matchable(it.id, it.firstName, it.lastName, it.nicknames) })
         val byId = all.associateBy { it.id }
         val looks = contacts.filter { it.key !in linked }
             .mapNotNull { c -> index.byName(c.name)?.let(byId::get)?.let { c.key to it } }
@@ -333,13 +326,7 @@ constructor(
                     else -> peopleList(rows, shown, linked, looks, f.searching, phone)
                 }
             }
-            val locked = if (f.group ==
-                null
-            ) {
-                emptySet()
-            } else {
-                rows.filter { r -> r.tags.any { it.id == f.group } }.mapTo(HashSet()) { it.person.id }
-            }
+            val locked = rows.filter { r -> r.tags.any { it.id == f.group } }.mapTo(HashSet()) { it.person.id }
             val all = pickable(list).map { it.key } - locked
             PeopleState(
                 f.query,
@@ -452,11 +439,7 @@ constructor(
         val scope = state.value.scope
         act(onDone) { all ->
             val rows = all.mapNotNull { e ->
-                val id = when (e) {
-                    is Entry.Banyan -> e.row.person.id
-                    is Entry.Phone -> sync.importContact(e.contact.key, null, null)
-                }
-                id?.let { it to (scope?.outside(e) == true) }
+                idOf(e)?.let { it to (scope?.outside(e) == true) }
             }
             groups.forEach { g -> tagDao.addMembers(rows.map { PersonTag(it.first, g) }) }
             scope?.let { s -> tagDao.addMembers(rows.filter { it.second }.map { PersonTag(it.first, s.parent.id) }) }
@@ -466,14 +449,13 @@ constructor(
     /** Leaves select mode and gives [onReady] everyone picked; phone contacts are saved into Banyan first. */
     fun takePicked(onReady: (List<String>) -> Unit) {
         val ids = mutableListOf<String>()
-        act({ if (ids.isNotEmpty()) onReady(ids) }) { all ->
-            all.mapNotNullTo(ids) { e ->
-                when (e) {
-                    is Entry.Banyan -> e.row.person.id
-                    is Entry.Phone -> sync.importContact(e.contact.key, null, null)
-                }
-            }
-        }
+        act({ if (ids.isNotEmpty()) onReady(ids) }) { all -> all.mapNotNullTo(ids) { idOf(it) } }
+    }
+
+    // A phone contact is saved into Banyan first.
+    private suspend fun idOf(e: Entry) = when (e) {
+        is Entry.Banyan -> e.row.person.id
+        is Entry.Phone -> sync.importContact(e.contact.key, null, null)
     }
 
     fun starPicked() = act { all ->
@@ -493,11 +475,7 @@ constructor(
     fun deletePicked() = act { all ->
         all.forEach { e ->
             when (e) {
-                is Entry.Banyan -> {
-                    sync.deleting(e.row.person.id)
-                    people.delete(e.row.person.id)
-                    photos.delete(e.row.person.photoPath)
-                }
+                is Entry.Banyan -> sync.delete(e.row.person)
                 is Entry.Phone -> sync.deleteContact(e.contact.key)
             }
         }
@@ -592,19 +570,12 @@ fun PeopleScreen(
         }
     }
     if (deleting) {
-        val n = state.selected.size
-        AlertDialog(
-            onDismissRequest = { deleting = false },
-            title = { Text(if (n == 1) "Delete 1 person?" else "Delete $n people?") },
-            text = { Text("They'll be deleted from Banyan and from your phone's Contacts. You can't undo it.") },
-            confirmButton = {
-                TextButton({
-                    deleting = false
-                    onPhone(viewModel::deletePicked)
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } }
-        )
+        Confirm(
+            "Delete ${peopleCount(state.selected.size)}?",
+            "They'll be deleted from Banyan and from your phone's Contacts. You can't undo it.",
+            "Delete",
+            { deleting = false }
+        ) { onPhone(viewModel::deletePicked) }
     }
 }
 
@@ -786,17 +757,14 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
                             )
                         }
                         Block.ContactsOff -> ContactsOffRow(actions.onAskContacts)
-                        is Block.Empty -> ComingLater(b.text)
+                        is Block.Empty -> EmptyMessage(b.text)
                     }
                 }
             }
         }
         if (banner && past) {
-            // The same page colour as the list's, so the clock reads over the rows.
-            Box(
-                Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
-                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
-            )
+            // The rows are under the clock now.
+            StatusBarStrip()
         }
         if (!state.searching) {
             val edge = if (banner) Modifier.statusBarsPadding().padding(8.dp) else Modifier.padding(8.dp)
@@ -812,7 +780,7 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
         }
         if (group != null || pick is PeoplePick.Many) {
             val n = state.selected.size
-            val label = (pick as? PeoplePick.Many)?.button?.invoke(n) ?: if (n == 1) "Add 1 person" else "Add $n people"
+            val label = (pick as? PeoplePick.Many)?.button?.invoke(n) ?: "Add ${peopleCount(n)}"
             AddBar(label, n > 0, actions.onGroupPicked, Modifier.align(Alignment.BottomCenter))
         } else if (selecting) {
             PickedBar(actions, state.selected.isNotEmpty(), Modifier.align(Alignment.BottomCenter))
@@ -829,7 +797,17 @@ fun PeopleContent(state: PeopleState, actions: PeopleActions, pick: PeoplePick? 
     }
 }
 
-/** The People tab's banner, at the top of the list. While picking people its words make way for the old select header. */
+@Composable
+private fun EmptyMessage(text: String) = Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center
+    )
+}
+
+/** The People tab's banner, at the top of the list. While picking people its words make way for the select header. */
 @Composable
 private fun PeopleBanner(state: PeopleState, actions: PeopleActions) {
     val people = if (state.count == 0) "" else peopleCount(state.count)
@@ -867,7 +845,6 @@ private fun PeopleBanner(state: PeopleState, actions: PeopleActions) {
 }
 
 /** The groups the list is showing, each with a cross to drop it. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PickedGroups(state: PeopleState, actions: PeopleActions) {
     FlowRow(
@@ -906,11 +883,12 @@ private fun FloatingPill(content: @Composable () -> Unit) = Surface(
 
 /** The filter icon, with how many [filters] are on. */
 @Composable
-internal fun FilterButton(filters: Int, onClick: () -> Unit) = IconButton(onClick) {
-    BadgedBox({ if (filters > 0) Badge { Text("$filters") } }) {
-        Icon(FilterIcon, if (filters > 0) "Filter, $filters on" else "Filter")
+internal fun FilterButton(filters: Int, onClick: () -> Unit, label: String = if (filters > 0) "Filter, $filters on" else "Filter") =
+    IconButton(onClick) {
+        BadgedBox({ if (filters > 0) Badge { Text("$filters") } }) {
+            Icon(FilterIcon, label)
+        }
     }
-}
 
 /** A picking page's header: back, [title], then [icons]. */
 @Composable
@@ -979,7 +957,6 @@ private fun SelectIcons(filters: Int, actions: PeopleActions) {
 }
 
 /** Select mode's header on a page with a top bar: an "All" circle, [title], Cancel. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SelectTopBar(all: Boolean, title: String, onAll: () -> Unit, onCancel: () -> Unit) {
     TopAppBar(
@@ -1267,7 +1244,6 @@ internal fun FilterSheet(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Modifier.pickRow(selected: Boolean, onLongClick: (() -> Unit)?, onClick: () -> Unit, enabled: Boolean = true) = fillMaxWidth()
     .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)

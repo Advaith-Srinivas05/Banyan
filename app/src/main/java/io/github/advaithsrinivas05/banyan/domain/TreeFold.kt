@@ -9,7 +9,7 @@ import io.github.advaithsrinivas05.banyan.domain.RelationType.STEP_PARENT
 /** Which side of a person is folded away in the tree. */
 enum class Fold { UP, DOWN }
 
-private val parentTypes = setOf(PARENT, ADOPTIVE_PARENT, STEP_PARENT)
+internal val parentTypes = setOf(PARENT, ADOPTIVE_PARENT, STEP_PARENT)
 
 private class Kin(links: List<FamilyLink>) {
     val parents = HashMap<String, MutableSet<String>>()

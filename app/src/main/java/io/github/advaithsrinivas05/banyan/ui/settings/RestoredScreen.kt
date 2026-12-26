@@ -20,7 +20,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import io.github.advaithsrinivas05.banyan.data.backup.WasOn
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.nav.AddDatesRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.RestoredRoute
@@ -52,7 +52,6 @@ import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
 import kotlinx.coroutines.launch
 
 /** What a restore brought back, and switches for what was on in the backup but needs this phone's permission. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RestoredScreen(
     route: RestoredRoute,
@@ -93,7 +92,7 @@ fun RestoredScreen(
                     contentAlignment = Alignment.Center
                 ) { Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
                 Text(
-                    "${people(route.people)}, ${count(route.groups, "group")} and ${count(route.photos, "photo")} are back.",
+                    "${peopleCount(route.people)}, ${count(route.groups, "group")} and ${count(route.photos, "photo")} are back.",
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
@@ -147,20 +146,18 @@ private fun WereOn(
             phone.setReading(calls = false, on = it) { r -> message(readMessage(r)) }
         }
     }
-    if (WasOn.CALENDARS in on) {
-        val names by phone.calendarNames.collectAsStateWithLifecycle()
+    if (WasOn.CALENDARS in on || WasOn.ADD_DATES in on) {
         LifecycleResumeEffect(Unit) {
             phone.refresh()
             onPauseOrDispose {}
         }
+    }
+    if (WasOn.CALENDARS in on) {
+        val names by phone.calendarNames.collectAsStateWithLifecycle()
         ClickRow("Read dates from calendars", names ?: "Pick your calendars again", CalendarIcon) { onOpen(CalendarsRoute) }
     }
     if (WasOn.ADD_DATES in on) {
         val addsTo by phone.addsTo.collectAsStateWithLifecycle()
-        LifecycleResumeEffect(Unit) {
-            phone.refresh()
-            onPauseOrDispose {}
-        }
         ClickRow("Add dates to a calendar", addsTo ?: "Pick your calendar again", AddToCalendarIcon) { onOpen(AddDatesRoute) }
     }
     if (WasOn.APP_LOCK in on) AppLockRow(settings, message)

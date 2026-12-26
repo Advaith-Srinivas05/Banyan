@@ -73,10 +73,10 @@ class PhoneMatchTest {
     }
 
     private val people = listOf(
-        Matchable("asha", "Asha", "Rao", null, listOf("+91 98450 12345")),
-        Matchable("ravi", "Ravi", "Kumar", "Appa", emptyList()),
-        Matchable("meena", "Meena", null, null, emptyList()),
-        Matchable("asha2", "Asha", "Iyer", null, emptyList())
+        Matchable("asha", "Asha", "Rao", null),
+        Matchable("ravi", "Ravi", "Kumar", "Appa"),
+        Matchable("meena", "Meena", null, null),
+        Matchable("asha2", "Asha", "Iyer", null)
     )
 
     @Test

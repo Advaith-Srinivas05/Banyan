@@ -92,7 +92,6 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
-    implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.core)
     implementation(libs.navigation3.runtime)
@@ -107,7 +106,6 @@ dependencies {
     implementation(libs.sqlcipher)
     implementation(libs.kotlinx.serialization.json)
 
-    debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 
     testImplementation(libs.junit)

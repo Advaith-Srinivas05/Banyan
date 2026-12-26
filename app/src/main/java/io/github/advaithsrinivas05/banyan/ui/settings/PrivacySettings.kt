@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,7 +26,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
@@ -100,12 +98,7 @@ fun grants(logsAvailable: Boolean): List<Grant> = listOfNotNull(
 @Composable
 internal fun PrivacySettings(viewModel: SettingsViewModel, message: (String) -> Unit) {
     val context = LocalContext.current
-    // Bumped on every resume so the rows re-read what Android currently allows.
-    var reads by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) {
-        reads++
-        onPauseOrDispose {}
-    }
+    val allowedNow = rememberOnResume { viewModel.grants.filter { it.allowed(context) } }
     val removing = remember { mutableStateListOf<String>() }
     var confirm by remember { mutableStateOf<Grant?>(null) }
     val lock by viewModel.appLock.collectAsStateWithLifecycle()
@@ -123,7 +116,7 @@ internal fun PrivacySettings(viewModel: SettingsViewModel, message: (String) -> 
     }
     SettingsGroup("What Android lets Banyan use") {
         viewModel.grants.forEach { g ->
-            val allowed = remember(reads) { g.allowed(context) }
+            val allowed = g in allowedNow
             val pending = g.title in removing && allowed
             val status = when {
                 pending -> "Removing"

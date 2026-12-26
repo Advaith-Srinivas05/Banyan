@@ -179,7 +179,7 @@ fun layoutVenn(
         }
         return min(lo, r[a] + r[b] - 2 * CLEAR - 6)
     }
-    fun rimLabel(i: Int, out: Float): Boolean {
+    fun rimLabel(i: Int, out: Float) {
         for (da in RIM_TRIES) {
             val a = out + da
             val qx = hx[i] + cos(a) * (r[i] - 2)
@@ -187,12 +187,11 @@ fun layoutVenn(
             if (tops.all { j -> j == i || hypot(qx - hx[j], qy - hy[j]) > r[j] + 16 }) {
                 lx[i] = qx
                 ly[i] = qy
-                return true
+                return
             }
         }
         lx[i] = hx[i]
         ly[i] = hy[i] - r[i] + 2
-        return false
     }
 
     // Packs [t]'s sub-groups as a small Venn of their own, then centres them on their enclosing circle.

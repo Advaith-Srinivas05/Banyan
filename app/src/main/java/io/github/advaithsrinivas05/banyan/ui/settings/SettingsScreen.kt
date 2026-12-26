@@ -28,7 +28,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -54,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -81,6 +79,7 @@ import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.repo.ReadResult
 import io.github.advaithsrinivas05.banyan.data.system.PhoneLogReader
+import io.github.advaithsrinivas05.banyan.domain.listed
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.common.BellOffIcon
@@ -248,13 +247,8 @@ internal fun PhoneStatus.line(blocked: List<String>, addsTo: String?) = when {
 }
 
 /** "Contacts, calls and 2 calendars". */
-internal fun sentence(parts: List<String>) = when (parts.size) {
-    0 -> ""
-    1 -> parts[0]
-    else -> parts.dropLast(1).joinToString(", ") + " and " + parts.last()
-}.replaceFirstChar { it.uppercase() }
+internal fun sentence(parts: List<String>) = listed(parts).replaceFirstChar { it.uppercase() }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onOpenPerson: (String) -> Unit, onOpen: (NavKey) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val me by viewModel.me.collectAsStateWithLifecycle()
@@ -423,19 +417,8 @@ internal fun <T> rememberOnResume(key: Any? = Unit, read: () -> T): T {
 }
 
 @Composable
-private fun PageRow(page: SettingsPage, detail: String, onOpen: (SettingsPage) -> Unit, warn: Boolean = false, count: Int = 0) =
-    IconRow(page.icon, page.title, detail, Modifier.clickable { onOpen(page) }, warn) { if (count > 0) CountBadge(count) else Chevron() }
-
-@Composable
-private fun IconRow(
-    icon: ImageVector,
-    title: String,
-    detail: String,
-    modifier: Modifier = Modifier,
-    warn: Boolean = false,
-    trailing: (@Composable () -> Unit)? = null
-) = ListItem(
-    headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
+private fun PageRow(page: SettingsPage, detail: String, onOpen: (SettingsPage) -> Unit, warn: Boolean = false, count: Int = 0) = ListItem(
+    headlineContent = { Text(page.title, fontWeight = FontWeight.Medium) },
     supportingContent = {
         Text(
             detail,
@@ -448,11 +431,11 @@ private fun IconRow(
         Box(
             Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center
-        ) { Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+        ) { Icon(page.icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer) }
     },
-    trailingContent = trailing,
+    trailingContent = { if (count > 0) CountBadge(count) else Chevron() },
     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    modifier = modifier
+    modifier = Modifier.clickable { onOpen(page) }
 )
 
 @Composable
@@ -490,7 +473,6 @@ internal fun SearchResults(query: String, logs: Boolean, onOpen: (SettingsPage) 
 }
 
 /** One page of settings, opened from the main list or a search result. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     if (page == SettingsPage.LOOK) return ThemeScreen(onBack, inSettings = true)
@@ -517,36 +499,39 @@ fun SettingsPageScreen(page: SettingsPage, onBack: () -> Unit, onOpen: (NavKey) 
             SettingsPage.BACKUP -> BackupPage(snackbar, onOpen)
             SettingsPage.PRIVACY -> PrivacySettings(viewModel, message)
             SettingsPage.ABOUT -> AboutPage { onOpen(LicenceRoute(it)) }
-            SettingsPage.DEBUG -> DebugSettings(viewModel, message)
+            SettingsPage.DEBUG -> if (BuildConfig.DEBUG) DebugSettings(viewModel, message)
         }
     }
 }
 
 /** A settings page's bar and scrolling column, with [snackbar] for its messages. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsFrame(title: String, onBack: () -> Unit, snackbar: SnackbarHostState, content: @Composable ColumnScope.() -> Unit) =
-    Scaffold(
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text(title) },
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                    colors = pageTopAppBarColors()
-                )
-                BarEdge()
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) }
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            content = content
-        )
-    }
+internal fun SettingsFrame(
+    title: String,
+    onBack: () -> Unit,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    content: @Composable ColumnScope.() -> Unit
+) = Scaffold(
+    topBar = {
+        Column {
+            TopAppBar(
+                title = { Text(title) },
+                navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                colors = pageTopAppBarColors()
+            )
+            BarEdge()
+        }
+    },
+    snackbarHost = { SnackbarHost(snackbar) }
+) { padding ->
+    Column(
+        Modifier.fillMaxSize()
+            .padding(padding)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        content = content
+    )
+}
 
 private val BugIcon = strokeIcon(
     "Debug",

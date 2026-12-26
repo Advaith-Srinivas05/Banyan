@@ -16,7 +16,6 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,21 +25,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -113,16 +107,20 @@ import io.github.advaithsrinivas05.banyan.domain.VennLayout
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.Camera
 import io.github.advaithsrinivas05.banyan.ui.common.CanvasPeople
+import io.github.advaithsrinivas05.banyan.ui.common.StatusBarStrip
 import io.github.advaithsrinivas05.banyan.ui.common.Tile
 import io.github.advaithsrinivas05.banyan.ui.common.TileButton
 import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
 import io.github.advaithsrinivas05.banyan.ui.common.centred
 import io.github.advaithsrinivas05.banyan.ui.common.displayName
 import io.github.advaithsrinivas05.banyan.ui.common.initials
+import io.github.advaithsrinivas05.banyan.ui.common.peopleCount
 import io.github.advaithsrinivas05.banyan.ui.common.pill
 import io.github.advaithsrinivas05.banyan.ui.common.rememberCirclePhotos
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.common.union
 import io.github.advaithsrinivas05.banyan.ui.edit.NewTagDialog
+import io.github.advaithsrinivas05.banyan.ui.people.FilterButton
 import io.github.advaithsrinivas05.banyan.ui.person.PeekAction
 import io.github.advaithsrinivas05.banyan.ui.person.PersonPeek
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
@@ -130,7 +128,6 @@ import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import io.github.advaithsrinivas05.banyan.ui.theme.readableOn
 import io.github.advaithsrinivas05.banyan.ui.tree.FitIcon
 import io.github.advaithsrinivas05.banyan.ui.tree.treeLabel
-import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.launch
 
@@ -205,10 +202,7 @@ fun GroupsScreen(
                         val top = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this) + 64.dp.roundToPx() }
                         GroupsMapView(viewModel, camera, top, jumpTo, { jumpTo = null }, onOpenPerson, onOpenActivity) { fit = it }
                         // The map runs under the status bar; keep the clock readable over it.
-                        Box(
-                            Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
-                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
-                        )
+                        StatusBarStrip()
                     }
                 }
                 if (cards != null && (!showMap || cardsVisible)) {
@@ -239,11 +233,7 @@ fun GroupsScreen(
                         if (showMap) {
                             VerticalDivider(Modifier.height(28.dp).padding(horizontal = 4.dp))
                             val hidden = map?.hidden.orEmpty().size
-                            IconButton({ filtering = true }) {
-                                BadgedBox({ if (hidden > 0) Badge { Text("$hidden") } }) {
-                                    Icon(FilterIcon, if (hidden > 0) "Filter groups, $hidden hidden" else "Filter groups")
-                                }
-                            }
+                            FilterButton(hidden, { filtering = true }, if (hidden > 0) "Filter groups, $hidden hidden" else "Filter groups")
                             IconButton({ scope.launch { fit?.invoke() } }) { Icon(FitIcon, "Fit all") }
                         }
                     }
@@ -274,7 +264,6 @@ private fun GroupCards(cards: List<GroupCard>, state: LazyGridState, top: Dp, on
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GroupCardView(card: GroupCard, onClick: () -> Unit) {
     val color = Color(card.tag.color)
@@ -339,8 +328,6 @@ private fun AvatarStack(people: List<Person>, color: Color) {
         }
     }
 }
-
-private val FilterIcon = strokeIcon("Filter groups", "M4 6h16M7 12h10M10 18h4")
 
 /** Shows or hides top-level groups (and everyone only in them) on the map. */
 @Composable
@@ -642,8 +629,6 @@ private fun bounds(l: VennLayout, unit: Float): Rect? {
     return Rect(r.left * unit, r.top * unit, r.right * unit, r.bottom * unit).inflate(12 * unit)
 }
 
-private fun Rect.union(o: Rect) = Rect(min(left, o.left), min(top, o.top), max(right, o.right), max(bottom, o.bottom))
-
 private val House = Path().apply {
     moveTo(-0.6f, 0.05f)
     lineTo(0f, -0.55f)
@@ -720,7 +705,7 @@ private fun MapCanvas(
     val page = MaterialTheme.colorScheme.background
     val bubbleDefault = MaterialTheme.colorScheme.secondary
     val accent = LocalContrast.current.accentFill
-    val familyColor = state.groups.firstOrNull { it.isSystem }?.let { Color(it.color) } ?: accent
+    val familyColor = state.family?.let { Color(it.color) } ?: accent
     val grey = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
     val pillPad = with(density) { 4.dp.toPx() }
     val pillGap = 2 * unit
@@ -872,9 +857,7 @@ private fun MapCanvas(
                     )
                 } else {
                     drawCircle(state.colors[id]?.let { Color(it) } ?: bubbleDefault, r, c, alpha = alpha)
-                    if (s >=
-                        INITIALS_MIN_SCALE
-                    ) {
+                    if (s >= INITIALS_MIN_SCALE) {
                         centred(initials.getOrPut(p.initials) { measurer.measure(p.initials, initialsStyle) }, c, alpha)
                     }
                 }

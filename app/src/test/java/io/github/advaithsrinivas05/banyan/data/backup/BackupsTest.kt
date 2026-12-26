@@ -2,7 +2,6 @@ package io.github.advaithsrinivas05.banyan.data.backup
 
 import android.content.Context
 import android.net.Uri
-import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.KindSettings
@@ -29,7 +28,6 @@ import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Phone
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
-import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.db.SeenEventRow
 import io.github.advaithsrinivas05.banyan.data.db.SocialHandle
 import io.github.advaithsrinivas05.banyan.data.db.Tables
@@ -41,6 +39,7 @@ import io.github.advaithsrinivas05.banyan.domain.RelationType
 import io.github.advaithsrinivas05.banyan.domain.Sex
 import io.github.advaithsrinivas05.banyan.domain.SyncWay
 import io.github.advaithsrinivas05.banyan.domain.syncWay
+import io.github.advaithsrinivas05.banyan.testDb
 import io.github.advaithsrinivas05.banyan.testSync
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -72,7 +71,7 @@ internal class PlainKeyFiles : KeyFiles() {
 @RunWith(RobolectricTestRunner::class)
 class BackupsTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val db = Room.inMemoryDatabaseBuilder(context, BanyanDatabase::class.java).addCallback(SeedFamilyTag).build()
+    private val db = testDb()
     private val settings = AppSettings(context)
     private val photoDir = File(context.filesDir, "photos").apply { mkdirs() }
     private val password = BackupPassword(context, PlainKeyFiles())
@@ -115,8 +114,8 @@ class BackupsTest {
         seenEvents = listOf(SeenEventRow("ev", "cal:1", "T", "f", "da", "dx"))
     )
 
-    private fun write(key: BackupKey? = null, undo: Boolean = false) =
-        ByteArrayOutputStream().also { runBlocking { backups.write(it, key, undo) } }.toByteArray()
+    private fun write(key: BackupKey? = null) =
+        ByteArrayOutputStream().also { runBlocking { backups.write(it, key, undo = false) } }.toByteArray()
 
     private fun restore(t: Tables) = runBlocking { backups.restore(OpenedBackup(Backup(tables = t), emptyMap())) }
 

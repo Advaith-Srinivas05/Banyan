@@ -167,7 +167,7 @@ fun AppShell(
                     ThemeScreen(onLeave = { themed = true })
                 } else {
                     BackHandler { themed = false }
-                    PermissionsScreen(onDone = {})
+                    PermissionsScreen()
                 }
             }
     }
@@ -284,7 +284,7 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                         onOpenActivity = { open(PersonRoute(it, activity = true)) },
                         onFind = {
                             findIn = it
-                            open(SearchRoute(pick = true))
+                            open(SearchRoute)
                         },
                         jumpTo = jump,
                         onJumpHandled = { jump = null },
@@ -324,15 +324,11 @@ private fun Tabs(openRoute: NavKey?, onRouteOpened: () -> Unit) {
                     )
                 }
             }
-            entry<SearchRoute> { key ->
+            entry<SearchRoute> {
                 PeopleScreen(
                     onOpen = { id ->
-                        if (key.pick) {
-                            jump = id
-                            back()
-                        } else {
-                            open(PersonRoute(id))
-                        }
+                        jump = id
+                        back()
                     },
                     onAdd = {},
                     onBack = back,

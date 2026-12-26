@@ -37,7 +37,7 @@ constructor(private val relationships: RelationshipRepository, private val peopl
         return message(problem)
     }
 
-    /** Links [newId], a person just made from a phone contact, as [choice] of [to]; [NEW_PERSON] in [also] is them. */
+    /** Links [newId], a person just made, as [choice] of [to]; [NEW_PERSON] in [also] is them. */
     suspend fun linkNew(newId: String, to: String, choice: RelationChoice, also: List<Link>) {
         fun String.orNew() = if (this == NEW_PERSON) newId else this
         // A brand-new person has no other links, so these can't clash.

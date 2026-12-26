@@ -63,6 +63,7 @@ import io.github.advaithsrinivas05.banyan.domain.Direction
 import io.github.advaithsrinivas05.banyan.domain.SNOOZE_FOREVER
 import io.github.advaithsrinivas05.banyan.domain.contactStats
 import io.github.advaithsrinivas05.banyan.domain.everyLabel
+import io.github.advaithsrinivas05.banyan.domain.listed
 import io.github.advaithsrinivas05.banyan.domain.since
 import io.github.advaithsrinivas05.banyan.ui.common.clockTime
 import io.github.advaithsrinivas05.banyan.ui.common.shortName
@@ -85,6 +86,15 @@ sealed interface Often {
     data object Off : Often
 
     data class Every(val days: Int) : Often
+}
+
+/** Saves how often to keep in touch with someone. */
+suspend fun KeepInTouchRepository.set(personId: String, often: Often) {
+    when (often) {
+        Often.Follow -> setPerson(personId, null)
+        Often.Off -> turnOff(personId)
+        is Often.Every -> setPerson(personId, often.days)
+    }
 }
 
 private val PRESETS = listOf(7, 14, 30, 90, 180, 365)
@@ -112,13 +122,7 @@ constructor(@Assisted private val personId: String, private val repo: KeepInTouc
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun set(often: Often) {
-        viewModelScope.launch {
-            when (often) {
-                Often.Follow -> repo.setPerson(personId, null)
-                Often.Off -> repo.turnOff(personId)
-                is Often.Every -> repo.setPerson(personId, often.days)
-            }
-        }
+        viewModelScope.launch { repo.set(personId, often) }
     }
 
     fun snooze(until: Long?) {
@@ -155,9 +159,6 @@ private fun Interaction.icon() = when {
 }
 
 /** "Arjun, Meera and Priya". */
-private fun listed(names: List<String>) =
-    if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
-
 /** "Fri 4 Dec, 18:30" or "6:30 PM", or just the day when no time was logged. */
 @Composable
 fun whenLabel(i: Interaction, zone: ZoneId = ZoneId.systemDefault()): String {

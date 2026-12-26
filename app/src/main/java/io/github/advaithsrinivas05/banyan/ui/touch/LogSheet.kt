@@ -101,7 +101,7 @@ import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
-import io.github.advaithsrinivas05.banyan.domain.since
+import io.github.advaithsrinivas05.banyan.domain.ago
 import io.github.advaithsrinivas05.banyan.ui.common.clockTime
 import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
@@ -154,11 +154,7 @@ fun InteractionType.icon() = when (this) {
 }
 
 /** "Talked today", "Talked 3 days ago", or "Nothing logged yet". */
-fun talkedLabel(last: Long?, now: Long = System.currentTimeMillis()) = when (val s = last?.let { since(it, now) }) {
-    null -> "Nothing logged yet"
-    "today", "yesterday" -> "Talked $s"
-    else -> "Talked $s ago"
-}
+fun talkedLabel(last: Long?, now: Long = System.currentTimeMillis()) = last?.let { "Talked ${ago(it, now)}" } ?: "Nothing logged yet"
 
 @HiltViewModel
 class LogViewModel
@@ -636,7 +632,6 @@ private fun TypedField(value: String, onChange: (String) -> Unit, hint: String, 
 }
 
 /** Picks a day up to today. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PastDateDialog(date: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
     val state = rememberDatePickerState(
@@ -659,7 +654,6 @@ private fun PastDateDialog(date: LocalDate, onDismiss: () -> Unit, onPick: (Loca
     ) { DatePicker(state) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeDialog(time: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
     val state = rememberTimePickerState(time.hour, time.minute)

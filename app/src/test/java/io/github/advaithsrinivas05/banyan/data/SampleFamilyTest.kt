@@ -1,18 +1,16 @@
 package io.github.advaithsrinivas05.banyan.data
 
-import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
-import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
-import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.db.asFamilyLink
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SIBLING
 import io.github.advaithsrinivas05.banyan.domain.familyMembers
+import io.github.advaithsrinivas05.banyan.testDb
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -23,11 +21,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class SampleFamilyTest {
-    private val db =
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), BanyanDatabase::class.java)
-            .addCallback(SeedFamilyTag)
-            .build()
+    private val db = testDb()
 
     @After fun close() = db.close()
 

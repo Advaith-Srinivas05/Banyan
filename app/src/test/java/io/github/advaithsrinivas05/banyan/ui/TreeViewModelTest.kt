@@ -1,17 +1,14 @@
 package io.github.advaithsrinivas05.banyan.ui
 
 import androidx.lifecycle.viewModelScope
-import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.AppSettings
-import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.ImportantDate
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
-import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.repo.ConnectionSaver
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
@@ -22,6 +19,7 @@ import io.github.advaithsrinivas05.banyan.domain.RelationType.KNOWS
 import io.github.advaithsrinivas05.banyan.domain.RelationType.PARENT
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SIBLING
 import io.github.advaithsrinivas05.banyan.domain.RelationType.SPOUSE
+import io.github.advaithsrinivas05.banyan.testDb
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeMode
 import io.github.advaithsrinivas05.banyan.ui.tree.TreeViewModel
 import io.github.advaithsrinivas05.banyan.ui.tree.treeLabel
@@ -48,11 +46,7 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class TreeViewModelTest {
-    private val db =
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), BanyanDatabase::class.java)
-            .addCallback(SeedFamilyTag)
-            .build()
+    private val db = testDb()
     private val people = PersonRepository(db.personDao())
     private val links = RelationshipRepository(db)
 
@@ -180,22 +174,6 @@ class TreeViewModelTest {
             assertEquals(mine.second, py)
             assertTrue("$id lands on me at $px", kotlin.math.abs(px - mine.first) >= 1.5f)
         }
-    }
-
-    @Test
-    fun placingShowsAtOnceWhereItSaysAndTheLastMoveWins() = runBlocking {
-        add(Person(firstName = "Arjun", isMe = true))
-        val x = add(Person(firstName = "Xavier"), family = true)
-        val vm = treeViewModel()
-        withTimeout(5_000) { vm.state.filterNotNull().first() }
-
-        val first = vm.place(x.id, 5f, 2f)
-        val second = vm.place(x.id, 9f, 3f)
-        assertEquals(9f to 3f, second)
-        val placed = withTimeout(5_000) { vm.state.filterNotNull().first { it.positions[x.id] == second } }
-        assertTrue(first != second)
-        assertEquals(setOf(x.id), placed.positions.keys)
-        assertTrue(placed.drawer.isEmpty())
     }
 
     @Test

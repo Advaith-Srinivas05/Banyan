@@ -15,8 +15,8 @@ class KeepInTouchTest {
         val groups = mapOf("family" to Nudge(14, since = 1), "friends" to Nudge(30, since = 2))
         assertEquals(Interval(14, 1, "family"), intervalFor(null, groups))
         assertEquals(Interval(60, 5, null), intervalFor(Nudge(60, since = 5), groups))
-        // Following groups, but with a snooze kept on the person.
-        assertEquals(Interval(14, 1, "family"), intervalFor(Nudge(null, snoozedUntil = 9), groups))
+        // A person's own setting that follows their groups.
+        assertEquals(Interval(14, 1, "family"), intervalFor(Nudge(null), groups))
         assertNull(intervalFor(Nudge(7, on = false), groups))
         assertNull(intervalFor(null, emptyMap()))
     }

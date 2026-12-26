@@ -67,7 +67,6 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
-import kotlin.math.max
 
 /** A widget's colours: [soft] is for quiet buttons and icon circles, [panel] for a list set into the card. */
 class WidgetColors(
@@ -235,22 +234,16 @@ internal fun Line(
 
 /** An icon on a circle. */
 @Composable
-internal fun IconCircle(
-    @DrawableRes icon: Int,
-    size: Dp,
-    fill: Shade,
-    tint: Shade,
-    iconSize: Dp = size / 2,
-    modifier: GlanceModifier = GlanceModifier
-) = Box(modifier.size(size).fill(fill, Corners.PILL), Alignment.Center) { Icon(icon, null, iconSize, tint) }
+internal fun IconCircle(@DrawableRes icon: Int, size: Dp, fill: Shade, tint: Shade, iconSize: Dp = size / 2) =
+    Box(GlanceModifier.size(size).fill(fill, Corners.PILL), Alignment.Center) { Icon(icon, null, iconSize, tint) }
 
 @Composable
-internal fun Icon(@DrawableRes icon: Int, label: String?, size: Dp, tint: Shade, modifier: GlanceModifier = GlanceModifier) =
-    Image(ImageProvider(icon), label, modifier.size(size), colorFilter = ColorFilter.tint(tint.provider))
+internal fun Icon(@DrawableRes icon: Int, label: String?, size: Dp, tint: Shade) =
+    Image(ImageProvider(icon), label, GlanceModifier.size(size), colorFilter = ColorFilter.tint(tint.provider))
 
 /** A round button saying [label] to screen readers. */
 @Composable
-internal fun RoundButton(@DrawableRes icon: Int, label: String, modifier: GlanceModifier, fill: Shade, tint: Shade, size: Dp = 44.dp) =
+internal fun RoundButton(@DrawableRes icon: Int, label: String, modifier: GlanceModifier, fill: Shade, tint: Shade, size: Dp) =
     Box(modifier.size(size).fill(fill, Corners.PILL), Alignment.Center) { Icon(icon, label, 20.dp, tint) }
 
 /** Opens the dialer with [name]'s [number] in it. */
@@ -268,7 +261,7 @@ internal fun CallButton(name: String, number: String, fill: Shade, tint: Shade, 
 @Composable
 internal fun FaceImage(face: Face?, size: Dp) = FacesImage(listOfNotNull(face), size)
 
-/** Up to two overlapping faces, or a plain figure when there are none to show. A ring of [behind], or a gap without it, sets them apart. */
+/** Up to [most] overlapping faces, or a plain figure when there are none to show. A ring of [behind], or a gap without it, sets them apart. */
 @Composable
 internal fun FacesImage(faces: List<Face>, size: Dp, behind: Shade? = null, most: Int = 2) {
     val c = LocalColors.current
@@ -311,7 +304,7 @@ private fun Canvas.drawFace(face: Face, left: Float, top: Float, px: Float, c: W
     val r = px / 2
     if (face.photo != null) {
         paint.shader = BitmapShader(face.photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-            val scale = px / max(1, face.photo.width)
+            val scale = px / face.photo.width
             setLocalMatrix(
                 Matrix().apply {
                     setScale(scale, scale)

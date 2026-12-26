@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose {}
             }
-            BanyanTheme(darkTheme = dark, colors = colors, pureBlack = mode == ThemeMode.BLACK) {
+            BanyanTheme(mode, colors) {
                 // The window colour shows before the first frame and comes from the phone's dark mode; match the theme.
                 val page = MaterialTheme.colorScheme.background
                 LaunchedEffect(page) { window.setBackgroundDrawable(ColorDrawable(page.toArgb())) }

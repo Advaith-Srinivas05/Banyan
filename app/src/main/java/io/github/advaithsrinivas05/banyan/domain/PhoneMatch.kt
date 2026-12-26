@@ -22,8 +22,8 @@ private fun namesOf(first: String?, last: String?, nicknames: String?, firstAlon
     nicknames.orEmpty().split(',').map(::norm).filter { it.isNotEmpty() }.forEach(::add)
 }
 
-/** Just enough of a person to match a name or number against. */
-data class Matchable(val id: String, val first: String?, val last: String?, val nicknames: String?, val numbers: List<String>)
+/** Just enough of a person to match a name against. */
+data class Matchable(val id: String, val first: String?, val last: String?, val nicknames: String?)
 
 /** Matches phone contacts to people by full name or nickname. A first name alone is too loose. */
 class MatchIndex(people: List<Matchable>) {

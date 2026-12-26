@@ -32,11 +32,11 @@ import io.github.advaithsrinivas05.banyan.data.db.InteractionType
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouch
 import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.domain.Due
+import io.github.advaithsrinivas05.banyan.domain.ago
 import io.github.advaithsrinivas05.banyan.domain.cellsTall
 import io.github.advaithsrinivas05.banyan.domain.cellsWide
 import io.github.advaithsrinivas05.banyan.domain.rowHeight
 import io.github.advaithsrinivas05.banyan.domain.rowsIn
-import io.github.advaithsrinivas05.banyan.domain.since
 import io.github.advaithsrinivas05.banyan.ui.home.dueAndNext
 import io.github.advaithsrinivas05.banyan.ui.home.whenLabel
 import io.github.advaithsrinivas05.banyan.work.Reminders
@@ -238,7 +238,7 @@ private fun Longest(d: WidgetData) {
         FacesImage(d.waiting.due.take(3).mapNotNull { d.people[it.personId] }, 44.dp, most = 3)
         Spacer(GlanceModifier.defaultWeight())
         Line("${d.waiting.count} due a call", 18.0, c.ink, bold = true)
-        if (first != null) Line(d.people[first.personId]?.name + ", " + ago(first, d.waiting.now).lowercase(), 13.5, c.muted)
+        if (first != null) Line(d.people[first.personId]?.name + ", " + lastTalked(first, d.waiting.now).lowercase(), 13.5, c.muted)
     }
 }
 
@@ -301,7 +301,7 @@ private fun RowScope.PersonRow(d: WidgetData, waiter: Waiter, index: Int, wide: 
             FaceImage(d.people[waiter.personId], face)
             Spacer(GlanceModifier.width(10.dp))
         }
-        val ago = ago(waiter.due, d.waiting.now)
+        val ago = lastTalked(waiter.due, d.waiting.now)
         TwoLines(name, if (wide == 4 && "ago" in ago) ago.replace("ago", "since you talked") else ago)
     }
     if (wide < 3) return
@@ -315,8 +315,4 @@ private fun RowScope.PersonRow(d: WidgetData, waiter: Waiter, index: Int, wide: 
 }
 
 /** "6 weeks ago", "Yesterday", or "Never logged". */
-private fun ago(due: Due, now: Long) = when (val s = due.last?.let { since(it, now) }) {
-    null -> "Never logged"
-    "today", "yesterday" -> s.replaceFirstChar { it.uppercase() }
-    else -> "$s ago"
-}
+private fun lastTalked(due: Due, now: Long) = due.last?.let { t -> ago(t, now).replaceFirstChar { it.uppercase() } } ?: "Never logged"

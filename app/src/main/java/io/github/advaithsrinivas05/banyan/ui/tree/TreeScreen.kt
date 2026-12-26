@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,10 +22,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -68,7 +65,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +100,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.Camera
 import io.github.advaithsrinivas05.banyan.ui.common.CanvasPeople
 import io.github.advaithsrinivas05.banyan.ui.common.PeopleSearchField
+import io.github.advaithsrinivas05.banyan.ui.common.StatusBarStrip
 import io.github.advaithsrinivas05.banyan.ui.common.Tile
 import io.github.advaithsrinivas05.banyan.ui.common.TileButton
 import io.github.advaithsrinivas05.banyan.ui.common.ToolItem
@@ -119,7 +116,6 @@ import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
 import kotlin.math.min
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 private const val MIN_SCALE = 0.08f
@@ -371,15 +367,6 @@ fun TreeScreen(
         }
     }
 
-    // TalkBack's stand-ins follow the camera once it stops, rather than being laid out again on every frame of a pan.
-    val settled = remember { Camera() }
-    LaunchedEffect(camera) {
-        snapshotFlow { Triple(camera.scale, camera.ox, camera.oy) }.collectLatest { (s, x, y) ->
-            if (!settled.ox.isNaN()) delay(200)
-            settled.set(s, x, y)
-        }
-    }
-
     Box(
         Modifier
             .fillMaxSize()
@@ -433,7 +420,7 @@ fun TreeScreen(
             )
         )
         CanvasPeople(
-            settled,
+            camera,
             metrics.radius,
             remember(scene) {
                 state.nodes.mapValues { (id, n) ->
@@ -472,10 +459,7 @@ fun TreeScreen(
             )
         }
         // The canvas runs under the status bar; keep the clock readable over it.
-        Box(
-            Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
-                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.9f))
-        )
+        StatusBarStrip()
         FindPill({ onFind(state.nodes.keys) }, Modifier.align(Alignment.TopStart).statusBarsPadding().padding(12.dp))
         val puttingBack = session?.let { s -> !s.fromDrawer && state.smallTrees[s.id]?.at != null } == true
         if (state.drawer.isNotEmpty() || puttingBack) {
@@ -562,9 +546,7 @@ fun TreeScreen(
                 pin = { morph.pin = node.person.id },
                 onToggleLine = {
                     val id = node.person.id
-                    if (state.view.mode == TreeMode.DESCENDANTS &&
-                        state.root == id
-                    ) {
+                    if (state.view.mode == TreeMode.DESCENDANTS && state.root == id) {
                         showKeeping(id, TreeMode.ME)
                     } else {
                         showKeeping(id, TreeMode.DESCENDANTS, id)
@@ -623,7 +605,6 @@ private fun Toolbar(
 }
 
 /** The toolbar's menu: as wide as the toolbar and just above it. Picking lines keeps it open, so both can be tried. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TreeMenu(
     open: Boolean,
@@ -720,7 +701,6 @@ private fun PeekSheet(
  * panel is under way ([dragging]) the panel turns invisible but stays composed, so the gesture carries on. While the
  * keyboard is up the panel sits above it and grows to the status bar, so search results stay in view.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Drawer(
     people: List<TreeNode>,

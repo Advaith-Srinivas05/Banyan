@@ -108,7 +108,7 @@ constructor(private val db: BanyanDatabase, private val photos: PhotoStore) {
                 check(links.save(Relationship(personA = a, personB = b, type = type)) == null) { "Bad sample link $a $type $b" }
             }
         }
-        photos.deleteAll()
+        photos.keepOnly(emptySet())
     }
 
     /**
@@ -176,14 +176,10 @@ constructor(private val db: BanyanDatabase, private val photos: PhotoStore) {
             val partner = partnerOf(me.id) ?: add("Priya", Sex.FEMALE, 1995).also { link(me.id, it, SPOUSE) }
             val sibling = linked(PARENT, from = mum).map { it.personB }.firstOrNull { it != me.id }
                 ?: linked(SIBLING).firstNotNullOfOrNull {
-                    if (it.personA ==
-                        me.id
-                    ) {
-                        it.personB
-                    } else if (it.personB == me.id) {
-                        it.personA
-                    } else {
-                        null
+                    when (me.id) {
+                        it.personA -> it.personB
+                        it.personB -> it.personA
+                        else -> null
                     }
                 }
 

@@ -16,7 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,7 +53,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -112,7 +110,7 @@ import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.ui.common.AccentSwitch
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.SexPicker
-import io.github.advaithsrinivas05.banyan.ui.common.displayName
+import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.person.open
 import io.github.advaithsrinivas05.banyan.ui.phone.AddToCalendarIcon
 import io.github.advaithsrinivas05.banyan.ui.phone.CalendarSheet
@@ -132,7 +130,6 @@ private enum class EditTab(val title: String) { BASICS("Basics"), CONTACT("Conta
 
 private typealias Update = ((PersonDetails) -> PersonDetails) -> Unit
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditPersonScreen(viewModel: EditPersonViewModel, onBack: () -> Unit, onSaved: (String) -> Unit, onboarding: Boolean = false) {
     val form = viewModel.form ?: return
@@ -359,7 +356,6 @@ val tagPalette =
         0xFF7A6A2F, 0xFF5E548E, 0xFFA34D5E, 0xFF3D6B8E, 0xFF6D4C41, 0xFF55606B
     ).map { it.toInt() }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TagPicker(
     form: PersonDetails,
@@ -455,7 +451,7 @@ private fun SyncedNote(form: PersonDetails) {
     ) {
         Icon(LockIcon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
-            "Locked rows come from ${form.person.firstName ?: form.person.displayName}'s phone contact. Change them in Contacts.",
+            "Locked rows come from ${form.person.shortName}'s phone contact. Change them in Contacts.",
             Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp),
             style = MaterialTheme.typography.bodySmall
         )
@@ -595,19 +591,7 @@ private fun OtherDetailsCard(form: PersonDetails, update: Update) = ListCard(
     onAdd = { update { it.copy(customFields = it.customFields + CustomField(personId = it.person.id, label = "", value = "")) } }
 ) { row ->
     val edit: (CustomField) -> Unit = { new ->
-        update { f ->
-            f.copy(
-                customFields = f.customFields.map {
-                    if (it.id ==
-                        row.id
-                    ) {
-                        new
-                    } else {
-                        it
-                    }
-                }
-            )
-        }
+        update { f -> f.copy(customFields = f.customFields.map { if (it.id == row.id) new else it }) }
     }
     UnderlineField(
         row.label.ifBlank { "Detail" },
@@ -766,19 +750,7 @@ private fun DatesCard(
             val new = d.copy(day = day, month = month, year = year)
             update { f ->
                 f.copy(
-                    dates = if (f.dates.any { it.id == d.id }) {
-                        f.dates.map {
-                            if (it.id ==
-                                d.id
-                            ) {
-                                new
-                            } else {
-                                it
-                            }
-                        }
-                    } else {
-                        f.dates + new
-                    }
+                    dates = if (f.dates.any { it.id == d.id }) f.dates.map { if (it.id == d.id) new else it } else f.dates + new
                 )
             }
             picking = null

@@ -52,7 +52,7 @@ import io.github.advaithsrinivas05.banyan.domain.DateSuggestion
 import io.github.advaithsrinivas05.banyan.domain.DateType
 import io.github.advaithsrinivas05.banyan.domain.SuggestionKind
 import io.github.advaithsrinivas05.banyan.domain.Upcoming
-import io.github.advaithsrinivas05.banyan.domain.since
+import io.github.advaithsrinivas05.banyan.domain.ago
 import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.BellIcon
 import io.github.advaithsrinivas05.banyan.ui.common.dial
@@ -271,7 +271,10 @@ internal fun DueTile(state: HomeState, today: LocalDate, modifier: Modifier, onS
                 state.people[n.personId]?.let { "${it.shortName} next, ${whenLabel(day, today)}" }
             } ?: "Nobody is due a call"
             )
-        else -> "${due.size} due a call" to state.people[due.first().personId]?.shortName.orEmpty() + ", " + ago(due.first().last)
+        else ->
+            "${due.size} due a call" to
+                state.people[due.first().personId]?.shortName.orEmpty() + ", " +
+                (due.first().last?.let { ago(it, System.currentTimeMillis()) } ?: "never logged")
     }
     Tile(
         title,
@@ -291,11 +294,6 @@ internal fun DueTile(state: HomeState, today: LocalDate, modifier: Modifier, onS
             }
         }
     }
-}
-
-private fun ago(last: Long?): String {
-    val since = since(last ?: return "never logged", System.currentTimeMillis())
-    return if (since == "yesterday") since else "$since ago"
 }
 
 /** Calendar dates waiting for a person, or that none are; a way to pick calendars while none are. */

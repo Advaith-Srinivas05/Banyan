@@ -51,6 +51,7 @@ import io.github.advaithsrinivas05.banyan.ui.common.centred
 import io.github.advaithsrinivas05.banyan.ui.common.initials
 import io.github.advaithsrinivas05.banyan.ui.common.pill
 import io.github.advaithsrinivas05.banyan.ui.common.rememberCirclePhotos
+import io.github.advaithsrinivas05.banyan.ui.common.union
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import kotlin.math.abs
 import kotlin.math.ln
@@ -351,22 +352,8 @@ internal fun TreeCanvas(
     /** The world area the recorded layer must hold: everyone now, where they're gliding from, and anyone landing. */
     fun worldBounds(): Rect {
         var b = scene.bounds
-        morph.old?.takeIf { morph.animating }?.let { o ->
-            val ob = o.bounds
-            b = Rect(min(b.left, ob.left), min(b.top, ob.top), maxOf(b.right, ob.right), maxOf(b.bottom, ob.bottom))
-        }
-        morph.landing?.at?.values?.forEach { p ->
-            b =
-                Rect(
-                    min(b.left, p.x - metrics.pitch),
-                    min(b.top, p.y - metrics.pitch),
-                    maxOf(b.right, p.x + metrics.pitch),
-                    maxOf(
-                        b.bottom,
-                        p.y + metrics.pitch
-                    )
-                )
-        }
+        morph.old?.takeIf { morph.animating }?.let { b = b.union(it.bounds) }
+        morph.landing?.at?.values?.forEach { b = b.union(Rect(it, metrics.pitch)) }
         // Room above for badges and the small-tree caption, and below for names.
         return Rect(b.left, b.top - metrics.row / 2, b.right, b.bottom + metrics.row / 2)
     }

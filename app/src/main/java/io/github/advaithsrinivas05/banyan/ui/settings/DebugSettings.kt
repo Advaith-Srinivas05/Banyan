@@ -1,13 +1,11 @@
 package io.github.advaithsrinivas05.banyan.ui.settings
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import io.github.advaithsrinivas05.banyan.ui.common.Confirm
 
 /** Shortcuts for testing, opened from a row only debug builds show. */
 @Composable
@@ -24,17 +22,12 @@ internal fun DebugSettings(viewModel: SettingsViewModel, onMessage: (String) -> 
         }
     }
     if (confirmSample) {
-        AlertDialog(
-            onDismissRequest = { confirmSample = false },
-            title = { Text("Replace all data?") },
-            text = { Text("Everyone you added, their photos and your own tags will be deleted, then a sample family is added.") },
-            confirmButton = {
-                TextButton({
-                    confirmSample = false
-                    viewModel.loadSample()
-                }) { Text("Replace") }
-            },
-            dismissButton = { TextButton({ confirmSample = false }) { Text("Cancel") } }
+        Confirm(
+            "Replace all data?",
+            "Everyone you added, their photos and your own tags will be deleted, then a sample family is added.",
+            "Replace",
+            { confirmSample = false },
+            viewModel::loadSample
         )
     }
 }

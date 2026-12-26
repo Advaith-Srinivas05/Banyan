@@ -11,33 +11,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,12 +56,11 @@ import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.data.system.PhoneCalendar
 import io.github.advaithsrinivas05.banyan.ui.settings.ContactIcon
+import io.github.advaithsrinivas05.banyan.ui.settings.SettingsFrame
 import io.github.advaithsrinivas05.banyan.ui.settings.SettingsGroup
 import io.github.advaithsrinivas05.banyan.ui.settings.count
 import io.github.advaithsrinivas05.banyan.ui.settings.rememberPermissionAsk
-import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
-import io.github.advaithsrinivas05.banyan.ui.theme.pageTopAppBarColors
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -95,7 +86,6 @@ class CalendarsViewModel @Inject constructor(private val settings: AppSettings, 
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarsScreen(onBack: () -> Unit, viewModel: CalendarsViewModel = hiltViewModel()) {
     val chosen by viewModel.chosen.collectAsStateWithLifecycle()
@@ -109,24 +99,8 @@ fun CalendarsScreen(onBack: () -> Unit, viewModel: CalendarsViewModel = hiltView
     }
     val ask = rememberPermissionAsk(Manifest.permission.READ_CALENDAR) { viewModel.load() }
     LaunchedEffect(Unit) { if (viewModel.allowed()) viewModel.load() else firstAsk.launch(Manifest.permission.READ_CALENDAR) }
-    Scaffold(
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text("Read dates from") },
-                    navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                    colors = pageTopAppBarColors()
-                )
-                BarEdge()
-            }
-        }
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(
-                padding
-            ).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+    SettingsFrame("Read dates from", onBack) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
                 "Banyan reads events that repeat yearly.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -162,13 +136,7 @@ internal fun SourcesCard(
                 val picked = cals.count { "cal:${it.first.id}" in chosen }
                 AccountRow(
                     account,
-                    if (picked ==
-                        0
-                    ) {
-                        "None picked"
-                    } else {
-                        "$picked of ${cals.size} picked"
-                    },
+                    if (picked == 0) "None picked" else "$picked of ${cals.size} picked",
                     account in open,
                     { flip(account) }
                 ) {

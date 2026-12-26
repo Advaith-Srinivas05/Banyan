@@ -169,8 +169,7 @@ internal fun CanopyHeader(
                 layer(s, -25f, -10f, -6f, tilt) {
                     oval(art[0], 300f, 300f, 260f, 90f)
                     oval(art[0], 60f, 330f, 180f, 70f, 0.7f)
-                    listOf(Triple(380f, 70f, 2f), Triple(250f, 40f, 1.5f), Triple(420f, 150f, 1.5f))
-                        .forEach { (x, y, r) -> drawCircle(brand.accent, r, Offset(x, y)) }
+                    drawCircle(brand.accent, 1.5f, Offset(250f, 40f))
                 }
                 layer(s, 35f, -10f, 10f, tilt) {
                     withTransform({ rotate(sway, Offset(308f, 360f)) }) {

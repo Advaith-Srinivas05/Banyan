@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -45,8 +44,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -130,6 +127,7 @@ import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
 import io.github.advaithsrinivas05.banyan.ui.people.PeoplePicker
 import io.github.advaithsrinivas05.banyan.ui.settings.CalendarIcon
 import io.github.advaithsrinivas05.banyan.ui.settings.CountBadge
+import io.github.advaithsrinivas05.banyan.ui.settings.SettingsGroup
 import io.github.advaithsrinivas05.banyan.ui.theme.BarEdge
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import io.github.advaithsrinivas05.banyan.ui.theme.accentButtonColors
@@ -238,7 +236,7 @@ class DatesToMatchViewModel @Inject constructor(private val sync: PhoneSync, peo
     /** Who [e] could be about, best guesses first, and the guessed kind of date. */
     fun guess(e: SourceEvent, people: Collection<Person>): Pair<List<String>, DateType> {
         val g = guessTitle(e.title)
-        val all = people.map { Matchable(it.id, it.firstName, it.lastName, it.nicknames, emptyList()) }
+        val all = people.map { Matchable(it.id, it.firstName, it.lastName, it.nicknames) }
         val type = if (KINDS.any { it.first == g.type }) g.type else DateType.CUSTOM
         return g.name?.let { peopleNamed(it, all) }.orEmpty() to type
     }
@@ -346,7 +344,6 @@ private class Editing(
     val onDone: (MatchChoice) -> Unit
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DatesToMatchScreen(onBack: () -> Unit, viewModel: DatesToMatchViewModel = hiltViewModel()) {
     val all by viewModel.suggestions.collectAsStateWithLifecycle()
@@ -522,7 +519,7 @@ private fun Section(
     empty: String,
     action: @Composable () -> Unit,
     rows: @Composable ColumnScope.() -> Unit
-) = RowsCard {
+) = SettingsGroup(null) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Fold" else "Unfold", onClick = onToggle)
@@ -562,14 +559,6 @@ private fun Section(
 }
 
 @Composable
-private fun RowsCard(content: @Composable ColumnScope.() -> Unit) = Card(
-    shape = RoundedCornerShape(18.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    border = LocalContrast.current.cardBorder,
-    content = content
-)
-
-@Composable
 private fun SkipButton(label: String, onClick: () -> Unit) = OutlinedIconButton(onClick) { Icon(Icons.Default.Close, label) }
 
 @Composable
@@ -605,7 +594,6 @@ private fun ListRow(
 }
 
 /** A new event as one row; tapping it opens chips for who, the kind and the year. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NewRow(
     e: SourceEvent,

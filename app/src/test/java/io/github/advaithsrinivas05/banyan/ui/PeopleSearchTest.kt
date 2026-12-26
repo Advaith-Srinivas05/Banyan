@@ -20,19 +20,15 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.room3.Room
-import androidx.test.core.app.ApplicationProvider
-import io.github.advaithsrinivas05.banyan.data.PhotoStore
-import io.github.advaithsrinivas05.banyan.data.db.BanyanDatabase
 import io.github.advaithsrinivas05.banyan.data.db.CustomField
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonDetails
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
-import io.github.advaithsrinivas05.banyan.data.db.SeedFamilyTag
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.system.ContactRow
+import io.github.advaithsrinivas05.banyan.testDb
 import io.github.advaithsrinivas05.banyan.testSync
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleActions
 import io.github.advaithsrinivas05.banyan.ui.people.PeopleContent
@@ -61,11 +57,7 @@ class PeopleSearchTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val db =
-        Room
-            .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), BanyanDatabase::class.java)
-            .addCallback(SeedFamilyTag)
-            .build()
+    private val db = testDb()
     private val people = PersonRepository(db.personDao())
 
     @After fun close() = db.close()
@@ -142,7 +134,7 @@ class PeopleSearchTest {
         db.tagDao().upsert(sub)
         val me = Person(firstName = "Advaith", isMe = true)
         people.save(PersonDetails(me))
-        fun vm() = PeopleViewModel(people, db.tagDao(), testSync(db), PhotoStore(ApplicationProvider.getApplicationContext()))
+        fun vm() = PeopleViewModel(people, db.tagDao(), testSync(db))
 
         // Ticking you resumes on the main looper, which this blocking test holds, so it's run by hand.
         suspend fun PeopleViewModel.wait(check: (PeopleState) -> Boolean) = withTimeout(5_000) {
@@ -236,7 +228,7 @@ class PeopleSearchTest {
             val p = Person(firstName = name)
             people.save(PersonDetails(p, tags = listOfNotNull(tag?.let { PersonTag(p.id, it) })))
         }
-        val vm = PeopleViewModel(people, db.tagDao(), testSync(db), PhotoStore(ApplicationProvider.getApplicationContext()))
+        val vm = PeopleViewModel(people, db.tagDao(), testSync(db))
         suspend fun names(groups: Set<String>) = withTimeout(5_000) { vm.state.first { it.loaded && it.groups == groups } }
             .list.sections.flatMap { s -> s.entries.map { it.name } }.toSet()
         assertEquals(setOf("Lakshmi", "Arjun", "Nina", "Kabir"), names(emptySet()))
@@ -291,7 +283,7 @@ class PeopleSearchTest {
         val friend = Person(firstName = "Kabir")
         people.save(PersonDetails(amma, tags = listOf(PersonTag(amma.id, FAMILY_TAG_ID))))
         people.save(PersonDetails(friend))
-        val vm = PeopleViewModel(people, db.tagDao(), testSync(db), PhotoStore(ApplicationProvider.getApplicationContext()))
+        val vm = PeopleViewModel(people, db.tagDao(), testSync(db))
         suspend fun names(check: (PeopleState) -> Boolean) =
             withTimeout(5_000) { vm.state.first { it.loaded && it.scope != null && check(it) } }.list.sections.map { s ->
                 s.letter to
@@ -330,7 +322,7 @@ class PeopleSearchTest {
         val amma = Person(firstName = "Lakshmi")
         val friend = Person(firstName = "Kabir")
         listOf(me, amma, friend).forEach { people.save(PersonDetails(it)) }
-        val vm = PeopleViewModel(people, db.tagDao(), testSync(db), PhotoStore(ApplicationProvider.getApplicationContext()))
+        val vm = PeopleViewModel(people, db.tagDao(), testSync(db))
         vm.pickFrom(setOf(me.id, amma.id))
         val state = withTimeout(5_000) { vm.state.first { s -> s.loaded && s.list.sections.isNotEmpty() } }
         val names = state.list.sections.flatMap { it.entries }.map { it.name }

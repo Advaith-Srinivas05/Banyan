@@ -111,7 +111,7 @@ class WidgetSettingsActivity : ComponentActivity() {
                 look =
                     WidgetLook.from(getAppWidgetState(this@WidgetSettingsActivity, PreferencesGlanceStateDefinition, glanceId))
             }
-            BanyanTheme(darkTheme = mode != ThemeMode.LIGHT, colors = colors, pureBlack = mode == ThemeMode.BLACK) {
+            BanyanTheme(mode, colors) {
                 look?.let { current ->
                     WidgetSettings(title, widget, size, current, { look = it }, ::finish) {
                         lifecycleScope.launch {

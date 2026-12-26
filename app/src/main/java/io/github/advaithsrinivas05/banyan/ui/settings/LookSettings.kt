@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -31,7 +30,6 @@ import io.github.advaithsrinivas05.banyan.data.ThemeMode
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
 
 /** Light, Dark or AMOLED. The colours are read while drawing, so they can follow a swipe without recomposing. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ModePicker(mode: ThemeMode, onMode: (ThemeMode) -> Unit, picked: () -> Color, outline: () -> Color) =
     SingleChoiceSegmentedButtonRow(

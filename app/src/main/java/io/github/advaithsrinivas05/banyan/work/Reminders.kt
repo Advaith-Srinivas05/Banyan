@@ -27,7 +27,9 @@ import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.Reminder
+import io.github.advaithsrinivas05.banyan.domain.ago
 import io.github.advaithsrinivas05.banyan.domain.headline
+import io.github.advaithsrinivas05.banyan.domain.listed
 import io.github.advaithsrinivas05.banyan.domain.remindersOn
 import io.github.advaithsrinivas05.banyan.domain.since
 import io.github.advaithsrinivas05.banyan.domain.toRemind
@@ -77,9 +79,6 @@ object Reminders {
     private const val BACKUP_ID = 4
     private const val TEST_ID = 5
     private const val DAY = 24 * 60 * 60 * 1000L
-
-    // The channels from before each kind had its own.
-    private val OLD_CHANNELS = listOf("dates", "keep_in_touch")
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
@@ -211,19 +210,7 @@ object Reminders {
         if (style == NotifyStyle.PER_PERSON) {
             people.forEach { d ->
                 val p = state.people[d.personId] ?: return@forEach
-                val text =
-                    d.last?.let {
-                        since(it, now).let { s ->
-                            if (s == "today" ||
-                                s == "yesterday"
-                            ) {
-                                "Last talked $s"
-                            } else {
-                                "Last talked $s ago"
-                            }
-                        }
-                    }
-                        ?: "Nothing logged yet"
+                val text = d.last?.let { "Last talked ${ago(it, now)}" } ?: "Nothing logged yet"
                 val b = builder(context, ch, "Catch up with ${p.displayName.substringBefore(' ')}", text)
                     .setContentIntent(open(context, "keep:${p.id}") { personExtras(p.id).putExtra(ACTIVITY, true) })
                 contactActions(context, deps.people(), p.id, b)
@@ -236,7 +223,7 @@ object Reminders {
         val title = if (names.size == 1) "Catch up with ${names[0]}" else "${names.size} people to catch up with"
         val text = when {
             names.size == 1 -> "It's been a while since you talked."
-            names.size <= 3 -> names.dropLast(1).joinToString(", ") + " and " + names.last()
+            names.size <= 3 -> listed(names)
             else -> names.take(2).joinToString(", ") + " and ${names.size - 2} more"
         }
         post(
@@ -312,7 +299,6 @@ object Reminders {
     /** Makes [k]'s channel if it isn't there, with its sound, and gives its id. */
     private fun channel(context: Context, settings: AppSettings, k: NotifyKind): String {
         val manager = context.getSystemService(NotificationManager::class.java)
-        OLD_CHANNELS.forEach(manager::deleteNotificationChannel)
         val id = channelId(context, k)
         manager.createNotificationChannel(NotificationChannel(id, k.title, importance(settings.kind(k).sound)))
         return id

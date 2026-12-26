@@ -53,7 +53,7 @@ data class GroupsMap(
     val knows: Set<Pair<String, String>>,
     val groupLinks: Set<Pair<String, String>>,
     val familyIds: Set<String>,
-    val groups: List<Tag>,
+    val family: Tag?,
     val hidden: Set<String>,
     val focus: String? = null,
     val also: List<String> = emptyList()
@@ -67,16 +67,13 @@ internal class Base(
     val groupLinks: List<GroupLink>
 )
 
-/** Top-level groups, Family first, then by name. */
-internal fun List<Tag>.topLevel() = filter { it.parentTagId == null }.sortedWith(compareBy({ !it.isSystem }, { it.name.lowercase() }))
-
 /** Every group in the order they're listed everywhere: Family, then the biggest, each followed by its sub-groups by name. */
 internal fun groupOrder(tags: List<Tag>, links: List<PersonTag>): List<Tag> {
     val inTag = links.groupBy({ it.tagId }, { it.personId })
     val subs = tags.groupBy { it.parentTagId }
 
     fun family(t: Tag): List<Tag> = listOf(t) + subs[t.id].orEmpty().sortedBy { it.name.lowercase() }.flatMap(::family)
-    val families = tags.topLevel().map(::family)
+    val families = tags.filter { it.parentTagId == null }.sortedBy { it.name.lowercase() }.map(::family)
     val size = families.associate { f -> f.first().id to f.flatMap { inTag[it.id].orEmpty() }.distinct().size }
     return families.sortedWith(compareBy({ !it.first().isSystem }, { -size.getValue(it.first().id) })).flatten()
 }
@@ -160,26 +157,12 @@ constructor(
 
     /** Links or unlinks two people as knowing each other. */
     fun setKnows(a: String, b: String, on: Boolean) {
-        viewModelScope.launch {
-            if (on) {
-                relationships.save(
-                    Relationship(personA = a, personB = b, type = RelationType.KNOWS)
-                )
-            } else {
-                relationships.unlink(a, b, RelationType.KNOWS)
-            }
-        }
+        viewModelScope.launch { relationships.set(a, b, RelationType.KNOWS, on) }
     }
 
     /** Marks [a] and [b] as not knowing each other, or undoes that. */
     fun setApart(a: String, b: String, on: Boolean) {
-        viewModelScope.launch {
-            if (on) {
-                relationships.save(Relationship(personA = a, personB = b, type = RelationType.NOT_KNOWS))
-            } else {
-                relationships.unlink(a, b, RelationType.NOT_KNOWS)
-            }
-        }
+        viewModelScope.launch { relationships.set(a, b, RelationType.NOT_KNOWS, on) }
     }
 
     /** Marks [personId] as knowing everyone in [tagId], or not. */
@@ -256,7 +239,7 @@ internal fun groupsMap(b: Base, hidden: Set<String>, focus: String?): GroupsMap 
         pairs(RelationType.KNOWS).toSet(),
         b.groupLinks.map { it.personId to it.tagId }.toSet(),
         familyIds,
-        b.tags.topLevel(),
+        tagById[FAMILY_TAG_ID],
         hidden,
         f,
         also

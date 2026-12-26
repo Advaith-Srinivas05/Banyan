@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -81,7 +80,6 @@ import kotlinx.coroutines.delay
  * or message if [number] gives one. A date two people share offers both profiles. [ticked] is for picking several, and
  * [quiet] marks a date without a reminder.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DateRow(
     u: Upcoming,

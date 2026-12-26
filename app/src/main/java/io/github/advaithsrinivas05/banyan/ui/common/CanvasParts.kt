@@ -37,12 +37,14 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -74,8 +76,11 @@ import coil3.toBitmap
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.ui.theme.LocalContrast
 import java.io.File
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /** Where a pannable canvas is looked at from: [ox], [oy] is the screen position of the content's origin. */
 class Camera {
@@ -205,20 +210,28 @@ fun RowScope.TileButton(t: Tile, onClick: () -> Unit) = Surface(
  */
 @Composable
 fun CanvasPeople(camera: Camera, radius: Float, people: Map<String, Pair<String, Offset>>, onOpen: (String) -> Unit) {
+    // They follow the camera once it stops, rather than being laid out again on every frame of a pan.
+    val settled = remember { Camera() }
+    LaunchedEffect(camera) {
+        snapshotFlow { Triple(camera.scale, camera.ox, camera.oy) }.collectLatest { (s, x, y) ->
+            if (!settled.ox.isNaN()) delay(200)
+            settled.set(s, x, y)
+        }
+    }
     Box(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
         people.forEach { (id, v) ->
             val (label, at) = v
             key(id) {
-                // Camera reads happen in layout, so panning and zooming move these without recomposing them.
+                // Read in layout, so moving these doesn't recompose them.
                 Box(
                     Modifier
                         .layout { m, _ ->
-                            val s = camera.scale
+                            val s = settled.scale
                             val d = (radius * 2 * s).roundToInt().coerceAtLeast(1)
                             val p = m.measure(Constraints.fixed(d, d))
                             layout(0, 0) {
-                                if (camera.ox.isNaN()) return@layout
-                                p.place((at.x * s + camera.ox - d / 2f).roundToInt(), (at.y * s + camera.oy - d / 2f).roundToInt())
+                                if (settled.ox.isNaN()) return@layout
+                                p.place((at.x * s + settled.ox - d / 2f).roundToInt(), (at.y * s + settled.oy - d / 2f).roundToInt())
                             }
                         }
                         .semantics {
@@ -234,3 +247,6 @@ fun CanvasPeople(camera: Camera, radius: Float, people: Map<String, Pair<String,
         }
     }
 }
+
+/** The smallest box around both. */
+fun Rect.union(o: Rect) = Rect(min(left, o.left), min(top, o.top), max(right, o.right), max(bottom, o.bottom))

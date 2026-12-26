@@ -218,7 +218,6 @@ class VennLayoutTest {
         val start = System.nanoTime()
         val l = layoutVenn(g, emptyMap(), people)
         val ms = (System.nanoTime() - start) / 1_000_000
-        println("200 people: $ms ms, ${l.tethers.size} tethered")
         assertEquals(200, l.seats.size)
         assertTrue("took $ms ms", ms < 1000)
     }
@@ -287,7 +286,6 @@ class VennLayoutTest {
 
     @Test
     fun noOneIsDrawnInACircleTheyArentIn() {
-        var outside = 0
         val cases = (1..6).flatMap { mains ->
             (0..2).flatMap { subs -> listOf(4, 8, 15, 25).flatMap { n -> (1..2).map { listOf(mains, subs, n, it) } } }
         }
@@ -312,14 +310,12 @@ class VennLayoutTest {
                     val linked = l.tethers[id].orEmpty().flatMap { listOfNotNull(it, parents[it]) }.toSet()
                     assertEquals("$case $id", emptySet<String>(), at - own)
                     assertEquals("$case $id", emptySet<String>(), own - at - linked)
-                    if (at.isEmpty()) outside++
                 }
                 assertNested(l)
                 assertApart(l)
                 assertNamesClear(l, g, focus != null)
             }
         }
-        println("seated outside every circle: $outside")
     }
 
     @Test
@@ -344,7 +340,6 @@ class VennLayoutTest {
         val start = System.nanoTime()
         val l = layoutVenn(g, parents, people)
         val ms = (System.nanoTime() - start) / 1_000_000
-        println("300 people, 30 sub-groups: $ms ms, ${l.tethers.size} tethered")
         assertEquals(300, l.seats.size)
         assertNested(l)
         assertTrue("took $ms ms", ms < 1000)

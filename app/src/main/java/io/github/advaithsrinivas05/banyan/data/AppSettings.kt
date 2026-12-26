@@ -71,8 +71,16 @@ data class KindSettings(
     val weekly: Boolean = false
 )
 
-/** Every kind as it starts, from the one date switch, its [days] and [style] and the keep-in-touch switch there used to be. */
-fun startingKinds(dates: Boolean, days: Set<Int>, style: NotifyStyle, keep: Boolean) = mapOf(
+/**
+ * Every kind as it starts. A backup from before there were kinds has one date switch with its [days] and [style], and a
+ * keep-in-touch switch, to start from instead.
+ */
+fun startingKinds(
+    dates: Boolean = false,
+    days: Set<Int> = DEFAULT_OFFSETS,
+    style: NotifyStyle = NotifyStyle.PER_PERSON,
+    keep: Boolean = false
+) = mapOf(
     NotifyKind.BIRTHDAYS to KindSettings(dates, days, style = style),
     NotifyKind.ANNIVERSARIES to KindSettings(dates, days, style = style),
     NotifyKind.REMEMBRANCE to KindSettings(dates, setOf(0), sound = Sound.SILENT),
@@ -138,29 +146,18 @@ class AppSettings
 constructor(@ApplicationContext context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val theme = MutableStateFlow(
-        // Before Black was a look of its own, it was Dark plus a separate pure black switch.
-        if (prefs.getString(THEME, null) == ThemeMode.DARK.name && prefs.getBoolean(OLD_PURE_BLACK, false)) {
-            ThemeMode.BLACK
-        } else {
-            ThemeMode.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeMode.LIGHT
-        }
+        ThemeMode.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeMode.LIGHT
     )
 
     val themeMode: StateFlow<ThemeMode> = theme
 
     fun setThemeMode(mode: ThemeMode) {
-        prefs.edit {
-            putString(THEME, mode.name)
-            remove(OLD_PURE_BLACK)
-        }
+        prefs.edit { putString(THEME, mode.name) }
         theme.value = mode
     }
 
     private val colorsFlow = MutableStateFlow(
-        // Ocean was dropped; Slate is its nearest.
-        prefs.getString(THEME_COLORS, null).let { stored ->
-            ThemeColors.entries.firstOrNull { it.name == stored } ?: if (stored == "OCEAN") ThemeColors.SLATE else ThemeColors.ESPRESSO
-        }
+        ThemeColors.entries.firstOrNull { it.name == prefs.getString(THEME_COLORS, null) } ?: ThemeColors.ESPRESSO
     )
 
     val themeColors: StateFlow<ThemeColors> = colorsFlow
@@ -231,7 +228,7 @@ constructor(@ApplicationContext context: Context) {
     }
 
     private val kindsFlow = MutableStateFlow(
-        firstKinds() +
+        startingKinds() +
             (
                 prefs.getString(KINDS, null)?.let {
                     runCatching { Json.decodeFromString<Map<NotifyKind, KindSettings>>(it) }.getOrNull()
@@ -256,14 +253,6 @@ constructor(@ApplicationContext context: Context) {
 
     /** Whether notifications are on and so is at least one of [among]. */
     fun anyOn(among: Collection<NotifyKind> = NotifyKind.entries) = notifyOn.value && among.any { kind(it).on }
-
-    /** The kinds as they start, carrying over the single date and keep-in-touch switches there were before. */
-    private fun firstKinds() = startingKinds(
-        prefs.getBoolean(OLD_DATE_REMINDERS, false),
-        prefs.getStringSet(OLD_OFFSETS, null)?.mapNotNull { it.toIntOrNull() }?.toSet() ?: DEFAULT_OFFSETS,
-        NotifyStyle.entries.firstOrNull { it.name == prefs.getString(OLD_STYLE, null) } ?: NotifyStyle.PER_PERSON,
-        prefs.getBoolean(OLD_KEEP_IN_TOUCH, false)
-    )
 
     /** The days before each type of date that is on, for working out each date's reminders. */
     fun reminderDefaultsNow() = reminderDefaults(kinds.value, notificationsOn.value, rememberDeceased.value)
@@ -412,21 +401,16 @@ constructor(@ApplicationContext context: Context) {
 
         private const val THEME = "theme"
         private const val THEME_COLORS = "theme_colors"
-        private const val OLD_PURE_BLACK = "pure_black"
         private const val APP_LOCK = "app_lock"
         private const val WIDGET_NAMES = "widget_names"
         private const val TREE_LINES = "tree_lines"
-        private const val OLD_KEEP_IN_TOUCH = "keep_in_touch_reminders"
         private const val GROUPS_MAP = "groups_map"
         private const val HIDDEN_GROUPS = "hidden_groups"
         private const val LINK_HINT_SEEN = "link_hint_seen"
-        private const val OLD_DATE_REMINDERS = "date_reminders"
-        private const val OLD_OFFSETS = "reminder_offsets"
         private const val NOTIFICATIONS_ON = "notifications_on"
         private const val KINDS = "notify_kinds"
         private const val REMEMBER_DECEASED = "remember_deceased"
         private const val REMINDER_TIME = "reminder_time"
-        private const val OLD_STYLE = "notify_style"
         private const val CONTACTS = "contacts"
         private const val CONTACTS_ACCOUNT = "contacts_account"
         private const val SAVE_NEW_TO_CONTACTS = "save_new_to_contacts"

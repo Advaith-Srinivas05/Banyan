@@ -74,11 +74,11 @@ class PhoneContactsTest {
         sync.saved(id)
         sync.star(id, true)
         sync.createContact(person("Meera").id, null)
-        sync.deleting(id)
+        assertTrue(sync.needsWrite(listOf(id)))
+        sync.delete(people.details(id).first()!!.person)
         assertEquals(listOf("98450 11111", "Asha"), phone.rows(asha))
         assertFalse(phone.starred(asha))
         assertEquals(listOf(asha), phone.keys())
-        assertTrue(sync.needsWrite(listOf(id)))
         assertFalse("Only in Banyan", sync.needsWrite(listOf(person("Dev").id)))
     }
 
@@ -101,12 +101,13 @@ class PhoneContactsTest {
         val asha = phone.contact("Asha", "98450 11111")
         val ravi = phone.contact("Ravi", "98450 22222")
         phone.readOnlyCopy(ravi, "+91 98450 22222")
-        val ids = listOf(asha, ravi).map { sync.importContact(it, null, null)!! }
-        sync.deleting(ids[1])
+        val saved = listOf(asha, ravi).map { people.details(sync.importContact(it, null, null)!!).first()!!.person }
+        sync.delete(saved[1])
         assertEquals(listOf("+91 98450 22222"), phone.rows(ravi))
         assertEquals(listOf("98450 11111", "Asha"), phone.rows(asha))
-        sync.deleting(ids[0])
+        sync.delete(saved[0])
         assertEquals(emptyList<String>(), phone.rows(asha))
+        assertTrue(people.people().first().isEmpty())
     }
 
     @Test

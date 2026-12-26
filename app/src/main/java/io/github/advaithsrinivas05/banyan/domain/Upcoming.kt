@@ -159,6 +159,8 @@ fun offsetsLabel(offsets: Set<Int>): String {
             else -> "$it days before"
         }
     }
-    val text = if (parts.size == 1) parts[0] else parts.dropLast(1).joinToString(", ") + " and " + parts.last()
-    return text.replaceFirstChar { it.uppercase() }
+    return listed(parts).replaceFirstChar { it.uppercase() }
 }
+
+/** "A, B and C". */
+fun listed(parts: List<String>) = if (parts.size < 2) parts.joinToString() else parts.dropLast(1).joinToString() + " and " + parts.last()
