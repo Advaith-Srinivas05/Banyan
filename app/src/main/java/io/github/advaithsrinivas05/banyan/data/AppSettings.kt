@@ -287,14 +287,20 @@ constructor(@ApplicationContext context: Context) {
         linkHint.value = true
     }
 
-    private val treeHint = MutableStateFlow(prefs.getBoolean(TREE_HINT_SEEN, false))
+    private val tutorials = MutableStateFlow(prefs.getStringSet(TUTORIALS_SEEN, null).orEmpty().toSet())
 
-    /** Whether the tree's card about its gestures has been dismissed. */
-    val treeHintSeen: StateFlow<Boolean> = treeHint
+    /** The pages' tutorials that have been closed, by name. */
+    val tutorialsSeen: StateFlow<Set<String>> = tutorials
 
-    fun setTreeHintSeen() {
-        prefs.edit { putBoolean(TREE_HINT_SEEN, true) }
-        treeHint.value = true
+    fun setTutorialSeen(name: String) {
+        val new = tutorials.updateAndGet { it + name }
+        prefs.edit { putStringSet(TUTORIALS_SEEN, new) }
+    }
+
+    /** Shows every page's tutorial again. */
+    fun forgetTutorials() {
+        prefs.edit { remove(TUTORIALS_SEEN) }
+        tutorials.value = emptySet()
     }
 
     private val contactsFlow = MutableStateFlow(prefs.getBoolean(CONTACTS, false))
@@ -417,7 +423,7 @@ constructor(@ApplicationContext context: Context) {
         private const val GROUPS_MAP = "groups_map"
         private const val HIDDEN_GROUPS = "hidden_groups"
         private const val LINK_HINT_SEEN = "link_hint_seen"
-        private const val TREE_HINT_SEEN = "tree_hint_seen"
+        private const val TUTORIALS_SEEN = "tutorials_seen"
         private const val NOTIFICATIONS_ON = "notifications_on"
         private const val KINDS = "notify_kinds"
         private const val REMEMBER_DECEASED = "remember_deceased"

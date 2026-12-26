@@ -90,7 +90,10 @@ class SettingsSearchTest {
     fun aHelpTileOpensItsPictures() {
         var opened by mutableStateOf<HelpTopic?>(null)
         composeRule.setContent {
-            BanyanTheme { opened?.let { HelpTopicScreen(it) { opened = null } } ?: SettingsFrame("Help", {}) { HelpPage { opened = it } } }
+            BanyanTheme {
+                opened?.let { HelpTopicScreen(it) { opened = null } }
+                    ?: SettingsFrame("Help", {}) { HelpPage({}) { opened = it } }
+            }
         }
         HelpTopic.entries.forEach { t ->
             composeRule.onNodeWithText(t.title).performScrollTo().performClick()

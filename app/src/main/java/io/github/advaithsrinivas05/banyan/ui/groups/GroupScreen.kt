@@ -737,7 +737,7 @@ private fun MemberItem(
 
 private enum class PickAction { SUB_GROUP, GROUP, KEEP, REMOVE }
 
-private val SubGroupIcon = strokeIcon("Sub-group", "M4 4h7v7H4zM13 13h7v7h-7zM7.5 11v5.5H13")
+internal val SubGroupIcon = strokeIcon("Sub-group", "M4 4h7v7H4zM13 13h7v7h-7zM7.5 11v5.5H13")
 private val ProfileIcon = strokeIcon("Profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6")
 private val SelectIcon = strokeIcon("Select", "M9 12l2 2 4-4M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z")
 private val RemovePersonIcon = strokeIcon("Remove", "M14 8a4 4 0 1 1-8 0a4 4 0 1 1 8 0M2 21c1-4 4-6 8-6c2 0 3.5.5 5 1.5M16 18h6")

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A short tutorial the first time you open each page
+
 ## 1.0.0
 
 The first release.

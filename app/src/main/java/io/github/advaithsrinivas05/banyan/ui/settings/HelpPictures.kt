@@ -90,14 +90,16 @@ internal fun HelpPicture(scene: HelpScene, time: () -> Float = { 1f }) {
         rememberVectorPainter(Icons.Default.Edit),
         painterResource(R.drawable.ic_nav_groups)
     )
-    Canvas(
-        Modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.secondaryContainer)
-            .clipToBounds()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .aspectRatio(W / H)
-    ) { scale(size.width / W, Offset.Zero) { scene.draw(Stage(this, time(), tools)) } }
+    Canvas(Modifier.helpBoard()) { scale(size.width / W, Offset.Zero) { scene.draw(Stage(this, time(), tools)) } }
 }
+
+/** The tinted board a picture is drawn on. */
+@Composable
+internal fun Modifier.helpBoard() = fillMaxWidth()
+    .background(MaterialTheme.colorScheme.secondaryContainer)
+    .clipToBounds()
+    .padding(horizontal = 12.dp, vertical = 6.dp)
+    .aspectRatio(W / H)
 
 internal class Tools(
     val measurer: TextMeasurer,
