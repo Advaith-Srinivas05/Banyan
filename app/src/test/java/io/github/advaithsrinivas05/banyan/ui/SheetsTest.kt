@@ -117,6 +117,23 @@ class SheetsTest {
 
     @Test
     @Config(qualifiers = "w384dp-h832dp")
+    fun peopleCanBeTakenOffACatchUpUntilOneIsLeft() {
+        var saved = emptyList<String>()
+        composeRule.setContent {
+            BanyanTheme { LogDrawer(listOf("arjun", "meera", "priya"), people, emptyList(), { _, who -> saved = who }, {}, friday) }
+        }
+        composeRule.onNodeWithText("Add people").assertExists()
+        composeRule.onNodeWithText("Arjun").performClick()
+        composeRule.onNodeWithText("Meera and Priya").assertExists()
+        composeRule.onNodeWithText("Priya").performClick()
+        composeRule.onNodeWithContentDescription("Remove Meera").assertDoesNotExist()
+        composeRule.onNodeWithText("Add people").assertExists()
+        composeRule.onNodeWithText("Log for Meera").performClick()
+        assertEquals(listOf("meera"), saved)
+    }
+
+    @Test
+    @Config(qualifiers = "w384dp-h832dp")
     fun otherTakesYourOwnWordsAndDaysRunOldestFirst() {
         var saved: Interaction? = null
         composeRule.setContent {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add or remove people right in the catch-up sheet, to log a group meet-up in one go
+
 ## 1.0.0
 
 The first release.

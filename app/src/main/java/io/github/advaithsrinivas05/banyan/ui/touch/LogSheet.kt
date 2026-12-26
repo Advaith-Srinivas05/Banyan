@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,12 +27,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,6 +44,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -436,6 +440,7 @@ internal fun LogDrawer(
                     else -> "${names[0]} and ${names.size - 1} more"
                 }
                 Field(painterResource(R.drawable.ic_nav_groups), "Who", whoText, { pickWho = true })
+                WhoChips(who, people, onAdd = { pickWho = true }) { who = who - it }
                 HorizontalDivider()
                 val how = if (type == InteractionType.OTHER) way.trim().ifEmpty { type.label() } else type.label()
                 Field(rememberVectorPainter(LogIcon), "How", how, { tap(LogRow.HOW) }, open == LogRow.HOW) {
@@ -522,6 +527,30 @@ internal fun LogDrawer(
             pickTime = false
         }
     }
+}
+
+/** How many people get a chip before the rest are only counted. */
+private const val MAX_CHIPS = 6
+
+/** Everyone in [who], each with a cross when there are several, and a button to add more for a group meet-up. */
+@Composable
+private fun WhoChips(who: List<String>, people: Map<String, Person>, onAdd: () -> Unit, onRemove: (String) -> Unit) = FlowRow(
+    Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 4.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp)
+) {
+    if (who.size > 1) {
+        who.take(MAX_CHIPS).forEach { id ->
+            val name = people[id]?.shortName.orEmpty()
+            InputChip(
+                false,
+                { onRemove(id) },
+                { Text(name) },
+                trailingIcon = { Icon(Icons.Default.Close, "Remove $name", Modifier.size(18.dp)) }
+            )
+        }
+        if (who.size > MAX_CHIPS) AssistChip(onAdd, { Text("${who.size - MAX_CHIPS} more") })
+    }
+    AssistChip(onAdd, { Text("Add people") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
 }
 
 /** One line of the drawer: what it is, what it says now, and with [open] the choices under it. [onClear] empties it. */
