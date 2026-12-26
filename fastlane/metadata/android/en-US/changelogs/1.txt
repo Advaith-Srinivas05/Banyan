@@ -1,0 +1,9 @@
+The first release.
+
+- Family tree you can pan, zoom, fold and edit by dragging
+- Friend groups, as cards or as a map of overlapping circles
+- Birthdays and other dates on a month calendar, with reminders
+- A log of calls and visits, and reminders to keep in touch
+- Three widgets
+- Backup to a file or a folder, with an optional password
+- GEDCOM import and export

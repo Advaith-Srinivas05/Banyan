@@ -1,0 +1,24 @@
+Banyan keeps your family tree, friend groups and birthdays in one app, on your phone.
+
+<b>Tree</b>
+Your whole family on one page you can pan, zoom and fold. Add a baby and the tree makes room. Drag two people together to link them.
+
+<b>Groups</b>
+School, work, climbing: each group is a circle, and people in two of them sit where the circles overlap.
+
+<b>Dates</b>
+Birthdays, anniversaries and dates of your own on a month calendar, with reminders. Banyan can also add them to your phone's calendar.
+
+<b>Keep in touch</b>
+Set how often you want to talk to someone and log your calls and visits. Banyan tells you when it's been too long.
+
+<b>Widgets</b>
+A calendar, what's coming up, and who is due a call.
+
+<b>Backup</b>
+Save everything as one file, with a password if you want one, or let Banyan back up to a folder you pick. It also imports and exports GEDCOM family trees, and exports contacts and a spreadsheet.
+
+<b>Privacy</b>
+No account, ads or tracking. Banyan doesn't have the internet permission, so it can't go online. Names, dates and notes are kept in an encrypted database, and there's an optional app lock. Contacts, calendars, the call log and texts are each off until you turn them on. Banyan never reads what a text says, only who it was with and when.
+
+Eight colour themes, in light, dark or black. Banyan is open source under the MIT License.

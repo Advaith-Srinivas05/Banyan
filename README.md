@@ -1,8 +1,8 @@
-<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="Banyan icon">
-
-# Banyan
+<h1><img src=".github/images/logo.png" width="56" align="center" alt=""> Banyan</h1>
 
 Your family tree, friend groups and birthdays in one Android app. Everything stays on your phone.
+
+https://github.com/user-attachments/assets/a13a1c57-fc02-4bb8-92aa-856b826711e6
 
 ## What it does
 
@@ -31,7 +31,7 @@ There are no automatic updates. A newer `.apk` installs over the old one and kee
 - A backup without a password can be read by anyone who has the file. Files exported for other apps are never encrypted.
 - Uninstalling Banyan deletes its data from the phone. Backups, and dates added to a calendar, stay where you put them.
 
-Questions about privacy can go in an [issue](https://github.com/Advaith-Srinivas05/Banyan/issues). Please don't put personal details in it, as issues are public.
+The [privacy policy](PRIVACY.md) goes through each kind of data. Questions about privacy can go in an [issue](https://github.com/Advaith-Srinivas05/Banyan/issues). Please don't put personal details in it, as issues are public.
 
 ## Building
 
@@ -43,11 +43,11 @@ You need JDK 21 and the Android SDK (compileSdk 37.2).
 ./gradlew ktlintFormat          # fix formatting
 ```
 
-There are two flavors. `foss` is the one on GitHub. `play` leaves out reading the call log and texts, which Google Play restricts; it isn't published.
+There are two flavors. `foss` is the one on GitHub. `play` is for Google Play, and leaves out reading the call log and texts, which Google restricts.
 
 ## Contributing
 
-Open pull requests against `dev`. `release` holds released code, and tagging `vX.Y.Z` on it publishes a signed APK.
+Open pull requests against `dev`. `release` holds released code, and tagging `vX.Y.Z` on it builds a signed APK and drafts a release with it.
 
 ## License
 

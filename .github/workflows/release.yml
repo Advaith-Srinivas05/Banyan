@@ -32,10 +32,10 @@ jobs:
         run: |
           ./gradlew assembleFossRelease bundlePlayRelease
           mv app/build/outputs/apk/foss/release/app-foss-release.apk "banyan-${GITHUB_REF_NAME}.apk"
-      - name: Publish the release
+      - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "banyan-$GITHUB_REF_NAME.apk" --verify-tag --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" "banyan-$GITHUB_REF_NAME.apk" --verify-tag --generate-notes --draft
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: play-bundle
