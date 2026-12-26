@@ -60,12 +60,19 @@ internal fun GroupsHeader(onMap: () -> Float, line: String, onSearch: () -> Unit
     ) { BannerSearch("Find in groups", "Search groups and people", onSearch) }
 }
 
-/** Finds groups and the people in them by name; with nothing typed it lists them all. */
+/** Finds groups, organisations and the people in groups by name; with nothing typed it lists them all. */
 @Composable
-internal fun GroupsSearch(index: GroupsIndex, onClose: () -> Unit, onOpenGroup: (String) -> Unit, onPickPerson: (String) -> Unit) {
+internal fun GroupsSearch(
+    index: GroupsIndex,
+    onClose: () -> Unit,
+    onOpenGroup: (String) -> Unit,
+    onOpenOrg: (String) -> Unit = {},
+    onPickPerson: (String) -> Unit
+) {
     var query by rememberSaveable { mutableStateOf("") }
     val q = query.trim()
     val groups = index.groups.filter { it.tag.name.contains(q, ignoreCase = true) }
+    val orgs = index.orgs.filter { it.unit.name.contains(q, ignoreCase = true) }
     val people = index.people.filter { matches(it.person, q) }
     BackHandler(onBack = onClose)
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
@@ -75,10 +82,16 @@ internal fun GroupsSearch(index: GroupsIndex, onClose: () -> Unit, onOpenGroup: 
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (groups.isNotEmpty()) item { Label("Groups") }
-            items(groups, key = { it.tag.id }) { GroupHitRow(it) { onOpenGroup(it.tag.id) } }
+            items(groups, key = { it.tag.id }) { g ->
+                HitRow(g.tag.color, g.tag.name, g.parent?.let { "In $it" }, g.count) { onOpenGroup(g.tag.id) }
+            }
+            if (orgs.isNotEmpty()) item { Label("Organisations") }
+            items(orgs, key = { "org " + it.unit.id }) { h ->
+                HitRow(h.unit.color, h.unit.name, h.within?.let { "In $it" }, h.count) { onOpenOrg(h.unit.id) }
+            }
             if (people.isNotEmpty()) item { Label("People") }
             items(people, key = { "person " + it.person.id }) { PersonListItem(it, false, null, { onPickPerson(it.person.id) }) }
-            if (groups.isEmpty() && people.isEmpty()) {
+            if (groups.isEmpty() && orgs.isEmpty() && people.isEmpty()) {
                 item { Text("No matches.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
@@ -94,18 +107,18 @@ private fun Label(text: String) = Text(
 )
 
 @Composable
-private fun GroupHitRow(hit: GroupHit, onClick: () -> Unit) {
+private fun HitRow(color: Int, name: String, within: String?, count: Int, onClick: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Box(Modifier.size(44.dp).padding(4.dp).clip(RoundedCornerShape(10.dp)).background(Color(hit.tag.color)))
+        Box(Modifier.size(44.dp).padding(4.dp).clip(RoundedCornerShape(10.dp)).background(Color(color)))
         Column(Modifier.weight(1f)) {
-            Text(hit.tag.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(hit.parent?.let { "In $it" }, peopleCount(hit.count)).joinToString(", "),
+                listOfNotNull(within, peopleCount(count)).joinToString(", "),
                 style = MaterialTheme.typography.bodySmall,
                 color = muted,
                 maxLines = 1,

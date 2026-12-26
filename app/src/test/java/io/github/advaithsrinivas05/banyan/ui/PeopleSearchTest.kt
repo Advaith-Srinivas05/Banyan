@@ -127,6 +127,18 @@ class PeopleSearchTest {
     }
 
     @Test
+    fun youCanBePickedAmongSeveral() {
+        val me = Person(firstName = "Advaith", isMe = true)
+        val picked = mutableListOf<String>()
+        val actions = PeopleActions({}, {}, { picked += "opened" }, {}, {}, {}, onSelect = { picked += it.name })
+        composeRule.setContent {
+            BanyanTheme { PeopleContent(PeopleState(me = me, loaded = true), actions, PeoplePick.Many("Add to Acme", { "Add $it" })) }
+        }
+        composeRule.onNodeWithText("Advaith").performClick()
+        assertEquals(listOf("Advaith"), picked)
+    }
+
+    @Test
     fun aNewGroupStartsWithYouTickedOnTopAndYouCanUntick() = runBlocking {
         val trek = Tag(name = "Trek", color = 0)
         val sub = Tag(name = "Guides", color = 0, parentTagId = trek.id)

@@ -6,11 +6,13 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.advaithsrinivas05.banyan.data.AppSettings
 import io.github.advaithsrinivas05.banyan.data.db.FAMILY_TAG_ID
 import io.github.advaithsrinivas05.banyan.data.db.GroupLink
+import io.github.advaithsrinivas05.banyan.data.db.OrgUnit
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.PersonTag
 import io.github.advaithsrinivas05.banyan.data.db.Relationship
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.data.repo.GroupRepository
+import io.github.advaithsrinivas05.banyan.data.repo.OrgRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.RelationshipRepository
 import io.github.advaithsrinivas05.banyan.domain.Knows
@@ -32,11 +34,17 @@ import kotlinx.coroutines.launch
 /** A top-level group with everyone in it or in one of its [subs]. */
 data class GroupCard(val tag: Tag, val members: List<Person>, val subs: List<Tag>)
 
+/** An organisation with everyone anywhere in it, and the [units] right inside it. */
+data class OrgCard(val org: OrgUnit, val members: List<Person>, val units: List<OrgUnit>)
+
+/** An organisation or a unit as the search lists it, with what it's inside in [within]. */
+data class OrgHit(val unit: OrgUnit, val count: Int, val within: String?)
+
 /** A group as the search lists it: [count] covers its sub-groups, [parent] is the group it's in. */
 data class GroupHit(val tag: Tag, val count: Int, val parent: String?)
 
-/** What the Groups search looks through: every group, and everyone in one. */
-data class GroupsIndex(val groups: List<GroupHit>, val people: List<PersonRow>)
+/** What the Groups search looks through: every group, everyone in one, and every organisation and unit. */
+data class GroupsIndex(val groups: List<GroupHit>, val people: List<PersonRow>, val orgs: List<OrgHit> = emptyList())
 
 /**
  * The groups map. [people] is everyone by id, seated or not, so people leaving the map can fade out. [groupsOf] is
@@ -99,7 +107,8 @@ constructor(
     private val people: PersonRepository,
     private val groups: GroupRepository,
     private val relationships: RelationshipRepository,
-    private val settings: AppSettings
+    private val settings: AppSettings,
+    private val organisations: OrgRepository
 ) : ViewModel() {
     private companion object {
         /** The cards as last shown, so the tab opens filled in instead of filling mid-fade. */
@@ -127,8 +136,31 @@ constructor(
         }.onEach { lastCards = it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), lastCards)
 
     val index =
-        base.map(::groupsIndex)
+        combine(base, organisations.all()) { b, o ->
+            groupsIndex(b).copy(
+                orgs = o.units.map { u ->
+                    val within = o.path(u.id).dropLast(1).joinToString(" › ") { it.name }.ifEmpty { null }
+                    OrgHit(u, o.chart(u.id).peopleUnder(u.id).size, within)
+                }
+            )
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GroupsIndex(emptyList(), emptyList()))
+
+    val orgs = combine(organisations.all(), people.people()) { o, all ->
+        o.units.filter { it.parentId == null }.map { org ->
+            val ids = o.chart(org.id).peopleUnder(org.id)
+            OrgCard(org, all.filter { it.id in ids }, o.units.filter { it.parentId == org.id })
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Saves a new organisation, then opens it with [then]. */
+    fun createOrg(name: String, kind: String, color: Int, then: (String) -> Unit) {
+        val org = OrgUnit(name = name, kind = kind, color = color)
+        viewModelScope.launch {
+            organisations.create(org)
+            then(org.id)
+        }
+    }
 
     private val focused = MutableStateFlow<String?>(null)
 

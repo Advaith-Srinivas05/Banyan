@@ -152,13 +152,18 @@ internal fun AppSettings.take(s: BackupSettings, undo: Boolean, allowed: (WasOn)
 internal fun Backup.check() {
     val t = tables
     val parents = t.tags.associate { it.id to it.parentTagId }
+    val units = t.orgUnits.associate { it.id to it.parentId }
+
+    // A group or unit inside itself would never end.
+    fun ends(parents: Map<String, String?>) =
+        parents.keys.all { id -> generateSequence(id) { parents[it] }.take(parents.size + 1).count() <= parents.size }
     val sound = t.people.count { it.isMe } == 1 &&
         FAMILY_TAG_ID in parents &&
         t.dates.all { isValidDate(it.day, it.month, it.year) } &&
         t.nudgeRules.all { (it.intervalDays ?: 1) > 0 } &&
         settings.reminderTime in 0 until 24 * 60 &&
         settings.kinds.orEmpty().values.all { (it.time ?: 0) in 0 until 24 * 60 } &&
-        // A group inside itself would never end.
-        parents.keys.all { id -> generateSequence(id) { parents[it] }.take(parents.size + 1).count() <= parents.size }
+        ends(parents) &&
+        ends(units)
     if (!sound) throw BackupProblem.Damaged()
 }

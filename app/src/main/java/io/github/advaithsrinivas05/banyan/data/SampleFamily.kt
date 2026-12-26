@@ -37,6 +37,7 @@ constructor(private val db: BanyanDatabase, private val photos: PhotoStore) {
         db.withWriteTransaction {
             db.personDao().deleteAll()
             tags.deleteCustom()
+            db.orgDao().deleteAll()
             val friends = Tag(name = "Friends", color = 0xFF2F7A78.toInt())
             val college = Tag(name = "College", color = 0xFF5E548E.toInt(), parentTagId = friends.id)
             val work = Tag(name = "Work", color = 0xFF3D6B8E.toInt())

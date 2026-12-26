@@ -11,12 +11,14 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import io.github.advaithsrinivas05.banyan.data.db.OrgUnit
 import io.github.advaithsrinivas05.banyan.data.db.Person
 import io.github.advaithsrinivas05.banyan.data.db.Tag
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupHit
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupsHeader
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupsIndex
 import io.github.advaithsrinivas05.banyan.ui.groups.GroupsSearch
+import io.github.advaithsrinivas05.banyan.ui.groups.OrgHit
 import io.github.advaithsrinivas05.banyan.ui.people.PersonRow
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import org.junit.Assert.assertEquals
@@ -73,16 +75,18 @@ class GroupsHeaderTest {
             listOf(
                 PersonRow(Person(id = "1", firstName = "Cora"), listOf(work, college)),
                 PersonRow(Person(id = "2", firstName = "Sam"), listOf(work))
-            )
+            ),
+            listOf(OrgHit(OrgUnit("o", "Comms", "Team", 1, "x"), 3, "Acme"))
         )
         val opened = mutableListOf<String>()
-        composeRule.setContent { BanyanTheme { GroupsSearch(index, {}, { opened += it }, { opened += it }) } }
+        composeRule.setContent { BanyanTheme { GroupsSearch(index, {}, { opened += it }, { opened += it }) { opened += it } } }
 
         composeRule.onNodeWithText("Sam").assertIsDisplayed()
         composeRule.onNodeWithText("Find in groups").performTextInput("co")
         composeRule.onNodeWithText("Sam").assertDoesNotExist()
         composeRule.onNodeWithText("In Work, 1 person").performClick()
         composeRule.onNodeWithText("Cora").performClick()
-        assertEquals(listOf("c", "1"), opened)
+        composeRule.onNodeWithText("In Acme, 3 people").performClick()
+        assertEquals(listOf("c", "1", "o"), opened)
     }
 }

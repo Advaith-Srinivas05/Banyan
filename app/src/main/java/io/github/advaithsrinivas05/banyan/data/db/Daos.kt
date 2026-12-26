@@ -201,6 +201,51 @@ interface TagDao {
     suspend fun removeGroupLink(personId: String, tagId: String)
 }
 
+@Dao
+interface OrgDao {
+    @Query("SELECT * FROM org_unit ORDER BY name COLLATE NOCASE")
+    fun observeUnits(): Flow<List<OrgUnit>>
+
+    @Query("SELECT * FROM org_role ORDER BY position")
+    fun observeRoles(): Flow<List<OrgRole>>
+
+    @Query("SELECT * FROM org_member")
+    fun observeMembers(): Flow<List<OrgMember>>
+
+    @Query("SELECT * FROM org_unit")
+    suspend fun units(): List<OrgUnit>
+
+    @Upsert
+    suspend fun upsertUnit(unit: OrgUnit)
+
+    @Query("UPDATE org_unit SET name = :name, kind = :kind, color = :color WHERE id = :id")
+    suspend fun editUnit(id: String, name: String, kind: String, color: Int)
+
+    @Query("UPDATE org_unit SET parentId = :parent WHERE id = :id")
+    suspend fun moveUnit(id: String, parent: String)
+
+    @Query("DELETE FROM org_unit WHERE id = :id")
+    suspend fun deleteUnit(id: String)
+
+    @Query("DELETE FROM org_unit")
+    suspend fun deleteAll()
+
+    @Upsert
+    suspend fun upsertRoles(roles: List<OrgRole>)
+
+    @Query("DELETE FROM org_role WHERE orgId = :org AND id NOT IN (:keep)")
+    suspend fun deleteRolesExcept(org: String, keep: List<String>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addMembers(rows: List<OrgMember>)
+
+    @Upsert
+    suspend fun upsertMember(member: OrgMember)
+
+    @Query("DELETE FROM org_member WHERE unitId = :unit AND personId = :person")
+    suspend fun removeMember(unit: String, person: String)
+}
+
 /** When someone was last talked to. */
 data class LastContact(val personId: String, val at: Long)
 

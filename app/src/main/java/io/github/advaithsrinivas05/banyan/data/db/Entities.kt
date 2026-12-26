@@ -288,6 +288,48 @@ data class ContactLink(
     @ColumnInfo(defaultValue = "1") val sync: Boolean = true
 )
 
+/**
+ * An organisation, or a part of one inside [parentId]. [kind] is what it's called, such as "Department" or "Team"; any
+ * kind can go inside any other. Deleting a unit deletes the ones inside it.
+ */
+@Serializable
+@Entity(
+    tableName = "org_unit",
+    foreignKeys = [ForeignKey(OrgUnit::class, ["id"], ["parentId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("parentId")]
+)
+data class OrgUnit(@PrimaryKey val id: String = newId(), val name: String, val kind: String, val color: Int, val parentId: String? = null)
+
+/** A role in the organisation [orgId], such as "Line manager". A lower [position] is more senior. */
+@Serializable
+@Entity(
+    tableName = "org_role",
+    foreignKeys = [ForeignKey(OrgUnit::class, ["id"], ["orgId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("orgId")]
+)
+data class OrgRole(@PrimaryKey val id: String = newId(), val orgId: String, val name: String, val position: Int)
+
+/** Someone in a unit. [title] is their job in their own words; [reportsTo] is null to go by the roles. */
+@Serializable
+@Entity(
+    tableName = "org_member",
+    primaryKeys = ["unitId", PERSON_FK],
+    foreignKeys = [
+        ForeignKey(OrgUnit::class, ["id"], ["unitId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(Person::class, ["id"], [PERSON_FK], onDelete = ForeignKey.CASCADE),
+        ForeignKey(OrgRole::class, ["id"], ["roleId"], onDelete = ForeignKey.SET_NULL),
+        ForeignKey(Person::class, ["id"], ["reportsTo"], onDelete = ForeignKey.SET_NULL)
+    ],
+    indices = [Index(PERSON_FK), Index("roleId"), Index("reportsTo")]
+)
+data class OrgMember(
+    val unitId: String,
+    val personId: String,
+    val roleId: String? = null,
+    val title: String? = null,
+    val reportsTo: String? = null
+)
+
 /** Where a person was dragged to in one view; so far only the tree's small trees. */
 @Serializable
 @Entity(

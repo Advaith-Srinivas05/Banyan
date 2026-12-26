@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Organisations, with departments, teams or units of any kind inside them, roles you can rename and reorder, and who reports to whom
+
 ## 1.0.0
 
 The first release.
