@@ -195,17 +195,12 @@ private fun StatusBarOver(under: Color) {
 private fun Tabs(openRoute: NavKey?, shell: ShellViewModel, onRouteOpened: () -> Unit) {
     val backStack = rememberNavBackStack(HomeRoute)
     var pickDate by remember { mutableStateOf(false) }
-    // Home was opened for its date picker, which its tutorial would cover; that waits for the next time.
-    var forPicker by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openRoute) {
         if (openRoute != null) {
             backStack.selectTab(HomeRoute)
             when (openRoute) {
                 HomeRoute -> Unit
-                PickDateRoute -> {
-                    pickDate = true
-                    forPicker = true
-                }
+                PickDateRoute -> pickDate = true
                 else -> backStack.add(openRoute)
             }
             onRouteOpened()
@@ -396,8 +391,7 @@ private fun Tabs(openRoute: NavKey?, shell: ShellViewModel, onRouteOpened: () ->
         }
     )
     val seen by shell.tutorialsSeen.collectAsStateWithLifecycle()
-    // Waits while a page asked for from outside is on its way.
-    if (openRoute == null && !(forPicker && current == HomeRoute)) PageTutorial(tutorialFor(current), seen, shell::tutorialSeen)
+    PageTutorial(tutorialFor(current), seen, shell::tutorialSeen)
 }
 
 private val TABS = listOf(HomeRoute, TreeRoute, GroupsRoute, PeopleRoute, SettingsRoute)

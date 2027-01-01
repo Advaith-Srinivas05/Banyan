@@ -30,7 +30,7 @@ enum class HelpTopic(val title: String, internal val scenes: List<HelpScene>, in
     NEW_PHONE("A new phone", listOf(HelpScene.PHONE))
 }
 
-/** A tile per topic: the first across the page, the rest in twos. Then a row to see the pages' tutorials again. */
+/** A tile per topic: the first across the page, the rest in twos. Then a row to see the tutorials again. */
 @Composable
 internal fun HelpPage(onTutorials: () -> Unit, onOpen: (HelpTopic) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     (listOf(HelpTopic.entries.take(1)) + HelpTopic.entries.drop(1).chunked(2)).forEach { row ->
@@ -54,7 +54,7 @@ internal fun HelpPage(onTutorials: () -> Unit, onOpen: (HelpTopic) -> Unit) = Co
             }
         }
     }
-    SettingsGroup(null) { ClickRow("Show tutorials again", "Each page's, the next time you open it", SyncIcon, onClick = onTutorials) }
+    SettingsGroup(null) { ClickRow("Show tutorials again", "On Tree, Groups and People", SyncIcon, onClick = onTutorials) }
 }
 
 /** A topic's moving pictures, each over what it shows. */

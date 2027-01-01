@@ -122,12 +122,13 @@ class SheetsTest {
         composeRule.setContent {
             BanyanTheme { LogDrawer(listOf("arjun", "meera", "priya"), people, emptyList(), { _, who -> saved = who }, {}, friday) }
         }
-        composeRule.onNodeWithText("Add people").assertExists()
+        composeRule.onNodeWithContentDescription("Add people").assertDoesNotExist()
+        composeRule.onNodeWithText("Who").performClick()
         composeRule.onNodeWithText("Arjun").performClick()
         composeRule.onNodeWithText("Meera and Priya").assertExists()
         composeRule.onNodeWithText("Priya").performClick()
         composeRule.onNodeWithContentDescription("Remove Meera").assertDoesNotExist()
-        composeRule.onNodeWithText("Add people").assertExists()
+        composeRule.onNodeWithContentDescription("Add people").assertExists()
         composeRule.onNodeWithText("Log for Meera").performClick()
         assertEquals(listOf("meera"), saved)
     }

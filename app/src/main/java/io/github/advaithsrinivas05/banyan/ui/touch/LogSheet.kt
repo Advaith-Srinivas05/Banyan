@@ -2,23 +2,27 @@ package io.github.advaithsrinivas05.banyan.ui.touch
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,24 +31,23 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -72,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.painter.Painter
@@ -106,9 +110,11 @@ import io.github.advaithsrinivas05.banyan.data.repo.KeepInTouchRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PersonRepository
 import io.github.advaithsrinivas05.banyan.data.repo.PhoneSync
 import io.github.advaithsrinivas05.banyan.domain.ago
+import io.github.advaithsrinivas05.banyan.ui.common.Avatar
 import io.github.advaithsrinivas05.banyan.ui.common.clockTime
 import io.github.advaithsrinivas05.banyan.ui.common.shortName
 import io.github.advaithsrinivas05.banyan.ui.common.strokeIcon
+import io.github.advaithsrinivas05.banyan.ui.people.NewPersonIcon
 import io.github.advaithsrinivas05.banyan.ui.people.PeoplePick
 import io.github.advaithsrinivas05.banyan.ui.people.PeoplePicker
 import io.github.advaithsrinivas05.banyan.ui.settings.CalendarIcon
@@ -340,7 +346,7 @@ fun PhoneEntrySheet(
 }
 
 /** The drawer's rows that open in place. */
-private enum class LogRow { HOW, WHEN, NOTE }
+private enum class LogRow { WHO, HOW, WHEN, NOTE }
 
 private val DAY = DateTimeFormatter.ofPattern("d MMM")
 
@@ -439,8 +445,9 @@ internal fun LogDrawer(
                     2 -> "${names[0]} and ${names[1]}"
                     else -> "${names[0]} and ${names.size - 1} more"
                 }
-                Field(painterResource(R.drawable.ic_nav_groups), "Who", whoText, { pickWho = true })
-                WhoChips(who, people, onAdd = { pickWho = true }) { who = who - it }
+                Field(painterResource(R.drawable.ic_nav_groups), "Who", whoText, { tap(LogRow.WHO) }, open == LogRow.WHO) {
+                    WhoRow(who.mapNotNull(people::get), onAdd = { pickWho = true }) { who = who - it }
+                }
                 HorizontalDivider()
                 val how = if (type == InteractionType.OTHER) way.trim().ifEmpty { type.label() } else type.label()
                 Field(rememberVectorPainter(LogIcon), "How", how, { tap(LogRow.HOW) }, open == LogRow.HOW) {
@@ -529,28 +536,43 @@ internal fun LogDrawer(
     }
 }
 
-/** How many people get a chip before the rest are only counted. */
-private const val MAX_CHIPS = 6
-
-/** Everyone in [who], each with a cross when there are several, and a button to add more for a group meet-up. */
+/** Everyone in [who] in a row that scrolls, each with a cross while there are several, beside a button to add more. */
 @Composable
-private fun WhoChips(who: List<String>, people: Map<String, Person>, onAdd: () -> Unit, onRemove: (String) -> Unit) = FlowRow(
-    Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 4.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp)
-) {
-    if (who.size > 1) {
-        who.take(MAX_CHIPS).forEach { id ->
-            val name = people[id]?.shortName.orEmpty()
-            InputChip(
-                false,
-                { onRemove(id) },
-                { Text(name) },
-                trailingIcon = { Icon(Icons.Default.Close, "Remove $name", Modifier.size(18.dp)) }
-            )
+private fun WhoRow(who: List<Person>, onAdd: () -> Unit, onRemove: (String) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+        who.forEach { p ->
+            Column(
+                Modifier.width(60.dp).clip(RoundedCornerShape(14.dp)).clickable(who.size > 1) { onRemove(p.id) }.padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box {
+                    Avatar(p, 42.dp)
+                    if (who.size > 1) {
+                        Icon(
+                            Icons.Default.Close,
+                            "Remove ${p.shortName}",
+                            Modifier.align(Alignment.TopEnd)
+                                .offset(5.dp, (-3).dp)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                                .padding(2.dp)
+                                .background(MaterialTheme.colorScheme.inverseSurface, CircleShape)
+                                .padding(3.dp)
+                                .size(12.dp),
+                            tint = MaterialTheme.colorScheme.inverseOnSurface
+                        )
+                    }
+                }
+                Text(p.shortName, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        if (who.size > MAX_CHIPS) AssistChip(onAdd, { Text("${who.size - MAX_CHIPS} more") })
     }
-    AssistChip(onAdd, { Text("Add people") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
+    val fill = LocalContrast.current
+    FilledIconButton(
+        onAdd,
+        Modifier.padding(start = 8.dp),
+        colors = IconButtonDefaults.filledIconButtonColors(fill.accentFill, fill.onAccentFill)
+    ) { Icon(NewPersonIcon, "Add people") }
 }
 
 /** One line of the drawer: what it is, what it says now, and with [open] the choices under it. [onClear] empties it. */

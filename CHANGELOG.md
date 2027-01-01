@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Add or remove people right in the catch-up sheet, to log a group meet-up in one go
-- A short tutorial the first time you open each page
+- A short tutorial the first time you open Tree, Groups and People
 
 ## 1.0.0
 

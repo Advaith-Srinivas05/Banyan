@@ -11,31 +11,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import io.github.advaithsrinivas05.banyan.data.AppSettings
-import io.github.advaithsrinivas05.banyan.data.NotifyKind
-import io.github.advaithsrinivas05.banyan.ui.nav.AddDatesRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.AddMembersRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.CalendarsRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.DatesToMatchRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.EditPersonRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.GroupRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.GroupsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.HomeRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.KeepInTouchRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.NotifyKindRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.PeopleRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.PersonRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.SearchRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.SettingsPageRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.SettingsRoute
 import io.github.advaithsrinivas05.banyan.ui.nav.TreeRoute
-import io.github.advaithsrinivas05.banyan.ui.nav.UpcomingRoute
-import io.github.advaithsrinivas05.banyan.ui.settings.SettingsPage
 import io.github.advaithsrinivas05.banyan.ui.theme.BanyanTheme
 import io.github.advaithsrinivas05.banyan.ui.tutorial.PageTutorial
 import io.github.advaithsrinivas05.banyan.ui.tutorial.Tutorial
 import io.github.advaithsrinivas05.banyan.ui.tutorial.tutorialFor
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,9 +67,9 @@ class TutorialTest {
         show()
         tap("Skip")
         assertEquals(setOf("TREE"), seen)
-        page = Tutorial.LOOK
+        page = Tutorial.GROUPS
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Got it").assertExists()
+        composeRule.onNodeWithText("Groups").assertExists()
         page = Tutorial.TREE
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Your tree").assertDoesNotExist()
@@ -91,25 +78,15 @@ class TutorialTest {
     @Test
     fun aSeenTutorialStaysSeenUntilAskedForAgain() {
         AppSettings(context).setTutorialSeen("TREE")
-        AppSettings(context).setTutorialSeen("HOME")
-        assertEquals(setOf("TREE", "HOME"), AppSettings(context).tutorialsSeen.value)
+        AppSettings(context).setTutorialSeen("PEOPLE")
+        assertEquals(setOf("TREE", "PEOPLE"), AppSettings(context).tutorialsSeen.value)
         AppSettings(context).forgetTutorials()
         assertEquals(emptySet<String>(), AppSettings(context).tutorialsSeen.value)
     }
 
     @Test
-    fun everyTutorialHasItsPage() {
-        val routes = listOf(
-            HomeRoute, TreeRoute, GroupsRoute, PeopleRoute, SettingsRoute, UpcomingRoute(), KeepInTouchRoute, PersonRoute("a"),
-            EditPersonRoute(), GroupRoute("a"), NotifyKindRoute(NotifyKind.BIRTHDAYS), CalendarsRoute, AddDatesRoute, DatesToMatchRoute
-        ) + SettingsPage.entries.map { SettingsPageRoute(it) }
-        assertEquals(Tutorial.entries.sorted(), routes.mapNotNull(::tutorialFor).sorted())
-    }
-
-    @Test
-    fun pickersAndTheLogSheetAreLeftAlone() {
-        assertNull(tutorialFor(SearchRoute))
-        assertNull(tutorialFor(AddMembersRoute("a")))
-        assertNull(tutorialFor(PersonRoute("a", activity = true, log = true)))
+    fun onlyTheTreeGroupsAndPeopleHaveOne() {
+        val routes = listOf(HomeRoute, TreeRoute, GroupsRoute, PeopleRoute, SettingsRoute, PersonRoute("a"), SearchRoute)
+        assertEquals(Tutorial.entries, routes.mapNotNull(::tutorialFor))
     }
 }
